@@ -89,7 +89,7 @@ def test_adapter_payload_has_meta_rendered_state_and_current() -> None:
     assert f["cmd_bri"]["meta"] == {
         "kind": "line",
         "group": "bri",
-        "label": "Commanded",
+        "label": "Set",
         "unit": "%",
     }
     assert f["cmd_col"]["enc"] == "text" and f["owner"]["meta"]["kind"] == "lane"

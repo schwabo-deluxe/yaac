@@ -2,7 +2,7 @@
  * Debug view model (pure): payload types of ``yaac/debug/*`` (see the debug-mode plan, section 5), merging of live deltas,
  * chart / lane / colour-band data for the timeline and the subject picker.
  */
-import { t } from "../i18n";
+import { lang, t } from "../i18n";
 import { rgbToHex, lightColor } from "./color";
 import { ctColor, type Level } from "./scenes";
 import { ADAPTER_LABELS, levelCss } from "./debug-adapters";
@@ -349,7 +349,7 @@ export function gapTimes(p: DebugPayload, plan: string): number[] {
 export interface ChartGroup {
   id: string;
   unit: string;
-  series: { key: string; label: string; dashed?: boolean; agg_t0?: number }[];
+  series: { key: string; label: string; raw?: string; dashed?: boolean; agg_t0?: number; /** second (right) y axis */ scale?: "y2" }[];
 }
 
 export function fieldName(p: PortTrace): string {
@@ -357,16 +357,67 @@ export function fieldName(p: PortTrace): string {
   return i >= 0 ? p.key.slice(i + 2) : p.port;
 }
 
-/** Display name of a track: the port (with its path), adapter fields by their translated label. */
-export function trackLabel(p: PortTrace): string {
+const COLOUR_PARTS: Record<string, string[]> = {
+  rgb_color: ["Red", "Green", "Blue"],
+  rgb: ["Red", "Green", "Blue"],
+  rgbw_color: ["Red", "Green", "Blue", "White"],
+  rgbw: ["Red", "Green", "Blue", "White"],
+  rgbww_color: ["Red", "Green", "Blue", "Cold white", "Warm white"],
+  rgbww: ["Red", "Green", "Blue", "Cold white", "Warm white"],
+  hs_color: ["Hue", "Saturation"],
+  hs: ["Hue", "Saturation"],
+  xy_color: ["x", "y"],
+  xy: ["x", "y"],
+};
+const FLAT_NAMES: Record<string, string> = {
+  brightness_pct: "Brightness", bri: "Brightness", brightness: "Brightness",
+  color_temp_kelvin: "Colour temperature", ct: "Colour temperature", effect: "Effect", on: "On", mode: "Mode",
+  prio: "Priority", claims: "Claims", active: "Active claims", owned: "Owned", owner: "Owner", hand: "Hand pause", lock: "Locked", fading: "Fading",
+};
+const PORT_NAMES: Record<string, string> = { BRI: "BRI (brightness output)" };
+
+/** Translated adapter field label ("Set" is also a button text with another German word, so this one is special-cased). */
+export function fieldLabel(label: string): string {
+  return label === "Set" && lang() === "de" ? "Gesetzt" : t(label);
+}
+
+/** A leaf that only holds the length of an array / object (``….#len``): structural, hidden by default. */
+export const isStructural = (p: PortTrace): boolean => !!p.path && (p.path === "#len" || p.path.endsWith(".#len"));
+
+function leafName(path: string): string {
+  if (path === "#len") return t("(number of values)");
+  if (path.endsWith(".#len")) return t("{name} (number of values)", { name: leafName(path.slice(0, -5)) });
+  if (path.startsWith("base.")) return t("Base · {name}", { name: leafName(path.slice(5)) });
+  const m = /^(\w+)\.(\d+)$/.exec(path);
+  const part = m ? COLOUR_PARTS[m[1]]?.[Number(m[2])] : undefined;
+  if (part) return t(part);
+  return FLAT_NAMES[path] ? t(FLAT_NAMES[path]) : path;
+}
+
+/** The track name without its port prefix (``Hue``); adapter fields by their translated label. */
+export function trackLeaf(p: PortTrace): string {
+  if (p.meta) return trackName(p);
+  return p.path ? leafName(p.path) : PORT_NAMES[p.port] ? t(PORT_NAMES[p.port]) : p.port;
+}
+
+/** Raw technical name of a track (``OUT.hs_color.0``, adapter field name): the tooltip for experts. */
+export function trackRaw(p: PortTrace): string {
+  return p.meta ? fieldName(p) : p.path ? `${p.port}.${p.path}` : p.port;
+}
+
+/** Human readable name of a track: ``OUT · Hue``, ``STATUS · Base · Hue``, adapter fields by their translated label. */
+export function trackName(p: PortTrace): string {
   if (p.meta) {
     const name = fieldName(p);
     const dot = name.indexOf(".");
-    const label = t(p.meta.label);
+    const label = fieldLabel(p.meta.label);
     return dot > 0 ? `${name.slice(0, dot)} ${label}` : label;
   }
-  return p.path ? `${p.port}.${p.path}` : p.port;
+  return p.path ? `${p.port} · ${leafName(p.path)}` : trackLeaf(p);
 }
+
+/** Display name of a track (see ``trackName``). */
+export const trackLabel = trackName;
 
 export function allTracks(b: BlockTrace): PortTrace[] {
   return [...b.ports, ...(b.adapter?.fields ?? [])];
@@ -418,8 +469,15 @@ const isLine = (p: PortTrace) => (p.meta ? p.meta.kind === "line" : p.enc === "n
 const isColour = (p: PortTrace) => p.meta?.kind === "colour";
 const isLane = (p: PortTrace) => (p.meta ? p.meta.kind === "lane" : !isLine(p));
 
+const COLOUR_CHANNEL = /(^|\.)(rgb_color|rgb|rgbw_color|rgbw|rgbww_color|rgbww|hs_color|hs)\.\d$/;
+const HUE_SAT = /(^|\.)(hs_color|hs)\.[01]$/;
+/** A colour channel (RGB / RGBW / hue / saturation): belongs in the colour chart whatever its current values are. */
+export const isColourChannel = (p: PortTrace): boolean => !p.meta && !!p.path && COLOUR_CHANNEL.test(p.path);
+const isHueSat = (p: PortTrace): boolean => !!p.path && HUE_SAT.test(p.path);
+
 /** Value range class of a unit-less numeric track: small counts, 0..100, 0..400 (RGB 255 / hue 360) or larger. */
 export function rangeClass(p: PortTrace): "cnt" | "pct" | "col" | "big" {
+  if (isColourChannel(p)) return "col";
   let m = 0;
   for (const x of effectiveValues(p)) if (typeof x === "number" && Number.isFinite(x)) m = Math.max(m, Math.abs(x));
   return m <= 10 ? "cnt" : m <= 100 ? "pct" : m <= 400 ? "col" : "big";
@@ -434,7 +492,7 @@ export function groupTitle(group: ChartGroup | null, tracks: PortTrace[], kind: 
   if (!group) return "";
   const unit = group.unit ? ` (${group.unit})` : "";
   if (group.id.startsWith("g:")) {
-    if (group.id === "g:bri" && group.series.length > 1) return t("Brightness: commanded vs. read back (%)");
+    if (group.id === "g:bri" && group.series.length > 1) return t("Brightness: set vs. read back (%)");
     const labels = [...new Set(group.series.map((s) => s.label))];
     return `${labels.length > 2 ? `${labels.slice(0, 2).join(" / ")} …` : labels.join(" / ")}${unit}`;
   }
@@ -500,8 +558,14 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
       const id = p.meta ? `g:${p.meta.group}` : p.unit ? `u:${p.unit}` : `u::${rangeClass(p)}`;
       let g = charts.get(id);
       if (!g) charts.set(id, (g = { id, unit: p.meta?.unit ?? p.unit ?? "", series: [] }));
-      g.series.push({ key: p.key, label: trackLabel(p), ...(p.meta?.dashed || /^act|^read/.test(fieldName(p)) && p.meta ? { dashed: true } : {}), ...(p.agg_t0 !== undefined ? { agg_t0: p.agg_t0 } : {}) });
+      g.series.push({ key: p.key, label: trackLabel(p), raw: trackRaw(p), ...(p.meta?.dashed || /^act|^read/.test(fieldName(p)) && p.meta ? { dashed: true } : {}), ...(p.agg_t0 !== undefined ? { agg_t0: p.agg_t0 } : {}) });
     } else if (isLane(p)) lanes.push(p.key);
+  }
+  // colour chart: RGB (0..255) on the left axis, hue / saturation (0..360 / %) on the right one
+  const col = charts.get("u::col");
+  if (col) {
+    const hs = col.series.filter((s) => { const p = trackIndex(b).byKey.get(s.key); return !!p && isHueSat(p); });
+    if (hs.length && hs.length < col.series.length) for (const s of hs) s.scale = "y2";
   }
   return { charts: [...charts.values()], lanes, colours };
 }
@@ -536,6 +600,8 @@ export interface HoverValue {
   label: string;
   group: string;
   kind: "num" | "lane" | "colour";
+  /** Raw technical name (small grey suffix in the tooltip). */
+  raw: string;
   text: string;
   css: string | null;
 }
@@ -571,7 +637,7 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
       const p = tracks.get(s.key);
       const v = p ? at(p) : null;
       const num = typeof v === "number" && !Number.isNaN(v);
-      out.push({ key: s.key, label: s.label, group: c.id, kind: "num", text: num ? `${formatLive(v as number)}${c.unit ? ` ${c.unit}` : ""}` : dash, css: null });
+      out.push({ key: s.key, label: s.label, raw: s.raw ?? s.key, group: c.id, kind: "num", text: num ? `${formatLive(v as number)}${c.unit ? ` ${c.unit}` : ""}` : dash, css: null });
     }
   }
   for (const k of g.colours) {
@@ -582,7 +648,7 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
     const col = typeof raw === "string" ? decodeColour(raw) : null;
     const bv = bri ? at(bri) : null;
     const dark = typeof bv === "number" && bv <= 0;
-    out.push({ key: k, label: trackLabel(p), group: "colour", kind: "colour", text: col ? colourText(col) : dash, css: col && !dark ? colourCss(col) : null });
+    out.push({ key: k, label: trackLabel(p), raw: trackRaw(p), group: "colour", kind: "colour", text: col ? colourText(col) : dash, css: col && !dark ? colourCss(col) : null });
   }
   for (const k of g.lanes) {
     const p = tracks.get(k);
@@ -591,7 +657,7 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
     let text = dash;
     if (typeof v === "string") text = v === "" ? dash : v;
     else if (typeof v === "number") text = p.type === "BOOL" || p.meta?.kind === "lane" && (v === 0 || v === 1) ? t(v ? "on" : "off") : formatLive(v);
-    out.push({ key: k, label: trackLabel(p), group: "lane", kind: "lane", text, css: null });
+    out.push({ key: k, label: trackLabel(p), raw: trackRaw(p), group: "lane", kind: "lane", text, css: null });
   }
   return out;
 }
@@ -599,17 +665,22 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
 /** A track with at most one row never changed in the window: it is hidden at first and listed under "constant". */
 export const isConstantTrack = (p: PortTrace): boolean => p.t.length <= 1;
 
+/** A track without any value in the loaded range (no rows, or only ``null``): hidden at first. */
+export const isEmptyTrack = (p: PortTrace): boolean => (p.v as unknown[]).every((x) => x === null || x === undefined || (typeof x === "number" && Number.isNaN(x)));
+
+const hiddenAtFirst = (p: PortTrace): boolean => isConstantTrack(p) || isEmptyTrack(p) || isStructural(p);
+
 /** Tracks shown at first: adapter fields, otherwise the outputs and the inputs that have data; constant tracks stay hidden. */
 export function defaultVisible(b: BlockTrace): Set<string> {
   const out = new Set<string>();
   if (b.adapter) {
-    for (const f of b.adapter.fields) if (f.meta?.kind !== "marker" && !isConstantTrack(f)) out.add(f.key);
-    for (const p of b.ports) if (p.dir === "out" && !isConstantTrack(p)) out.add(p.key);
+    for (const f of b.adapter.fields) if (f.meta?.kind !== "marker" && !hiddenAtFirst(f)) out.add(f.key);
+    for (const p of b.ports) if (p.dir === "out" && !hiddenAtFirst(p)) out.add(p.key);
     return out;
   }
   let ins = 0;
   for (const p of b.ports) {
-    if (isConstantTrack(p)) continue;
+    if (hiddenAtFirst(p)) continue;
     if (p.dir === "out") out.add(p.key);
     else if (p.dir === "in" && ins++ < 8) out.add(p.key);
   }
@@ -867,11 +938,13 @@ export function exportName(s: Subject, now: Date): string {
 
 /** Labels of adapter fields the backend sends (English), plus the generic texts of the view; looked up dynamically. */
 const FIELD_LABELS = [
-  "Brightness", "Commanded", "Read back", "Colour (commanded)", "Colour (read back)", "Owner", "Hand pause", "Locked", "Fading",
+  "Brightness", "Set", "Read back", "Colour (set)", "Colour (read back)", "Owner", "Hand pause", "Locked", "Fading",
   "Presence", "Motion", "Automation on", "Present", "House mode", "Lux", "Scene", "Position", "Tilt", "Layer", "Protection", "Privacy",
   "Cinema", "Shade", "Wind", "Rain", "Frost", "Ice", "Light on (lit)", "Hand", "Profile", "Automatic value", "Actual value", "Deviation",
   "Frozen", "Sunset", "Day / night", "Not driven", "Unavailable", "Central", "Sun",
-  "States (lanes)", "Brightness: commanded vs. read back (%)", "Status numbers (priority, claims)", "Brightness %", "Colour channels (RGB / HS)", "Values",
+  "States (lanes)", "Brightness: set vs. read back (%)", "Status numbers (priority, claims)", "Brightness %", "Colour channels (RGB / HS)", "Values",
+  "Hue", "Saturation", "Red", "Green", "Blue", "White", "Cold white", "Warm white", "Colour temperature", "Effect", "x", "y", "On", "Mode",
+  "Priority", "Claims", "Active claims", "Owned", "Base · {name}", "{name} (number of values)", "(number of values)", "BRI (brightness output)",
   "Internal state", "Inputs", "Outputs", "Current state · now", "State at end of range",
 ];
 

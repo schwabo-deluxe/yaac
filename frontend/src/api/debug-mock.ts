@@ -14,6 +14,8 @@ interface TrackDef {
   source?: PortTrace["source"];
   const?: unknown;
   neg?: boolean;
+  /** Leaf path of a flattened DATA port. */
+  path?: string;
 }
 interface BlockDef {
   id: string;
@@ -81,15 +83,19 @@ export function buildWorld(ref: number): BlockDef[] {
     id: "lamp", type: "LAMP", title: "Kitchen lamp", entity: "light.kitchen", adapter: "lamp",
     ports: [
       num(`${PLAN}/lamp#BRI`, "BRI", (t) => lampLevel(t).bri, { unit: "%" }),
+      ...[["hs_color.0", (t: number) => (lampLevel(t).owner ? 30 + (t % 7200) / 240 : null)], ["hs_color.1", (t: number) => (lampLevel(t).owner ? 40 : null)], ["rgb_color.0", (t: number) => (lampLevel(t).owner ? Math.round(lampLevel(t).bri * 2.55) : null)], ["rgb_color.1", () => null], ["hs_color.#len", () => 2]].map(
+        ([path, fn]): TrackDef => ({ key: `${PLAN}/lamp#OUT.${path as string}`, port: "OUT", path: path as string, dir: "out", type: "REAL", fn: fn as Fn }),
+      ),
+      { key: `${PLAN}/lamp#STATUS.prio`, port: "STATUS", path: "prio", dir: "out", type: "REAL", fn: (t) => (lampLevel(t).owner ? 50 : 0) },
       { key: `${PLAN}/lamp#HAND`, port: "HAND", dir: "out", type: "BOOL", fn: (t) => (handOn(t) ? 1 : 0) },
       { key: `${PLAN}/lamp#WHY`, port: "WHY", dir: "out", type: "TEXT", fn: (t) => lampState(t).why_text },
       { key: `${PLAN}/lamp#EN`, port: "EN", dir: "in", type: "BOOL", fn: (t) => (hod(t) > 6 && hod(t) < 23 ? 1 : 0), neg: true, source: { plan: PLAN, block: "lsm", port: "SCENE" } },
       { key: `${PLAN}/lamp#SCENE`, port: "SCENE", dir: "in", type: "REAL", fn: (t) => (lampLevel(t).owner ? 1 : 0), source: { plan: PLAN, block: "lsm", port: "SCENE" } },
     ],
     fields: [
-      field("lamp", "cmd_bri", "line", "bri", "Commanded", (t) => lampLevel(t).bri, "%"),
+      field("lamp", "cmd_bri", "line", "bri", "Set", (t) => lampLevel(t).bri, "%"),
       field("lamp", "act_bri", "line", "bri", "Read back", (t) => lampLevel(t - 6).bri, "%"),
-      field("lamp", "cmd_col", "colour", "col", "Colour (commanded)", (t) => colJson(lampLevel(t).col)),
+      field("lamp", "cmd_col", "colour", "col", "Colour (set)", (t) => colJson(lampLevel(t).col)),
       field("lamp", "act_col", "colour", "col", "Colour (read back)", (t) => colJson(lampLevel(t - 6).col)),
       field("lamp", "owner", "lane", "owner", "Owner", (t) => lampLevel(t).owner || null),
       field("lamp", "hand", "lane", "hand", "Hand pause", (t) => (handOn(t) ? 1 : 0)),
@@ -197,7 +203,7 @@ function trace(def: TrackDef, start: number, end: number): PortTrace {
   const r = rows(def, start, end);
   const text = def.type === "TEXT" || def.meta?.kind === "colour" || r.v.some((x) => typeof x === "string");
   return {
-    key: def.key, port: def.port, path: null, dir: def.dir, type: text ? "TEXT" : def.type, enc: text ? "text" : "num", t: r.t, v: r.v as PortTrace["v"],
+    key: def.key, port: def.port, path: def.path ?? null, dir: def.dir, type: text ? "TEXT" : def.type, enc: text ? "text" : "num", t: r.t, v: r.v as PortTrace["v"],
     ...(def.unit ? { unit: def.unit } : {}), ...(def.source ? { source: def.source } : {}), ...(def.const !== undefined ? { const: def.const } : {}), ...(def.neg ? { neg: true } : {}), ...(def.meta ? { meta: def.meta } : {}),
   } as PortTrace;
 }

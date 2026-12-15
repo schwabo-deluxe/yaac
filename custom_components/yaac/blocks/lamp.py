@@ -56,11 +56,11 @@ class Lamp(Block):
     debug_kind: ClassVar[str | None] = "lamp"
     debug_coarse: ClassVar[frozenset[str]] = frozenset({"BRI"})
     debug_fields: ClassVar[dict[str, dict[str, Any]]] = {
-        "cmd_bri": {"kind": "line", "group": "bri", "unit": "%", "label": "Commanded",
+        "cmd_bri": {"kind": "line", "group": "bri", "unit": "%", "label": "Set",
                     "db": 0.5, "window_s": 2.0},
         "act_bri": {"kind": "line", "group": "bri", "unit": "%", "label": "Read back",
                     "db": 1.0, "window_s": 5.0},
-        "cmd_col": {"kind": "colour", "group": "col", "label": "Colour (commanded)"},
+        "cmd_col": {"kind": "colour", "group": "col", "label": "Colour (set)"},
         "act_col": {"kind": "colour", "group": "col", "label": "Colour (read back)"},
         "owner": {"kind": "lane", "group": "owner", "label": "Owner"},
         "hand": {"kind": "lane", "group": "hand", "label": "Hand pause"},

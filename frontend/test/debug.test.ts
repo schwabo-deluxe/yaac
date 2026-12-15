@@ -3,7 +3,7 @@ import { MockApi } from "../src/api/mock";
 import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import {
-  adapterHeading, debugTicks, groupTitle, panRange, rangeClass, zoomAround, addToSubject, alignedData, allTracks, briFieldOf, chartGroups, effectiveValues, isConstantTrack, markerStyle, parseSubject, reconcileVisible, removeFromSubject, trackIndex, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
+  adapterHeading, debugTicks, groupTitle, panRange, rangeClass, zoomAround, addToSubject, alignedData, allTracks, briFieldOf, chartGroups, effectiveValues, isConstantTrack, markerStyle, parseSubject, reconcileVisible, removeFromSubject, trackIndex, trackName, trackRaw, isStructural, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
   handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey, valuesAt,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type PortTrace,
 } from "../src/model/debug";
@@ -22,7 +22,7 @@ function block(ports: PortTrace[], fields: PortTrace[] = [], adapter = fields.le
 const payload = (blocks: BlockTrace[], over: Partial<DebugPayload> = {}): DebugPayload => ({
   format: "yaac-debug/1", now: 1000, start: 0, end: 1000, seq: 1, subject: { kind: "block", plan: "p", block: "b" }, blocks, events: [], sun: [], ...over,
 });
-const meta = (kind: "line" | "lane" | "colour", group = "g", label = "Commanded") => ({ kind, group, label });
+const meta = (kind: "line" | "lane" | "colour", group = "g", label = "Set") => ({ kind, group, label });
 
 afterEach(() => setLang("en"));
 
@@ -136,7 +136,7 @@ describe("chartGroups / alignedData", () => {
   const b = block(
     [port("p/b#A", { unit: "%", t: [0], v: [1] }), port("p/b#B", { unit: "%" }), port("p/b#C", { unit: "°C" }), port("p/b#D", { type: "BOOL" }),
       port("p/b#E", { type: "TEXT", enc: "text" }), port("p/b#F", { dir: "in", type: "BOOL" })],
-    [port("p/b#~cmd", { meta: meta("line", "bri", "Commanded") }), port("p/b#~act", { meta: meta("line", "bri", "Read back") }),
+    [port("p/b#~cmd", { meta: meta("line", "bri", "Set") }), port("p/b#~act", { meta: meta("line", "bri", "Read back") }),
       port("p/b#~col", { enc: "text", meta: meta("colour", "col") }), port("p/b#~hand", { meta: meta("lane", "hand", "Hand pause") })],
   );
   it("groups lines by unit / adapter group and sorts out lanes and colours", () => {
@@ -406,13 +406,13 @@ describe("titles, ticks, zoom", () => {
   });
   it("titles adapter groups and units", () => {
     const b = block([port("p/b#T", { unit: "°C", t: [0], v: [1] }), port("p/b#H", { dir: "hidden", unit: "°C", t: [0], v: [1] })], [
-      port("p/b#~cmd", { meta: meta("line", "bri", "Commanded") }), port("p/b#~act", { meta: meta("line", "bri", "Read back") })]);
+      port("p/b#~cmd", { meta: meta("line", "bri", "Set") }), port("p/b#~act", { meta: meta("line", "bri", "Read back") })]);
     const g = chartGroups(b, new Set(allTracks(b).map((p) => p.key)));
     const tr = allTracks(b);
     expect(groupTitle(g.charts[0], tr, "chart")).toBe("Outputs (°C)");
-    expect(groupTitle(g.charts[1], tr, "chart")).toBe("Brightness: commanded vs. read back (%)");
+    expect(groupTitle(g.charts[1], tr, "chart")).toBe("Brightness: set vs. read back (%)");
     setLang("de");
-    expect(groupTitle(g.charts[1], tr, "chart")).toBe("Helligkeit: befohlen vs. Rückmeldung (%)");
+    expect(groupTitle(g.charts[1], tr, "chart")).toBe("Helligkeit: gesetzt vs. Rückmeldung (%)");
   });
   it("shows seconds in the ticks below a minute spacing", () => {
     const t0 = new Date(2026, 0, 5, 5, 54, 0).getTime() / 1000;
@@ -437,5 +437,55 @@ describe("titles, ticks, zoom", () => {
     expect(panRange([100, 200], win, -500)).toEqual([0, 100]);
     expect(panRange([800, 900], win, 500)).toEqual([900, 1000]);
     expect(panRange(null, win, 5)).toBeNull();
+  });
+});
+
+describe("trackName / empty series / colour chart", () => {
+  const d = (portName: string, path: string | null, over: Partial<PortTrace> = {}) => port(`p/b#${portName}${path ? `.${path}` : ""}`, { port: portName, path, ...over });
+  it("names light keys, status keys and structural leaves", () => {
+    expect(trackName(d("OUT", "hs_color.0"))).toBe("OUT · Hue");
+    expect(trackName(d("OUT", "hs_color.1"))).toBe("OUT · Saturation");
+    expect(trackName(d("OUT", "rgb_color.2"))).toBe("OUT · Blue");
+    expect(trackName(d("OUT", "rgbww_color.3"))).toBe("OUT · Cold white");
+    expect(trackName(d("OUT", "rgbw_color.3"))).toBe("OUT · White");
+    expect(trackName(d("OUT", "brightness_pct"))).toBe("OUT · Brightness");
+    expect(trackName(d("OUT", "color_temp_kelvin"))).toBe("OUT · Colour temperature");
+    expect(trackName(d("STATE", "hs.0"))).toBe("STATE · Hue");
+    expect(trackName(d("STATUS", "prio"))).toBe("STATUS · Priority");
+    expect(trackName(d("STATUS", "base.hs.0"))).toBe("STATUS · Base · Hue");
+    expect(trackName(d("OUT", "hs_color.#len"))).toBe("OUT · hs_color (number of values)");
+    expect(trackName(d("STATUS", "claims.#len"))).toBe("STATUS · Claims (number of values)");
+    expect(trackName(d("BRI", null))).toBe("BRI (brightness output)");
+    expect(trackName(d("PV", null))).toBe("PV");
+    expect(trackName(d("OUT", "foo.bar"))).toBe("OUT · foo.bar");
+    expect(trackRaw(d("OUT", "hs_color.0"))).toBe("OUT.hs_color.0");
+    expect(isStructural(d("OUT", "hs_color.#len"))).toBe(true);
+    setLang("de");
+    expect(trackName(d("OUT", "hs_color.0"))).toBe("OUT · Farbton");
+    expect(trackName(d("STATUS", "base.hs.1"))).toBe("STATUS · Basis · Sättigung");
+    expect(trackName(d("STATUS", "claims.#len"))).toBe("STATUS · Ansprüche (Anzahl Werte)");
+    expect(trackName(port("p/b#~cmd_bri", { meta: meta("line", "bri", "Set") }))).toBe("Gesetzt");
+  });
+  it("hides empty, constant and structural tracks at first", () => {
+    const b = block([
+      d("OUT", "rgb_color.0", { t: [0, 5], v: [1, 2] }), d("OUT", "rgb_color.1", { t: [0, 5], v: [null, null] }), d("OUT", "hs_color.#len", { t: [0, 5], v: [2, 3] }),
+      d("OUT", "hs_color.0", { t: [0, 5], v: [30, 40] }),
+    ]);
+    expect([...defaultVisible(b)].sort()).toEqual(["p/b#OUT.hs_color.0", "p/b#OUT.rgb_color.0"]);
+  });
+  it("puts hue and saturation into the colour chart on the right axis", () => {
+    const b = block([
+      d("OUT", "rgb_color.0", { t: [0, 5], v: [10, 200] }), d("OUT", "hs_color.0", { t: [0, 5], v: [30, 40] }), d("OUT", "hs_color.1", { t: [0, 5], v: [50, 60] }), d("OUT", "brightness_pct", { t: [0, 5], v: [10, 80] }),
+    ]);
+    const g = chartGroups(b, new Set(b.ports.map((p) => p.key)));
+    expect(g.charts.map((c) => c.id)).toEqual(["u::col", "u::pct"]);
+    expect(g.charts[0].series.map((s) => [s.label, s.scale])).toEqual([["OUT · Red", undefined], ["OUT · Hue", "y2"], ["OUT · Saturation", "y2"]]);
+    expect(g.charts[0].series[1].raw).toBe("OUT.hs_color.0");
+    const only = chartGroups(b, new Set(["p/b#OUT.hs_color.0"]));
+    expect(only.charts[0].series[0].scale).toBeUndefined();
+  });
+  it("valuesAt carries the raw name", () => {
+    const b = block([d("OUT", "hs_color.0", { t: [0], v: [30] })]);
+    expect(valuesAt(b, new Set([b.ports[0].key]), 5, [])[0]).toMatchObject({ label: "OUT · Hue", raw: "OUT.hs_color.0" });
   });
 });

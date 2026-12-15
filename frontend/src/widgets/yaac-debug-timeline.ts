@@ -13,13 +13,14 @@ import type { Options } from "uplot";
 import { lang, t } from "../i18n";
 import {
   alignedData, allTracks, briFieldOf, chartGroups, debugTicks, groupTitle, panRange, zoomAround, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
-  trackLabel, STATUS_TEXT, valuesAt, type BlockTrace, type ChartGroup, type DebugPayload, type EventMarker, type PortTrace,
+  trackLabel, trackRaw, STATUS_TEXT, valuesAt, type BlockTrace, type ChartGroup, type DebugPayload, type EventMarker, type PortTrace,
 } from "../model/debug";
 import { formatLive } from "../model/live";
 import { loadUplot, PALETTE } from "./uplot-lazy";
 
 const LEFT = 120;
-const RIGHT = 12;
+/** Plot area borders shared by every chart and the lanes: left axis / label column, right axis / gutter (fixed, also when empty). */
+const RIGHT = 44;
 const ROW = 20;
 const CHART_H = 150;
 const STATUS_COLOUR: Record<string, string> = { ok: "#59a14f", invalid: "#f28e2b", error: "#e15759" };
@@ -28,6 +29,7 @@ interface Row {
   kind: "colour" | "lane" | "status" | "events";
   key: string;
   label: string;
+  raw?: string;
 }
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -75,6 +77,7 @@ export class YaacDebugTimeline extends LitElement {
     .tip .tt { font-weight: 600; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
     .tip .tr { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
     .tip .tr .k { color: var(--yaac-muted); flex: 1; }
+    .tip .tr .raw { opacity: 0.6; font-size: 10px; }
     .tip .tr .v { font-variant-numeric: tabular-nums; }
     .tip .tg { margin-top: 3px; border-top: 1px solid var(--yaac-border); padding-top: 3px; }
     .tip .sw { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; border: 1px solid var(--yaac-border); }
@@ -221,9 +224,10 @@ export class YaacDebugTimeline extends LitElement {
   private rows(): Row[] {
     const g = this.groups();
     const label = (k: string) => (this.track(k) ? trackLabel(this.track(k)!) : k);
+    const raw = (k: string) => (this.track(k) ? trackRaw(this.track(k)!) : k);
     return [
-      ...g.colours.map((k) => ({ kind: "colour" as const, key: k, label: label(k) })),
-      ...g.lanes.map((k) => ({ kind: "lane" as const, key: k, label: label(k) })),
+      ...g.colours.map((k) => ({ kind: "colour" as const, key: k, label: label(k), raw: raw(k) })),
+      ...g.lanes.map((k) => ({ kind: "lane" as const, key: k, label: label(k), raw: raw(k) })),
       { kind: "status", key: "status", label: t("Status") },
       { kind: "events", key: "events", label: "◆" },
     ];
@@ -308,19 +312,24 @@ export class YaacDebugTimeline extends LitElement {
     const muted = getComputedStyle(this).getPropertyValue("--yaac-muted").trim() || "#888";
     const grid = getComputedStyle(this).getPropertyValue("--yaac-border").trim() || "#8884";
     const axis = { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 } };
+    const y2 = g.series.some((s) => s.scale === "y2");
+    // a scale without data (all series empty) keeps its axis: fallback range instead of none
+    const range = (_u: uPlotType, lo: number | null, hi: number | null): [number | null, number | null] => (lo === null || hi === null || !Number.isFinite(lo) || !Number.isFinite(hi) ? [0, 1] : uPlot.rangeNum(lo, hi, 0.1, true));
     return {
       width: Math.max(200, box.clientWidth),
       height: CHART_H,
-      padding: [8, RIGHT, 0, 0],
-      scales: { x: { time: true, range: () => this.view() }, y: {} },
+      padding: [8, y2 ? 0 : RIGHT, 0, 0],
+      scales: { x: { time: true, range: () => this.view() }, y: { range }, ...(y2 ? { y2: { range } } : {}) },
       axes: [
         { ...axis, values: (u, ticks) => debugTicks(ticks, (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0), lang()) },
         { ...axis, size: LEFT, scale: "y" },
+        ...(y2 ? [{ ...axis, size: RIGHT, scale: "y2", side: 1, grid: { show: false } }] : []),
       ],
       series: [
         {},
         ...g.series.map((s) => ({
           label: s.label,
+          scale: s.scale ?? "y",
           stroke: this.colourOf(s.key),
           width: 1.6,
           dash: s.dashed ? [6, 4] : undefined,
@@ -592,7 +601,7 @@ export class YaacDebugTimeline extends LitElement {
     const pw = Math.max(1, r.width - LEFT - RIGHT);
     const x = e.clientX - r.left;
     const row = this.rows()[Math.floor((e.clientY - r.top - 2) / ROW)];
-    cv.title = x < LEFT && row ? row.label : "";
+    cv.title = x < LEFT && row ? (row.raw && row.raw !== row.label ? `${row.label} (${row.raw})` : row.label) : "";
     if (x < LEFT || x > r.width - RIGHT) {
       if (e.pointerType !== "touch") this.tipAt = null;
       return;
@@ -625,7 +634,7 @@ export class YaacDebugTimeline extends LitElement {
       ${vals.map((v) => {
         const sep = prev !== "" && prev !== v.group;
         prev = v.group;
-        return html`<div class="tr ${sep ? "tg" : ""}"><span class="k">${v.kind === "num" ? html`<span class="sw" style="background:${this.colourOf(v.key)}"></span>` : ""}${v.label}</span>
+        return html`<div class="tr ${sep ? "tg" : ""}"><span class="k">${v.kind === "num" ? html`<span class="sw" style="background:${this.colourOf(v.key)}"></span>` : ""}${v.label}${v.raw !== v.label ? html` <span class="raw">${v.raw}</span>` : ""}</span>
           <span class="v">${v.kind === "colour" ? html`<span class="sw" style="background:${v.css ?? "transparent"}"></span>` : ""}${v.text}</span></div>`;
       })}
       ${events.map((m) => html`<div class="tr ev ${vals.length ? "tg" : ""}"><span style=${m.colour ? `color:${m.colour}` : ""}>${m.glyph}</span> ${m.label}${m.detail ? ` (${m.detail})` : ""}</div>`)}
@@ -642,7 +651,7 @@ export class YaacDebugTimeline extends LitElement {
           <div class="title">${groupTitle(c, allTracks(b), "chart", b.adapter?.kind ?? null)}</div>
           <div class="head">
             ${c.series.map(
-              (s) => html`<span><span class="sw" style="background:${this.colourOf(s.key)}"></span>${s.label}
+              (s) => html`<span title=${s.raw ?? s.key}><span class="sw" style="background:${this.colourOf(s.key)}"></span>${s.label}
                 <span class="val">${this.valueAt(s.key)}</span></span>`,
             )}
             ${c.unit ? html`<span class="unit">${c.unit}</span>` : ""}

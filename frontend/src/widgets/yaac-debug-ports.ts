@@ -3,7 +3,7 @@ import { defineOnce } from "../define";
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
 import { t } from "../i18n";
-import { effectiveValue, isConstantTrack, portTree, stepAt, trackIndex, type BlockTrace, type PortTrace } from "../model/debug";
+import { effectiveValue, isConstantTrack, portTree, stepAt, trackIndex, trackLeaf, trackRaw, type BlockTrace, type PortTrace } from "../model/debug";
 import { formatLive } from "../model/live";
 
 const DIR_TITLE = { in: "Inputs", out: "Outputs", hidden: "Hidden inputs" } as const;
@@ -49,7 +49,7 @@ export class YaacDebugPorts extends LitElement {
   private row(p: PortTrace, label: string) {
     return html`<div class="port">
       <input type="checkbox" .checked=${this.visible.has(p.key)} @change=${(e: Event) => this.toggle([p.key], (e.target as HTMLInputElement).checked)} />
-      <span class="name" title=${p.key}>${label}${p.unit ? html` <span class="muted">${p.unit}</span>` : ""}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
+      <span class="name" title=${trackRaw(p)}>${label}${p.unit ? html` <span class="muted">${p.unit}</span>` : ""}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
       <span class="val">${this.valueText(p)}</span>
     </div>
     ${p.agg_t0 !== undefined ? html`<div class="note sub">${t("Aggregated (min/max per minute)")}</div>` : ""}
@@ -59,9 +59,9 @@ export class YaacDebugPorts extends LitElement {
 
   private entry(x: { port: string; keys: string[] }, byKey: Map<string, PortTrace>) {
     return x.keys.length === 1 && !byKey.get(x.keys[0])!.path
-      ? this.row(byKey.get(x.keys[0])!, x.port)
+      ? this.row(byKey.get(x.keys[0])!, trackLeaf(byKey.get(x.keys[0])!))
       : html`<div class="port"><span class="name">${x.port}</span></div>
-          <div class="sub">${x.keys.map((k) => this.row(byKey.get(k)!, byKey.get(k)!.path ?? x.port))}</div>`;
+          <div class="sub">${x.keys.map((k) => this.row(byKey.get(k)!, trackLeaf(byKey.get(k)!)))}</div>`;
   }
 
   render() {
