@@ -36,3 +36,7 @@ class Frame(Block):
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         return {}
+
+
+# debug recording (engine/trace.py)
+Note.debug_record = "off"

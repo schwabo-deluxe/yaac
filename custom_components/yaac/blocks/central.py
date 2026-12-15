@@ -393,3 +393,7 @@ class CentralShade(Block):
             "STATUS": coerce(D, status),
             "WHY": ", ".join(parts),
         }
+
+
+# debug recording (engine/trace.py)
+CentralShade.debug_data = {"_targets": "summary"}

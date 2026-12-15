@@ -52,6 +52,20 @@ class Lamp(Block):
     events = True
     central = CentralCaps("lamp", frozenset({"claims", "lock", "off", "on"}))
     hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
+    debug_kind: ClassVar[str | None] = "lamp"
+    debug_coarse: ClassVar[frozenset[str]] = frozenset({"BRI"})
+    debug_fields: ClassVar[dict[str, dict[str, Any]]] = {
+        "cmd_bri": {"kind": "line", "group": "bri", "unit": "%", "label": "Commanded",
+                    "db": 0.5, "window_s": 2.0},
+        "act_bri": {"kind": "line", "group": "bri", "unit": "%", "label": "Read back",
+                    "db": 1.0, "window_s": 5.0},
+        "cmd_col": {"kind": "colour", "group": "col", "label": "Colour (commanded)"},
+        "act_col": {"kind": "colour", "group": "col", "label": "Colour (read back)"},
+        "owner": {"kind": "lane", "group": "owner", "label": "Owner"},
+        "hand": {"kind": "lane", "group": "hand", "label": "Hand pause"},
+        "lock": {"kind": "lane", "group": "lock", "label": "Locked"},
+        "@state": {"volatile": ["claims.*.level"]},
+    }  # fmt: skip
 
     inputs: ClassVar[dict[str, PortType]] = {
         "STATE": D,
@@ -123,6 +137,8 @@ class Lamp(Block):
         super().__init__(*args, **kwargs)
         self.logic = core.LampLogic(self._cfg())
         self._learn: dict[str, Any] | None = None
+        self._dbg: dict[str, Any] | None = None
+        self._events: list[dict[str, Any]] = []
 
     def _cfg(self) -> core.Cfg:
         p = {**type(self).params, **self.p}
@@ -212,6 +228,16 @@ class Lamp(Block):
             self.fired = True
         tx = _WHY.get(str(self.p.get("lang", "en")), _WHY["en"])
         why = tx.get(res.why, res.why).format(**{"claim": "", "prio": 0.0, **res.args})
+        self._dbg = {"res": res, "ev": ev}
+        if res.learn is not None:
+            self._events.append(
+                {
+                    "kind": "learn",
+                    "src": res.learn.get("src"),
+                    "scene": res.learn.get("scene"),
+                    "level": res.learn.get("level"),
+                }
+            )
         return {
             "OUT": res.data,
             "BRI": res.bri,
@@ -222,3 +248,52 @@ class Lamp(Block):
             "LEARN": self._learn,
             "STATUS": res.status,
         }
+
+    # -- debug view --
+    def debug_sample(self, drain: bool = True) -> dict[str, Any] | None:
+        d = self._dbg
+        if d is None:
+            return None
+        res, ev = d["res"], d["ev"]
+        lg = self.logic
+        cmd = lcore.level_from_data(lg.fader.last) if lg.owned else None
+        st = lcore.clean_state(ev.state)
+        act: float | None = None
+        act_lev: dict[str, Any] | None = None
+        if st is not None:
+            act = float(st["bri"]) if st["on"] else 0.0
+            act_lev = lcore.state_level(st) if st["on"] else None
+        elif ev.act is not None:
+            act = float(ev.act)
+        cmd_col, act_col = core.colour_list(cmd), core.colour_list(act_lev)
+        fields: dict[str, Any] = {
+            "cmd_bri": cmd.get("bri") if cmd else None,
+            "act_bri": act,
+            "cmd_col": cmd_col,
+            "act_col": act_col,
+            "owner": res.owner or None,
+            "hand": bool(res.hand),
+            "lock": bool(res.status.get("lock")),
+        }
+        state = {
+            "owner": res.owner,
+            "why": res.why,
+            "args": dict(res.args),
+            "hand": bool(res.hand),
+            "lock": bool(res.status.get("lock")),
+            "owned": lg.owned,
+            "fading": bool(res.status.get("fading")),
+            "base": dict(lg.base) if lg.base else None,
+            "claims": lg.explain(ev.central, ev.en),
+        }
+        events = self._events
+        if drain:
+            self._events = []
+        return {"fields": fields, "state": state, "events": list(events)}
+
+    @classmethod
+    def debug_render(cls, state: dict[str, Any], lang: str) -> dict[str, Any]:
+        tx = _WHY.get(lang, _WHY["en"])
+        why = str(state.get("why") or "")
+        text = tx.get(why, why).format(**{"claim": "", "prio": 0.0, **(state.get("args") or {})})
+        return {**state, "why_text": text}

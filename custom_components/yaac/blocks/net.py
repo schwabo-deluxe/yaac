@@ -251,3 +251,7 @@ class NetModbusWrite(NetBlock):
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         out = super().execute(inp, dt)
         return {"OK": out["OK"], "STATUS": out["STATUS"]}
+
+
+# debug recording (engine/trace.py)
+NetBlock.debug_data = {"*": "summary"}

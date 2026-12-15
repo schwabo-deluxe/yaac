@@ -152,6 +152,19 @@ class Blinds(Block):
         ),
     )
     hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
+    debug_kind: ClassVar[str | None] = "blinds"
+    debug_fields: ClassVar[dict[str, dict[str, Any]]] = {
+        "*.pos": {"kind": "line", "group": "pos", "unit": "%", "label": "Position",
+                  "db": 1.0, "window_s": 5.0},
+        "*.tilt": {"kind": "line", "group": "tilt", "unit": "%", "label": "Tilt",
+                   "db": 1.0, "window_s": 5.0},
+        "*.layer": {"kind": "lane", "group": "layer", "label": "Layer"},
+        "*.hand": {"kind": "lane", "group": "hand", "label": "Hand"},
+        "*.protect": {"kind": "lane", "group": "protect", "label": "Protection"},
+        "*.shade": {"kind": "lane", "group": "shade", "label": "Shade"},
+        "*.privacy": {"kind": "lane", "group": "privacy", "label": "Privacy"},
+        "profile": {"kind": "lane", "group": "profile", "label": "Profile"},
+    }  # fmt: skip
 
     inputs: ClassVar[dict[str, PortType]] = {
         "env": D,
@@ -235,6 +248,7 @@ class Blinds(Block):
         self._cfb: dict[str, Any] = {}
         #: the last outputs (kept while the sun position is missing)
         self._out: Outputs = dict.fromkeys(self.outputs)
+        self._dbg: dict[str, Any] | None = None
 
     @classmethod
     def check_params(cls, params: dict[str, Any]) -> list[str]:
@@ -545,6 +559,12 @@ class Blinds(Block):
             if len({w for _, w in whys}) == 1
             else " | ".join(f"{n}: {w}" for n, w in whys)
         )
+        self._dbg = {
+            "covers": {n: o for n, o, _ in results},
+            "profile": active,
+            "profile_name": pname,
+            "profile_end": self.profile_end,
+        }
         self.prev_shade, self.prev_hand = shade_state, hand
         self.prev_auto = inp.get("auto") is True
         if wakes:
@@ -565,3 +585,58 @@ class Blinds(Block):
     def central_status(self) -> dict[str, Any]:
         """The report to the central blocks (positions, manual, protected, locked, reason)."""
         return dict(self._cfb)
+
+    # -- debug view --
+    #: what holds a cover, strongest first (``blind_core``): the layer shown in the debug view
+    LAYERS: ClassVar[tuple[str, ...]] = (
+        "hand", "protect", "privacy_hand", "privacy", "cinema", "shade", "lit", "auto"
+    )  # fmt: skip
+
+    @staticmethod
+    def _layer(o: dict[str, Any]) -> str:
+        if o["hand"]:
+            return "hand"
+        if o.get("ice") or o.get("frost") or o.get("rain") or o.get("wind"):
+            return "protect"
+        for key in ("privacy_hand", "privacy", "cinema", "shade", "lit"):
+            if o.get(key):
+                return key
+        return "auto"
+
+    def debug_sample(self, drain: bool = True) -> dict[str, Any] | None:
+        d = self._dbg
+        if d is None:
+            return None
+        fields: dict[str, Any] = {}
+        covers: dict[str, Any] = {}
+        for name, o in d["covers"].items():
+            layer = self._layer(o)
+            protect = bool(o.get("ice") or o.get("frost") or o.get("rain") or o.get("wind"))
+            fields[f"{name}.pos"] = o["pos"]
+            fields[f"{name}.tilt"] = o["tilt"]
+            fields[f"{name}.layer"] = layer
+            fields[f"{name}.hand"] = bool(o["hand"])
+            fields[f"{name}.protect"] = protect
+            fields[f"{name}.shade"] = bool(o["shade"])
+            fields[f"{name}.privacy"] = bool(o["privacy"])
+            covers[name] = {
+                "pos": o["pos"],
+                "tilt": o["tilt"],
+                "layer": layer,
+                "why": o["why"],
+                "flags": {
+                    k: bool(o.get(k))
+                    for k in (
+                        "shade", "privacy", "privacy_hand", "cinema", "wind", "rain", "frost",
+                        "ice", "hand", "lit", "push", "ask_auto", "tilted",
+                    )
+                },
+            }  # fmt: skip
+        fields["profile"] = d["profile_name"] or None
+        state = {
+            "covers": covers,
+            "profile": d["profile"],
+            "profile_name": d["profile_name"],
+            "profile_end": bool(d["profile_end"]),
+        }
+        return {"fields": fields, "state": state, "events": []}

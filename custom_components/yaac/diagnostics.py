@@ -64,6 +64,11 @@ async def async_get_config_entry_diagnostics(
         "write_counts": mgr.log.write_counts(),
         "events": mgr.log.query(limit=EVENTS),
         "history": data.history.stats(),
+        "debug_recording": (
+            {k: v for k, v in data.trace.recorder.stats().items() if k != "top"}
+            if data.trace is not None
+            else None
+        ),
         "listeners": mgr.listeners(),
         "pollers": mgr.pollers(),
         "modbus": modbus_summary(hass),

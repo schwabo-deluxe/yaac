@@ -375,3 +375,7 @@ class CentralHeat(SelectHost, Block):
             "WHY": ", ".join(parts),
             "STATUS": coerce(D, status),
         }
+
+
+# debug recording (engine/trace.py)
+CentralHeat.debug_data = {"_targets": "summary"}

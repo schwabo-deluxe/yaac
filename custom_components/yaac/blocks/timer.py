@@ -409,3 +409,8 @@ def _steps(text: str) -> list[tuple[float, float]]:
         return parse_steps(text)
     except ValueError:
         return []
+
+
+# debug recording (engine/trace.py)
+for _timer in (Ton, Tof, Tp):
+    _timer.debug_coarse = frozenset({"ET"})

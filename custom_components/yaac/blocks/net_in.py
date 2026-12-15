@@ -163,3 +163,7 @@ class NetWebhook(NetIn):
             "desc": "allowed HTTP methods",
         },
     }
+
+
+# debug recording (engine/trace.py)
+NetIn.debug_data = {"*": "summary"}

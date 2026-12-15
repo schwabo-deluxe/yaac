@@ -334,3 +334,7 @@ def _taken_w(taken: dict[str, Any] | None, st: sl.Stages) -> list[float]:
     if taken is None:
         return [0.0] * len(st)
     return [0.0 if v is None or not math.isfinite(v) else v for v in sl.resample(taken, st)]
+
+
+# debug recording (engine/trace.py)
+EvPlan.debug_data = {"*": "summary"}

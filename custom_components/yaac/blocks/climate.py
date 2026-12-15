@@ -824,6 +824,17 @@ class HandOverride(Block):
     #: hidden input ``_central`` carries the bus value, its command ``reset`` acts like a RST edge
     central = CentralCaps("heating", frozenset({"reset"}))
     hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
+    debug_kind: ClassVar[str | None] = "hand_override"
+    debug_coarse: ClassVar[frozenset[str]] = frozenset({"REMAIN"})
+    debug_fields: ClassVar[dict[str, dict[str, Any]]] = {
+        "auto": {"kind": "line", "group": "val", "label": "Automatic value", "window_s": 5.0},
+        "act": {"kind": "line", "group": "val", "label": "Actual value", "window_s": 5.0},
+        "out": {"kind": "line", "group": "val", "label": "Output", "window_s": 5.0},
+        "dev": {"kind": "line", "group": "dev", "label": "Deviation", "window_s": 5.0},
+        "hand": {"kind": "lane", "group": "hand", "label": "Hand"},
+        "frozen": {"kind": "lane", "group": "frozen", "label": "Frozen"},
+        "phase": {"kind": "lane", "group": "phase", "label": "Phase"},
+    }  # fmt: skip
     inputs = {"AUTO": R, "ACT": R, "EN": B, "FREEZE": B, "RST": B, "_central": D}
     input_defaults = {"EN": True, "FREEZE": False, "RST": False}
     outputs = {"OUT": R, "HAND": B, "REMAIN": R}
@@ -870,6 +881,8 @@ class HandOverride(Block):
         self._ref: float | None = None  # ACT at the rising edge of FREEZE
         self._rst: bool | None = None
         self._c_done = 0  # id of the last central command run
+        self._dbg: dict[str, Any] | None = None
+        self._end_why = ""  # why the last pause ended (debug view)
 
     def central_status(self) -> dict[str, Any]:
         """The report to the central heating blocks: whether a manual pause is on."""
@@ -1003,6 +1016,7 @@ class HandOverride(Block):
             if self._out_at is None:
                 self._out_at = now  # restored pause: the writer may write again
             if rst_edge or left <= 0:
+                self._end_why = "reset" if rst_edge else "timeout"
                 end()
             else:
                 if (
@@ -1014,6 +1028,7 @@ class HandOverride(Block):
                     if self._auto_since is None or abs(auto - self._auto_val) > tol:
                         self._auto_since, self._auto_val = now, auto
                     if now - self._auto_since >= self.AUTO_SETTLE_S:
+                        self._end_why = "auto_changed"
                         end()
                     else:
                         wakes.append(self._auto_since + self.AUTO_SETTLE_S - now)
@@ -1063,6 +1078,7 @@ class HandOverride(Block):
                                 self._hold = seen if self._first else self._last_out
                         if now - self._cand >= t_stable:
                             self.paused, self.t_start = True, now
+                            self._end_why = ""
                             self.manual, self.auto0 = seen, auto
                             self._cand = self._pc = self._auto_since = None
                             self._off, self._out_at = 0.0, now
@@ -1098,4 +1114,53 @@ class HandOverride(Block):
             self._first = False  # the start is over once both values were seen
         if wakes:
             self.schedule(max(min(wakes), 0.01))
+        self._dbg = {
+            "auto": auto,
+            "act": act,
+            "out": out,
+            "en": en,
+            "freeze": freeze,
+            "t_pause": t_pause,
+            "t_stable": t_stable,
+            "tol": tol,
+        }
         return {"OUT": out, "HAND": self.paused, "REMAIN": remain}
+
+    # -- debug view --
+    def debug_sample(self, drain: bool = True) -> dict[str, Any] | None:
+        d = self._dbg
+        if d is None:
+            return None
+        if not d["en"]:
+            phase, reason = "off", "disabled"
+        elif d["freeze"]:
+            phase, reason = "frozen", "freeze"
+        elif self.paused:
+            phase, reason = "paused", "hand"
+        elif self._cand is not None:
+            phase, reason = "deviating", "deviation"
+        else:
+            phase, reason = "auto", self._end_why
+        last = self._last_out
+        dev = abs(d["act"] - last) if d["act"] is not None and last is not None else None
+        since = self.t_start if phase == "paused" else self._cand if phase == "deviating" else None
+        until = self.t_start + d["t_pause"] if phase == "paused" else None
+        fields = {
+            "auto": d["auto"],
+            "act": d["act"],
+            "out": d["out"],
+            "dev": dev,
+            "hand": self.paused,
+            "frozen": bool(d["freeze"]),
+            "phase": phase,
+        }
+        state = {
+            "phase": phase,
+            "since": since,
+            "until": until,
+            "tol": d["tol"],
+            "t_stable_s": d["t_stable"],
+            "t_pause_s": d["t_pause"],
+            "reason": reason or None,
+        }
+        return {"fields": fields, "state": state, "events": []}

@@ -513,3 +513,7 @@ def force_ok(sg: dict[str, Any], hp: th.HeatPump) -> bool:
 def _settings(c: dict[str, Any], sg: dict[str, Any], hp: th.HeatPump) -> tp.Settings:
     s = tp.settings_from(c)
     return s if force_ok(sg, hp) else dataclasses.replace(s, use_force=False)
+
+
+# debug recording (engine/trace.py)
+ThermalPlan.debug_data = {"*": "summary"}

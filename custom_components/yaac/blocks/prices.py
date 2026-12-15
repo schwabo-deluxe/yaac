@@ -286,3 +286,7 @@ class PriceWindow(_Daytime, CfgBlock):
             },
             "VALID": price is not None,
         }
+
+
+# debug recording (engine/trace.py)
+Prices.debug_data = {"*": "summary"}
