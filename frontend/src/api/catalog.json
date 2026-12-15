@@ -12263,6 +12263,7 @@
    "T_OUT": "Outdoor temperature (°C)",
    "T_OUT_FC": "Forecast mean of the outdoor temperature over the lead time (°C, optional, replaces T_OUT in the model)",
    "SUN_FC": "Forecast mean of the irradiance in W/m² (optional, unwired = 0)",
+   "GAIN": "Internal heat gain in W, the same source as THERMAL_ID.GAIN (e.g. the power of a PC), optional: shortens the lead when the model carries k_g; unwired or invalid = no gain",
    "ETA_MIN": "Minutes until someone arrives (from ETA, optional)",
    "TOWARDS": "Someone is approaching (from ETA, optional)",
    "HOME": "Someone is at home (default true = the ETA source is off)",
@@ -12278,7 +12279,7 @@
    "FACTOR": "Learned correction of the lead time (1 = model as is)",
    "OK": "The lead time comes from the model (false: fallback)",
    "WHY": "Reason in words (language per lang)",
-   "STATUS": "Status bundle: state, source, arrival, model, lead_min, start_in_min, factor, runs, last_run, why",
+   "STATUS": "Status bundle: state, source, arrival, model, gain_w, lead_min, start_in_min, factor, runs, last_run, why",
    "PROGRAM": "Weekly comfort program as for SCHEDULE, e.g. Mo-Fr 06:30=1; Mo-Fr 22:00=0 (1 = comfort, 0 = setback)",
    "max_lead_h": "Longest lead time in hours (TRV about 2, floor heating about 6)",
    "margin_pct": "Safety margin on the lead time in %",
@@ -12299,6 +12300,7 @@
    "factor_min": "Lower limit of the factor",
    "factor_max": "Upper limit of the factor",
    "sim_step_min": "Step of the heating simulation in minutes",
+   "gain_rise_min": "Minutes a higher GAIN needs until it counts (time constant; a lower GAIN counts at once; 0 = no delay)",
    "lang": "Language of WHY: en or de"
   },
   "i18n": {
@@ -12312,6 +12314,7 @@
      "T_OUT": "Außentemperatur (°C)",
      "T_OUT_FC": "Prognose-Mittel der Außentemperatur über den Vorlauf (°C, optional, ersetzt T_OUT im Modell)",
      "SUN_FC": "Prognose-Mittel der Einstrahlung in W/m² (optional, unverdrahtet = 0)",
+     "GAIN": "Interne Wärmegewinne in W, dieselbe Quelle wie THERMAL_ID.GAIN (z. B. Leistung eines PCs), optional: verkürzt den Vorlauf, wenn das Modell k_g enthält; unverdrahtet oder ungültig = kein Gewinn",
      "ETA_MIN": "Minuten bis jemand ankommt (von ETA, optional)",
      "TOWARDS": "Jemand nähert sich (von ETA, optional)",
      "HOME": "Jemand ist zu Hause (Standard true = die ETA-Quelle ist aus)",
@@ -12327,7 +12330,7 @@
      "FACTOR": "Gelernte Korrektur der Vorlaufzeit (1 = Modell unverändert)",
      "OK": "Die Vorlaufzeit kommt aus dem Modell (false: Notwert)",
      "WHY": "Grund in Worten (Sprache laut lang)",
-     "STATUS": "Statusbündel: state, source, arrival, model, lead_min, start_in_min, factor, runs, last_run, why",
+     "STATUS": "Statusbündel: state, source, arrival, model, gain_w, lead_min, start_in_min, factor, runs, last_run, why",
      "PROGRAM": "Komfort-Wochenprogramm wie bei SCHEDULE, z. B. Mo-Fr 06:30=1; Mo-Fr 22:00=0 (1 = Komfort, 0 = Absenkung)",
      "max_lead_h": "Längster Vorlauf in Stunden (TRV etwa 2, Fußbodenheizung etwa 6)",
      "margin_pct": "Sicherheitsmarge auf den Vorlauf in %",
@@ -12348,6 +12351,7 @@
      "factor_min": "Untergrenze des Faktors",
      "factor_max": "Obergrenze des Faktors",
      "sim_step_min": "Schritt der Heizsimulation in Minuten",
+     "gain_rise_min": "Minuten, die ein höheres GAIN braucht, bis es zählt (Zeitkonstante; ein niedrigeres GAIN zählt sofort; 0 = keine Verzögerung)",
      "lang": "Sprache von WHY: en oder de"
     }
    }
@@ -12359,6 +12363,7 @@
    "T_OUT": "REAL",
    "T_OUT_FC": "REAL",
    "SUN_FC": "REAL",
+   "GAIN": "REAL",
    "ETA_MIN": "REAL",
    "TOWARDS": "BOOL",
    "HOME": "BOOL",
@@ -12399,6 +12404,7 @@
    "factor_min": 0.6,
    "factor_max": 2.0,
    "sim_step_min": 5.0,
+   "gain_rise_min": 30.0,
    "lang": "en"
   },
   "input_defaults": {
@@ -12425,6 +12431,10 @@
    },
    "SUN_FC": {
     "unit": "W/m²"
+   },
+   "GAIN": {
+    "unit": "W",
+    "min": 0
    },
    "ETA_MIN": {
     "unit": "min",
@@ -12511,6 +12521,11 @@
     "unit": "min",
     "min": 1,
     "max": 30
+   },
+   "gain_rise_min": {
+    "unit": "min",
+    "min": 0,
+    "max": 240
    },
    "lang": {
     "options": [

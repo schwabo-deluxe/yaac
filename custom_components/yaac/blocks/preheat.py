@@ -6,6 +6,11 @@ import homeassistant.
 ``PREHEAT`` is a drop-in replacement of the Q output of a schedule: ``Q`` is the program with its
 rising edge moved to the start of the preheating. The lead time comes from the room model of
 ``THERMAL_ID`` (``engine.preheat``), else from ``min_per_k_min``, scaled by a learned factor.
+
+Internal heat gain: with ``GAIN`` wired (W, the same source as ``THERMAL_ID.GAIN``) and a model
+that carries ``k_g``, the prediction holds a cautious credit of the gain over the lead time
+(``engine.preheat.credit_gain``: slow up over ``gain_rise_min``, at once down), which shortens the
+lead. Unwired, ``k_g`` 0 or a model without ``k_g``: the prediction is exactly the one without.
 """
 
 from __future__ import annotations
@@ -235,6 +240,8 @@ TIGHT_S = 120.0
 PROG_HOLD_S = 300.0
 #: outdoor temperature change that makes a run unusable for learning (K)
 LEARN_OUT_K = 5.0
+#: change of the room rise credited to the internal gain that makes a run unusable for learning (K)
+LEARN_GAIN_K = 0.5
 
 
 def _hm(ts: float) -> str:
@@ -256,6 +263,7 @@ class Preheat(Block):
         "T_OUT": R,
         "T_OUT_FC": R,
         "SUN_FC": R,
+        "GAIN": R,
         "ETA_MIN": R,
         "TOWARDS": B,
         "HOME": B,
@@ -306,11 +314,13 @@ class Preheat(Block):
         "factor_min": 0.6,
         "factor_max": 2.0,
         "sim_step_min": 5.0,
+        "gain_rise_min": 30.0,
         "lang": "en",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         **{p: {"unit": "°C"} for p in ("T_ROOM", "COMFORT_SP", "T_OUT", "T_OUT_FC")},
         "SUN_FC": {"unit": "W/m²"},
+        "GAIN": {"unit": "W", "min": 0},
         "ETA_MIN": {"unit": "min", "min": 0},
         "LEAD_MIN": {"unit": "min"},
         "START_IN_MIN": {"unit": "min"},
@@ -330,6 +340,7 @@ class Preheat(Block):
         "factor_min": {"min": 0.1, "max": 1},
         "factor_max": {"min": 1, "max": 10},
         "sim_step_min": {"unit": "min", "min": 1, "max": 30},
+        "gain_rise_min": {"unit": "min", "min": 0, "max": 240},
         "lang": {"options": list(LANGS)},
     }
 
@@ -347,6 +358,8 @@ class Preheat(Block):
         self.sp0 = 0.0
         self.tout0: float | None = None
         self.dirty = False
+        #: room rise credited to the internal gain when the run started (K)
+        self.gain0_k = 0.0
         self.reached: float | None = None
         #: rising edge of the program that was preheated (or skipped by overshoot): not again
         self.done_prog = 0.0
@@ -356,6 +369,10 @@ class Preheat(Block):
         self._ok = False
         self._lead_eff: float | None = None
         self._note: tuple[str, float, dict[str, Any]] | None = None
+        #: credited internal heat gain (W) and when it was updated; starts at 0 (cautious)
+        self._gain_w = 0.0
+        self._gain_ts: float | None = None
+        self._gain_k = 0.0  # room rise the last lead time counted on (K)
 
     # ---------------------------------------------------------------------------- params
 
@@ -399,13 +416,15 @@ class Preheat(Block):
         wired = self.wired_inputs
         delta = sp - t_room
         max_min = self._f("max_lead_h") * 60.0
+        b = ph.model_building(inp.get("MODEL")) if "MODEL" in wired else None
+        gain_kw = self._gain_w / 1000.0 if b is not None and b.k_g > 0 else 0.0
+        self._gain_k = b.k_g * gain_kw if b is not None else 0.0
         if delta < self._f("min_delta_k"):
             return 0.0, 0.0, False, True
         t_out = None
         for port in ("T_OUT_FC", "T_OUT"):
             if port in wired and t_out is None:
                 t_out = _num(inp.get(port))
-        b = ph.model_building(inp.get("MODEL")) if "MODEL" in wired else None
         model = b is not None and t_out is not None
         reachable = True
         if b is not None and t_out is not None:
@@ -421,6 +440,7 @@ class Preheat(Block):
                 tol_k=self._f("tol_k"),
                 max_h=self._f("max_lead_h"),
                 step_min=self._f("sim_step_min"),
+                gain_kw=gain_kw,
             )
             raw = lead.hours * 60.0
             reachable = lead.reachable
@@ -501,6 +521,13 @@ class Preheat(Block):
                 "STATUS": self._status(now, why, lead, start_in),
             }
 
+        if "GAIN" in wired:
+            since = 0.0 if self._gain_ts is None else max(now - self._gain_ts, 0.0)
+            self._gain_w = ph.credit_gain(
+                self._gain_w, _num(inp.get("GAIN")), since, self._f("gain_rise_min")
+            )
+            self._gain_ts = now
+
         if inp.get("EN") is False:
             self._abort()
             return out(self._tx("off"))
@@ -541,6 +568,8 @@ class Preheat(Block):
                 and self.tout0 is not None
                 and abs(t_out - self.tout0) > LEARN_OUT_K
             ):
+                self.dirty = True
+            if abs(self._gain_k - self.gain0_k) > LEARN_GAIN_K:
                 self.dirty = True
             ended = self._run_over(prog_on, now)
             if ended is not None:
@@ -605,6 +634,7 @@ class Preheat(Block):
             self.sp0 = sp
             self.tout0 = _num(inp.get("T_OUT")) if "T_OUT" in wired else None
             self.dirty, self.reached = tight, None
+            self.gain0_k = self._gain_k
             wake.append(arrival - now if src == "prog" else 60.0)
             if src == "eta":
                 why = (
@@ -660,6 +690,7 @@ class Preheat(Block):
             "source": self.src if self.pre else None,
             "arrival": self.arrival if self.pre else None,
             "model": self._ok,
+            "gain_w": round(self._gain_w) if self._gain_k > 0 else None,
             "lead_min": _round(lead, 1),
             "start_in_min": _round(start_in, 1),
             "factor": round(self.factor, 3),
@@ -683,6 +714,7 @@ class Preheat(Block):
             "sp0": self.sp0,
             "tout0": self.tout0,
             "dirty": self.dirty,
+            "gain0_k": self.gain0_k,
             "reached": self.reached,
             "done_prog": self.done_prog,
             "eta_armed": self.eta_armed,
@@ -698,7 +730,7 @@ class Preheat(Block):
         self.runs = runs if isinstance(runs, int) and not isinstance(runs, bool) else 0
         lr = state.get("last_run")
         self.last_run = lr if isinstance(lr, dict) else {}
-        for key in ("arrival", "t_start", "pred_min", "sp0", "done_prog"):
+        for key in ("arrival", "t_start", "pred_min", "sp0", "done_prog", "gain0_k"):
             v = _num(state.get(key))
             if v is not None:
                 setattr(self, key, v)

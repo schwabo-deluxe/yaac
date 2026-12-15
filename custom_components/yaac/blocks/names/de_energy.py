@@ -553,6 +553,7 @@ NAMES: dict[str, dict[str, str]] = {
         "T_OUT": "Außentemperatur",
         "T_OUT_FC": "Außenprognose",
         "SUN_FC": "Einstrahlungsprognose",
+        "GAIN": "Interne Wärmegewinne",
         "ETA_MIN": "Minuten bis Ankunft",
         "TOWARDS": "Nähert sich",
         "HOME": "Jemand zu Hause",

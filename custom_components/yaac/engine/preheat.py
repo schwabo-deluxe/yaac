@@ -3,7 +3,9 @@ Pure functions, must not import homeassistant.
 
 ``lead_hours`` answers "how long before the arrival must the heating start so that the room is at
 its setpoint": closed form without floor lag and regulator, else a short simulation with
-``thermal.building_step``. ``program_state`` finds the value of a weekly program now and its
+``thermal.building_step``. An internal heat gain (a PC, appliances) raises the equilibrium by
+``k_g`` K per kW; ``credit_gain`` is the cautious estimate of the gain that is held over the lead
+time. ``program_state`` finds the value of a weekly program now and its
 next rising edge (a switching point from 0 to a value other than 0)."""
 
 from __future__ import annotations
@@ -51,7 +53,25 @@ def model_building(model: Any) -> Building | None:
         k_0=k_0,
         q_nom_w=1.0,
         tau_floor_h=max(num("tau_floor") or 0.0, 0.0),
+        k_g=max(num("k_g") or 0.0, 0.0),
     )
+
+
+def credit_gain(credited_w: float, gain_w: float | None, dt_s: float, rise_min: float) -> float:
+    """The internal heat gain (W) a heating start may count on, from the measured ``gain_w``.
+
+    Slow up, at once down: the credit follows a higher gain with the time constant ``rise_min``
+    (0 = at once) and drops to a lower gain immediately, so only a gain that has been there for a
+    while counts and a consumer that switches off (or a dip of its power) is never credited.
+    ``None`` (not measured) gives 0."""
+    if gain_w is None or not math.isfinite(gain_w) or gain_w <= 0:
+        return 0.0
+    if gain_w <= credited_w or rise_min <= 0:
+        return gain_w
+    if dt_s <= 0:
+        return max(credited_w, 0.0)
+    c = max(credited_w, 0.0)
+    return c + (gain_w - c) * (1.0 - math.exp(-dt_s / (rise_min * 60.0)))
 
 
 def lead_hours(
@@ -66,13 +86,20 @@ def lead_hours(
     max_h: float = 6.0,
     step_min: float = 5.0,
     u_f0: float = 0.0,
+    gain_kw: float = 0.0,
 ) -> Lead:
     """Hours of heating from ``t_room`` until ``target - tol_k``.
 
     Heat input ``u = u_max`` (0..1), or ``min(u_max, kp/100 * (target - T))`` with ``kp_pct_k``
     > 0 (a P regulator in %/K; the integral part is ignored: conservative). ``u_f0`` is the
-    filtered heat input at the start (floor / radiator lag)."""
+    filtered heat input at the start (floor / radiator lag). ``gain_kw`` is the internal heat
+    gain in kW, held over the whole lead time (acts through ``b.k_g``; 0 or ``k_g`` 0: exactly
+    the result without a gain)."""
     t_eq = t_out + b.k_s * sun + b.k_0 + b.k_h * u_max
+    if not (gain_kw > 0 and b.k_g > 0):
+        gain_kw = 0.0
+    else:
+        t_eq += b.k_g * gain_kw
     goal = target - tol_k
     if t_room >= goal:
         return Lead(0.0, True, t_eq)
@@ -87,7 +114,7 @@ def lead_hours(
         u = u_max
         if kp_pct_k > 0:
             u = min(u_max, max(kp_pct_k / 100.0 * (target - t), 0.0))
-        t1, u_f = building_step(b, t, u_f, t_out, sun, u, dt_h)
+        t1, u_f = building_step(b, t, u_f, t_out, sun, u, dt_h, gain_kw)
         if t1 >= goal:
             frac = (goal - t) / (t1 - t) if t1 > t else 1.0
             hours = (i + frac) * dt_h

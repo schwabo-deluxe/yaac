@@ -156,7 +156,7 @@ def room_model(**kw: Any) -> dict[str, Any]:
 
 class Rig:
     """PREHEAT with the inputs t (T_ROOM), sp, o (T_OUT), eta, tw (TOWARDS), home, hol, win, hand,
-    lock, en and the model as a constant (``model`` dict; ``wire_model`` False: MODEL unwired)."""
+    lock, en, with ``wire_gain`` g (GAIN), and the model as a constant (``model`` dict; ``wire_model`` False: MODEL unwired)."""
 
     def __init__(
         self,
@@ -165,6 +165,7 @@ class Rig:
         model: dict[str, Any] | None = None,
         state: Any = None,
         wire_model: bool = True,
+        wire_gain: bool = False,
     ) -> None:
         blocks: list[Any] = [
             ("t", "IN_REAL"), ("sp", "IN_REAL"), ("o", "IN_REAL"), ("eta", "IN_REAL"),
@@ -181,6 +182,9 @@ class Rig:
             value = model if model is not None else room_model()
             blocks.append(("m", "CONST_DATA", {"value": value}))
             wires.append("m.OUT>ph.MODEL")
+        if wire_gain:
+            blocks.append(("g", "IN_REAL"))
+            wires.append("g.OUT>ph.GAIN")
         p = plan(blocks, wires)
         assert validate(p) == []
         self.clock = FakeClock(start)
@@ -714,3 +718,157 @@ def test_note_key_follows_the_timing_and_never_says_zero_minutes() -> None:
     assert "min zu früh erreicht" in str(de.out("WHY")) and " 0 min" not in str(de.out("WHY"))
     late = _learn_run(None)
     assert str(late.out("WHY")) == "Not reached in time, lead increased"
+
+
+# ------------------------------------------------------------------------- internal heat gain
+
+
+def test_engine_gain_shortens_the_lead_and_zero_is_identical() -> None:
+    plain, lagged = room(), room(tf=0.3)
+    for b0 in (plain, lagged):
+        bg = Building(b0.tau_h, b0.k_h, b0.k_s, b0.k_0, 1.0, b0.tau_floor_h, k_g=5.0)
+        base = ph.lead_hours(b0, 18.0, 21.0, 5.0, max_h=6.0)
+        # no gain, a gain without k_g and a negative gain: bit-identical to the model without
+        assert ph.lead_hours(bg, 18.0, 21.0, 5.0, max_h=6.0) == base
+        assert ph.lead_hours(bg, 18.0, 21.0, 5.0, max_h=6.0, gain_kw=0.0) == base
+        assert ph.lead_hours(bg, 18.0, 21.0, 5.0, max_h=6.0, gain_kw=-1.0) == base
+        assert ph.lead_hours(b0, 18.0, 21.0, 5.0, max_h=6.0, gain_kw=0.4) == base
+        warm = ph.lead_hours(bg, 18.0, 21.0, 5.0, max_h=6.0, gain_kw=0.4)
+        assert warm.reachable and warm.t_eq == base.t_eq + 2.0 and warm.hours < base.hours
+    t_eq = 5.0 + 2.0 + 20.0 + 5.0 * 0.4
+    bg = Building(4.0, 20.0, 0.0, 2.0, 1.0, 0.0, k_g=5.0)
+    assert ph.lead_hours(bg, 18.0, 21.0, 5.0, max_h=6.0, gain_kw=0.4).hours == pytest.approx(
+        4.0 * math.log((t_eq - 18.0) / (t_eq - 21.0))
+    )
+    # the gain makes a target reachable that is not without it
+    weak = Building(4.0, 14.0, 0.0, 2.0, 1.0, 0.0, k_g=5.0)
+    assert not ph.lead_hours(weak, 18.0, 21.0, 5.0).reachable
+    assert ph.lead_hours(weak, 18.0, 21.0, 5.0, gain_kw=0.4, max_h=24.0).reachable
+
+
+def test_model_building_reads_k_g() -> None:
+    good = room_model()
+    old = ph.model_building(good)
+    assert old is not None and old.k_g == 0.0  # a MODEL of an older version: no gain term
+    new = ph.model_building({**good, "k_g": 4.5, "gain_used": True})
+    assert new is not None and new.k_g == 4.5
+    for bad in (None, -2.0, "x", True, float("nan")):
+        b = ph.model_building({**good, "k_g": bad})
+        assert b is not None and b.k_g == 0.0
+
+
+def test_credit_gain_rises_slowly_and_drops_at_once() -> None:
+    c = ph.credit_gain(0.0, 400.0, 0.0, 30.0)
+    assert c == 0.0  # the first value counts for nothing yet
+    c = ph.credit_gain(c, 400.0, 30 * MIN, 30.0)
+    assert c == pytest.approx(400.0 * (1 - math.exp(-1)))
+    # the step size does not matter
+    d = 0.0
+    for _ in range(30):
+        d = ph.credit_gain(d, 400.0, MIN, 30.0)
+    assert d == pytest.approx(c)
+    assert ph.credit_gain(c, 400.0, 5 * H, 30.0) == pytest.approx(400.0, abs=0.1)
+    assert ph.credit_gain(400.0, 150.0, 1.0, 30.0) == 150.0  # a dip: down at once
+    assert ph.credit_gain(400.0, 0.0, 1.0, 30.0) == 0.0
+    assert ph.credit_gain(400.0, None, 1.0, 30.0) == 0.0
+    assert ph.credit_gain(400.0, -5.0, 1.0, 30.0) == 0.0
+    assert ph.credit_gain(100.0, 400.0, 1.0, 0.0) == 400.0  # rise 0: no filter
+
+
+def first_pre(r: Rig, until: float | None = None) -> float:
+    """Advance in minutes until PRE turns true (stops there), return that time."""
+    end = until if until is not None else at_(0, 7, 0)
+    while r.clock.now() < end - 1e-6:
+        r.to(r.clock.now() + MIN)
+        if r.out("PRE") is True:
+            return r.clock.now()
+    raise AssertionError("no preheating")
+
+
+def gain_lead_min(gain_kw: float, k_g: float = 5.0) -> float:
+    b = ph.model_building(room_model(k_g=k_g))
+    assert b is not None
+    hours = ph.lead_hours(b, 18.0, 21.0, 5.0, tol_k=0.2, max_h=2.0, gain_kw=gain_kw).hours
+    return hours * 60.0 * 1.15 + 5.0
+
+
+def test_pc_on_delays_the_heating_start() -> None:
+    base = first_pre(Rig(start=at_(0, 0, 0)))
+    assert 0 <= base - (at_(0, 6, 30) - lead_min() * MIN) <= MIN + 1
+
+    r = Rig(start=at_(0, 0, 0), model=room_model(k_g=5.0, gain_used=True), wire_gain=True)
+    r.set(g=400.0)  # the PC runs all night: 2 K at steady state
+    lead = gain_lead_min(0.4)
+    assert lead < lead_min() - 15
+    start = first_pre(r)
+    assert 0 <= start - (at_(0, 6, 30) - lead * MIN) <= MIN + 1
+    assert start - base > 15 * MIN
+    st = r.out("STATUS")
+    assert isinstance(st, dict) and st["gain_w"] == 400 and r.out("OK") is True
+    # Q still has its rising edge before the program and stays on
+    assert r.out("Q") is True and r.out("PRE") is True
+    r.to(at_(0, 6, 31))
+    assert r.out("Q") is True and r.out("PRE") is False
+
+
+def test_gain_unwired_k_g_zero_or_old_model_is_unchanged() -> None:
+    def trace(r: Rig) -> list[Any]:
+        log: list[Any] = []
+        while r.clock.now() < at_(0, 7, 0) - 1e-6:
+            r.to(r.clock.now() + MIN)
+            log.append((r.out("Q"), r.out("PRE"), r.out("LEAD_MIN"), r.out("START_IN_MIN")))
+        return log
+
+    base = trace(Rig(start=at_(0, 0, 0)))  # an old MODEL without k_g, GAIN unwired
+    # GAIN unwired although the model has k_g
+    assert trace(Rig(start=at_(0, 0, 0), model=room_model(k_g=5.0, gain_used=True))) == base
+    for model in (room_model(), room_model(k_g=0.0, gain_used=False)):
+        r = Rig(start=at_(0, 0, 0), model=model, wire_gain=True)
+        r.set(g=400.0)
+        assert trace(r) == base
+        st = r.out("STATUS")
+        assert isinstance(st, dict) and st["gain_w"] is None
+    # GAIN wired but invalid (sensor unavailable)
+    r = Rig(start=at_(0, 0, 0), model=room_model(k_g=5.0), wire_gain=True)
+    assert trace(r) == base
+
+
+def test_pc_switched_on_shortly_before_gets_little_credit() -> None:
+    base = first_pre(Rig(start=at_(0, 0, 0)))
+    r = Rig(start=at_(0, 0, 0), model=room_model(k_g=5.0), wire_gain=True)
+    r.set(g=0.0)
+    r.to(base - 6 * MIN)
+    r.set(g=400.0)  # just switched on: the credit only grows with the time it stays on
+    start = first_pre(r)
+    assert 0 <= start - base <= 12 * MIN
+    # without the filter the whole gain counts at once
+    r = Rig({"gain_rise_min": 0}, start=at_(0, 0, 0), model=room_model(k_g=5.0), wire_gain=True)
+    r.set(g=0.0)
+    r.to(base - 6 * MIN)
+    r.set(g=400.0)
+    assert first_pre(r) - base > 15 * MIN
+
+
+def test_pc_switched_off_before_the_start_heats_at_once_and_is_not_learned() -> None:
+    base = first_pre(Rig(start=at_(0, 0, 0)))
+    r = Rig(start=at_(0, 0, 0), model=room_model(k_g=5.0), wire_gain=True)
+    r.set(g=400.0)
+    r.to(base + 10 * MIN)  # 10 min after the start without a gain, before the one with
+    assert r.out("PRE") is False
+    r.set(g=0.0)
+    r.to(r.clock.now() + 1.0)
+    assert r.out("PRE") is True and r.out("Q") is True
+    assert r.block.dirty  # started late: this run does not teach the factor
+
+
+def test_gain_change_in_the_run_is_not_learned() -> None:
+    r = Rig(start=at_(0, 0, 0), model=room_model(k_g=5.0), wire_gain=True)
+    r.set(g=400.0)
+    first_pre(r)
+    assert not r.block.dirty and r.block.gain0_k == pytest.approx(2.0, abs=0.01)
+    r.set(g=0.0)
+    r.to(r.clock.now() + MIN)
+    assert r.block.dirty and r.out("PRE") is True
+    # the run survives a restart with its gain reference
+    state = r.block.get_state()
+    assert json.loads(json.dumps(state))["gain0_k"] == pytest.approx(2.0, abs=0.01)
