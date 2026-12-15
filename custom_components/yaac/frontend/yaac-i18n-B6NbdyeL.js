@@ -45,7 +45,7 @@ const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Ue = (t,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: me, defineProperty: pe, getOwnPropertyDescriptor: ge, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", L = b.reactiveElementPolyfillSupport, $ = (t, e) => t, x = { toAttribute(t, e) {
+const { is: me, defineProperty: ge, getOwnPropertyDescriptor: pe, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", L = b.reactiveElementPolyfillSupport, $ = (t, e) => t, x = { toAttribute(t, e) {
   switch (e) {
     case Boolean:
       t = t ? ke : null;
@@ -85,11 +85,11 @@ let A = class extends HTMLElement {
   static createProperty(e, n = Y) {
     if (n.state && (n.attribute = !1), this._$Ei(), this.prototype.hasOwnProperty(e) && ((n = Object.create(n)).wrapped = !0), this.elementProperties.set(e, n), !n.noAccessor) {
       const i = Symbol(), s = this.getPropertyDescriptor(e, i, n);
-      s !== void 0 && pe(this.prototype, e, s);
+      s !== void 0 && ge(this.prototype, e, s);
     }
   }
   static getPropertyDescriptor(e, n, i) {
-    const { get: s, set: a } = ge(this.prototype, e) ?? { get() {
+    const { get: s, set: a } = pe(this.prototype, e) ?? { get() {
       return this[n];
     }, set(r) {
       this[n] = r;
@@ -296,10 +296,10 @@ const Se = (t, e) => {
   let s, a = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", r = P;
   for (let d = 0; d < n; d++) {
     const l = t[d];
-    let h, c, u = -1, p = 0;
-    for (; p < l.length && (r.lastIndex = p, c = r.exec(l), c !== null); ) p = r.lastIndex, r === P ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? P, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, h = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = P : (r = k, s = void 0);
-    const g = r === k && t[d + 1].startsWith("/>") ? " " : "";
-    a += r === P ? l + ve : u >= 0 ? (i.push(h), l.slice(0, u) + re + l.slice(u) + f + g) : l + f + (u === -2 ? d : g);
+    let h, c, u = -1, g = 0;
+    for (; g < l.length && (r.lastIndex = g, c = r.exec(l), c !== null); ) g = r.lastIndex, r === P ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? P, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, h = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = P : (r = k, s = void 0);
+    const p = r === k && t[d + 1].startsWith("/>") ? " " : "";
+    a += r === P ? l + ve : u >= 0 ? (i.push(h), l.slice(0, u) + re + l.slice(u) + f + p) : l + f + (u === -2 ? d : p);
   }
   return [de(t, a + (t[n] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
 };
@@ -316,15 +316,15 @@ class D {
     for (; (s = v.nextNode()) !== null && l.length < d; ) {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const u of s.getAttributeNames()) if (u.endsWith(re)) {
-          const p = c[r++], g = s.getAttribute(u).split(f), C = /([.?@])?(.*)/.exec(p);
-          l.push({ type: 1, index: a, name: C[2], strings: g, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Be : O }), s.removeAttribute(u);
+          const g = c[r++], p = s.getAttribute(u).split(f), C = /([.?@])?(.*)/.exec(g);
+          l.push({ type: 1, index: a, name: C[2], strings: p, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Be : O }), s.removeAttribute(u);
         } else u.startsWith(f) && (l.push({ type: 6, index: a }), s.removeAttribute(u));
         if (le.test(s.tagName)) {
-          const u = s.textContent.split(f), p = u.length - 1;
-          if (p > 0) {
+          const u = s.textContent.split(f), g = u.length - 1;
+          if (g > 0) {
             s.textContent = U ? U.emptyScript : "";
-            for (let g = 0; g < p; g++) s.append(u[g], T()), v.nextNode(), l.push({ type: 2, index: ++a });
-            s.append(u[p], T());
+            for (let p = 0; p < g; p++) s.append(u[p], T()), v.nextNode(), l.push({ type: 2, index: ++a });
+            s.append(u[g], T());
           }
         }
       } else if (s.nodeType === 8) if (s.data === oe) l.push({ type: 2, index: a });
@@ -1775,7 +1775,7 @@ const De = {
   "Clear recording": "Aufzeichnung löschen",
   "Drag to zoom · Shift+wheel zoom · Alt+drag pan · Double-click: whole range": "Ziehen: Zoom · Shift+Mausrad: Zoom · Alt+Ziehen: Verschieben · Doppelklick: ganzer Bereich",
   "States (lanes)": "Zustände (Spuren)",
-  "Brightness: commanded vs. read back (%)": "Helligkeit: befohlen vs. Rückmeldung (%)",
+  "Brightness: set vs. read back (%)": "Helligkeit: gesetzt vs. Rückmeldung (%)",
   "Status numbers (priority, claims)": "Status-Zahlen (Priorität, Ansprüche)",
   "Brightness %": "Helligkeit %",
   "Colour channels (RGB / HS)": "Farbkanäle (RGB / HS)",
@@ -1814,9 +1814,25 @@ const De = {
   "Fired again": "Erneut ausgelöst",
   "Day / night": "Tag / Nacht",
   Sunset: "Sonnenuntergang",
-  Commanded: "Befohlen",
   "Read back": "Rückmeldung",
-  "Colour (commanded)": "Farbe (befohlen)",
+  "Colour (set)": "Farbe (gesetzt)",
+  Red: "Rot",
+  Green: "Grün",
+  Blue: "Blau",
+  White: "Weiß",
+  "Cold white": "Kaltweiß",
+  "Warm white": "Warmweiß",
+  "Colour temperature": "Farbtemperatur",
+  Effect: "Effekt",
+  On: "An",
+  Owned: "Belegt",
+  x: "x",
+  y: "y",
+  "Active claims": "Aktive Ansprüche",
+  "Base · {name}": "Basis · {name}",
+  "{name} (number of values)": "{name} (Anzahl Werte)",
+  "(number of values)": "(Anzahl Werte)",
+  "BRI (brightness output)": "BRI (Helligkeitsausgang)",
   "Colour (read back)": "Farbe (Rückmeldung)",
   Owner: "Besitzer",
   "Hand pause": "Handpause",
@@ -1932,12 +1948,12 @@ function je(t, e = w) {
       ),
       params: Ce(n)
     }, s = e === "en" ? void 0 : n.i18n[e], a = { ...i.comments, ...(s == null ? void 0 : s.comments) ?? {} }, r = { ...i.expose, ...(s == null ? void 0 : s.expose) ?? {} }, d = (h) => {
-      var u, p;
-      const c = { ...(u = i.params) == null ? void 0 : u[h.id], ...(p = s == null ? void 0 : s.params) == null ? void 0 : p[h.id] };
+      var u, g;
+      const c = { ...(u = i.params) == null ? void 0 : u[h.id], ...(g = s == null ? void 0 : s.params) == null ? void 0 : g[h.id] };
       return Object.keys(c).length ? { ...h, params: { ...h.params, ...c } } : h;
     }, l = (h) => {
       if (!h.expose || !r[h.id]) return h;
-      const c = Object.fromEntries(Object.entries(h.expose).map(([u, p]) => [u, { ...p, name: r[h.id] }]));
+      const c = Object.fromEntries(Object.entries(h.expose).map(([u, g]) => [u, { ...g, name: r[h.id] }]));
       return { ...h, expose: c };
     };
     return {
