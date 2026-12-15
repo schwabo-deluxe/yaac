@@ -48,7 +48,7 @@ class Lamp(Block):
     claim holds the lamp (during a scene it is learned into the scene instead)."""
 
     handles_invalid = True
-    status_ignore = frozenset({"LEARN"})
+    status_ignore = frozenset({"LEARN", "OUT"})  # no message / not driven: no write, not invalid
     retain = True
     events = True
     central = CentralCaps("lamp", frozenset({"claims", "lock", "off", "on"}))

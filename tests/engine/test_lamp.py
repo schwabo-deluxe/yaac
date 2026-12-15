@@ -651,3 +651,10 @@ def test_empty_learn_message_does_not_mark_the_lamp_invalid() -> None:
     bus(r, claim(bri=60, ct=2700))
     assert out(r, "LEARN") is None  # no hand change learned: no message
     assert r.rt.status["l"] == "ok"
+
+
+def test_unclaimed_lamp_without_out_is_not_invalid() -> None:
+    r = rig()
+    bus(r)
+    assert out(r, "OUT") is None  # nobody drives the lamp: nothing to write
+    assert r.rt.status["l"] == "ok"
