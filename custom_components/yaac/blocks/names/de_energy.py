@@ -432,6 +432,7 @@ NAMES: dict[str, dict[str, str]] = {
         "VALVE": "Ventilstellung",
         "T_OUT": "Außentemperatur",
         "SUN": "Einstrahlung",
+        "GAIN": "Interne Wärmegewinne",
         "STEP": "Sprungtest anfordern",
         "EN": "Freigabe",
         "TAU": "Raumzeitkonstante",

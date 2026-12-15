@@ -48,6 +48,7 @@ class Rig:
         start: float = START,
         sun: bool = True,
         compute: Any = None,
+        gain: bool = False,
     ) -> None:
         p = plan(
             [
@@ -57,6 +58,7 @@ class Rig:
                 ("s", "IN_REAL"),
                 ("st", "IN_BOOL"),
                 ("en", "IN_BOOL"),
+                ("g", "IN_REAL"),
                 ("ti", "THERMAL_ID", {"step_auto": False, **(params or {})}),
             ],
             [
@@ -66,6 +68,7 @@ class Rig:
                 "st.OUT>ti.STEP",
                 "en.OUT>ti.EN",
                 *(["s.OUT>ti.SUN"] if sun else []),
+                *(["g.OUT>ti.GAIN"] if gain else []),
             ],
         )
         assert validate(p) == []

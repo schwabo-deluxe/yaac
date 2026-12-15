@@ -27,6 +27,8 @@ from typing import Any
 from .thermal import Building, HeatPump, cop, flow_temp, simulate
 
 GAINS = ("k_s", "k_h", "k_0")
+#: with an internal heat gain column (``IdData.gain``) the gains are these (``k_g``: K per kW)
+GAINS_G = (*GAINS, "k_g")
 #: default grid: tau 24 log-spaced values in 10..1000 h (flats between heated neighbours reach
 #: several hundred hours), floor lag in hours
 TAU_GRID = tuple(10.0 * 100.0 ** (i / 23) for i in range(24))
@@ -63,6 +65,9 @@ class IdData:
     #: the filtered heat input at a window start is warmed up over this many hours of earlier
     #: ``u`` (0 = assumed equal to ``u`` at the start, the old behaviour)
     warm_h: float = 0.0
+    #: internal heat gain in W (unmeasured waste heat of a PC...); None = not modelled. A step
+    #: without a value is invalid like any other missing input.
+    gain: Series | None = None
 
     def __post_init__(self) -> None:
         n = len(self.temp)
@@ -70,6 +75,8 @@ class IdData:
             raise ValueError("series must have the same length")
         if self.exclude is not None and len(self.exclude) != n:
             raise ValueError("exclude must have the length of the series")
+        if self.gain is not None and len(self.gain) != n:
+            raise ValueError("series must have the same length")
 
     def __len__(self) -> int:
         return len(self.temp)
@@ -93,11 +100,13 @@ class IdData:
 
     def valid(self) -> list[bool]:
         ex = self.exclude
+        gain = self.gain
         return [
             self.temp[k] is not None
             and self.t_out[k] is not None
             and self.sun[k] is not None
             and self.u[k] is not None
+            and (gain is None or gain[k] is not None)
             and not (ex is not None and ex[k])
             for k in range(len(self))
         ]
@@ -288,16 +297,18 @@ def _inverse(a: list[list[float]]) -> list[list[float]] | None:
 def _gram(
     data: IdData, wins: Sequence[tuple[int, int]], tau: float, tau_floor: float
 ) -> tuple[list[list[float]], int]:
-    """Gram matrix of z = [X_s, X_h, X_0, T - F] over all windows, and the row count."""
+    """Gram matrix of z = [X_s, X_h, X_0, (X_g,) T - F] over all windows, and the row count."""
     a = math.exp(-data.step_h / tau)
     b = 1.0 - a
     af = math.exp(-data.step_h / tau_floor) if tau_floor > 0 else 0.0
-    g = [[0.0] * 4 for _ in range(4)]
+    gain = data.gain
+    m = 5 if gain is not None else 4
+    g = [[0.0] * m for _ in range(m)]
     rows = 0
     temp, t_out, sun, u = data.temp, data.t_out, data.sun, data.u
     for s, e in wins:
         f = temp[s]
-        xs = xh = x0 = 0.0
+        xs = xh = x0 = xg = 0.0
         uf = data.uf0(s, tau_floor)
         assert f is not None
         for k in range(s, e - 1):
@@ -308,14 +319,18 @@ def _gram(
             xh = a * xh + b * uf
             x0 = a * x0 + b
             y = temp[k + 1] - f  # type: ignore[operator]
-            z = (xs, xh, x0, y)
-            for i in range(4):
+            if gain is not None:
+                xg = a * xg + b * gain[k] / 1000.0  # type: ignore[operator]
+                z = (xs, xh, x0, xg, y)
+            else:
+                z = (xs, xh, x0, y)
+            for i in range(m):
                 zi = z[i]
                 gi = g[i]
-                for j in range(i, 4):
+                for j in range(i, m):
                     gi[j] += zi * z[j]
             rows += 1
-    for i in range(4):
+    for i in range(m):
         for j in range(i):
             g[i][j] = g[j][i]
     return g, rows
@@ -330,17 +345,19 @@ class _Gains:
 
 def _solve_gains(g: list[list[float]], fixed: Mapping[str, float]) -> _Gains:
     """Least squares of the gains with ``fixed`` values, all gains >= 0 (active set)."""
-    fix = {k: float(v) for k, v in fixed.items() if k in GAINS}
-    idx = {k: i for i, k in enumerate(GAINS)}
+    names = GAINS_G[: len(g) - 1]
+    ny = len(names)  # index of the y column
+    fix = {k: float(v) for k, v in fixed.items() if k in names}
+    idx = {k: i for i, k in enumerate(names)}
     while True:
-        free = [k for k in GAINS if k not in fix]
+        free = [k for k in names if k not in fix]
         # y' = y - sum fixed_j X_j  ->  Gram entries of free columns and y'
         fj = [(idx[k], v) for k, v in fix.items()]
 
         def xy(i: int, fj: list[tuple[int, float]] = fj) -> float:
-            return g[i][3] - sum(v * g[i][j] for j, v in fj)
+            return g[i][ny] - sum(v * g[i][j] for j, v in fj)
 
-        yy = g[3][3] - 2 * sum(v * g[j][3] for j, v in fj)
+        yy = g[ny][ny] - 2 * sum(v * g[j][ny] for j, v in fj)
         yy += sum(v * w * g[j][l] for j, v in fj for l, w in fj)  # noqa: E741
         theta = dict(fix)
         if free:
@@ -499,6 +516,11 @@ def _sim_windows(
             [float(v) for v in data.u[s : e - 1]],  # type: ignore[arg-type]
             data.step_h,
             u_f0=data.uf0(s, b.tau_floor_h),
+            gain_kw=(
+                [float(v) / 1000.0 for v in data.gain[s : e - 1]]  # type: ignore[arg-type]
+                if data.gain is not None
+                else None
+            ),
         )
         out.append((s, sim))
     return out
@@ -642,6 +664,7 @@ def _fit_core(
         k_0=th.get("k_0", 0.0),
         q_nom_w=q_nom_w,
         tau_floor_h=best.tau_floor,
+        k_g=th.get("k_g", 0.0),
     )
     return b, best, allc
 
@@ -807,10 +830,11 @@ def fit(
     # standard errors of the free gains: sigma^2 (X'X)^-1, inflated for autocorrelation
     g, _ = _gram(data, wins, b.tau_h, b.tau_floor_h)
     free = best.gains.free
-    res.stderr = {k: None for k in GAINS}
+    names = GAINS_G[: len(g) - 1]
+    res.stderr = {k: None for k in names}
     p = len(free) + 1 + (1 if b.tau_floor_h > 0 else 0)
     if free and n_eff > p:
-        ii = [GAINS.index(k) for k in free]
+        ii = [names.index(k) for k in free]
         inv = _inverse([[g[i][j] for j in ii] for i in ii])
         if inv is not None:
             sigma2 = sse / max(n - p, 1) * (n / n_eff)

@@ -22,6 +22,11 @@ while heating, low while cooling) instead of the valve (the TRV's own two-point 
 produces the duty that is measured at ``VALVE``), and ``preset = radiator`` swaps the defaults of
 the test and of the floor lag for those of a radiator (see ``RADIATOR``).
 
+Internal heat gain: an optional ``GAIN`` input (W, e.g. the power of a PC from a smart plug) is
+sampled like ``SUN``. When it is wired, measured on at least ``GAIN_MIN_COVER`` of the samples
+since it first appeared and varies (std >= ``GAIN_MIN_STD_W``), the fit gets a term ``k_g``
+(K per kW at steady state); otherwise the fit is exactly the one without GAIN.
+
 The fitted model (``MODEL``, ``K_H``) is kept after the fit and retained: it feeds ``PREHEAT``.
 """
 
@@ -47,6 +52,10 @@ STEP_CONTEXT_H = 16.0
 STEP_PRE_H = 1.0
 #: step test: no room temperature for this long aborts it (s)
 STEP_LOST_S = 1800.0
+#: the gain term needs the gain measured on this share of the valid samples since its first value,
+#: at least ``min_days`` of them, and a standard deviation of at least this many watts
+GAIN_MIN_COVER = 0.8
+GAIN_MIN_STD_W = 20.0
 #: a fit attempt that was not accepted yet is repeated after this many days (at most refit_days)
 RETRY_DAYS = 1.0
 #: a fit job that failed (no result / exception) is not started again before this many seconds
@@ -95,6 +104,7 @@ class ThermalId(Block):
         "VALVE": R,
         "T_OUT": R,
         "SUN": R,
+        "GAIN": R,
         "STEP": B,
         "EN": B,
     }
@@ -141,6 +151,7 @@ class ThermalId(Block):
         **{p: {"unit": "°C"} for p in ("T_ROOM", "T_OUT")},
         "VALVE": {"unit": "%", "min": 0, "max": 100},
         "SUN": {"unit": "W/m²"},
+        "GAIN": {"unit": "W", "min": 0},
         "VALVE_OUT": {"unit": "%"},
         "TAU": {"unit": "h"},
         "TAU_FLOOR": {"unit": "h"},
@@ -181,6 +192,7 @@ class ThermalId(Block):
         self.c_out: list[float | None] = []  # means over the quarter
         self.c_sun: list[float | None] = []
         self.c_u: list[float | None] = []  # applied valve level in %
+        self.c_gain: list[float | None] = []  # internal heat gain in W (None: not measured)
         self.tau: float | None = None  # last accepted fit (None: the defaults apply)
         self.tau_floor: float | None = None
         self.rmse = 0.0
@@ -189,6 +201,8 @@ class ThermalId(Block):
         self.k_h: float | None = None
         self.k_s: float | None = None
         self.k_0: float | None = None
+        self.k_g: float | None = None  # K per kW internal heat gain (None / 0: not modelled)
+        self.gain_used = False  # the last accepted fit modelled the gain
         self.last_fit: float | None = None
         #: no new fit job before this time (a job failed); retained
         self.retry_at: float | None = None
@@ -213,7 +227,7 @@ class ThermalId(Block):
         self._iv = 0.0  # start of the running quarter
         self._t_b: float | None = None  # room temperature at its start
         self._acc: dict[str, list[float]] = {}
-        self._held: tuple[float | None, float | None, float | None, float | None] | None = None
+        self._held: tuple[float | None, ...] | None = None
         self._step_prev: bool | None = None
         self._en_prev = False
         self._lost: float | None = None
@@ -285,13 +299,13 @@ class ThermalId(Block):
     # ---------------------------------------------------------------------------- samples
 
     def _reset_acc(self) -> None:
-        self._acc = {"out": [0.0, 0.0], "sun": [0.0, 0.0], "u": [0.0, 0.0]}
+        self._acc = {"out": [0.0, 0.0], "sun": [0.0, 0.0], "u": [0.0, 0.0], "gain": [0.0, 0.0]}
 
     def _acc_add(self, a: float, b: float) -> None:
         h = self._held
         if h is None or b <= a:
             return
-        for key, v in (("out", h[1]), ("sun", h[2]), ("u", h[3])):
+        for key, v in (("out", h[1]), ("sun", h[2]), ("u", h[3]), ("gain", h[4])):
             if v is not None:
                 self._acc[key][0] += v * (b - a)
                 self._acc[key][1] += b - a
@@ -300,25 +314,35 @@ class ThermalId(Block):
         s, c = self._acc[key]
         return s / c if c >= MIN_COVER * STEP_S else None
 
+    def _cols(self) -> tuple[list[float | None], ...]:
+        return self.c_t, self.c_out, self.c_sun, self.c_u, self.c_gain
+
     def _append(
-        self, ts: float, t: float | None, out: float | None, sun: float | None, u: float | None
+        self,
+        ts: float,
+        t: float | None,
+        out: float | None,
+        sun: float | None,
+        u: float | None,
+        gain: float | None,
     ) -> None:
         if self.t0 is None or not self.c_t:
             self.t0 = ts
-            self.c_t, self.c_out, self.c_sun, self.c_u = [], [], [], []
+            self.c_t, self.c_out, self.c_sun, self.c_u, self.c_gain = [], [], [], [], []
         idx = round((ts - self.t0) / STEP_S)
         if idx < len(self.c_t):
             return
         if idx - len(self.c_t) > self._max_n:  # long stop: start again
             self.t0 = ts
-            self.c_t, self.c_out, self.c_sun, self.c_u = [], [], [], []
+            self.c_t, self.c_out, self.c_sun, self.c_u, self.c_gain = [], [], [], [], []
             idx = 0
-        for col in (self.c_t, self.c_out, self.c_sun, self.c_u):
+        for col in self._cols():
             col.extend([None] * (idx - len(col)))
         self.c_t.append(_round(t, 2))
         self.c_out.append(_round(out, 2))
         self.c_sun.append(_round(sun, 0))
         self.c_u.append(_round(u, 1))
+        self.c_gain.append(_round(gain, 0))
         self._trim()
         self._dirty = True
         self._ver += 1
@@ -326,7 +350,7 @@ class ThermalId(Block):
     def _trim(self) -> None:
         extra = len(self.c_t) - self._max_n
         if extra > 0 and self.t0 is not None:
-            for col in (self.c_t, self.c_out, self.c_sun, self.c_u):
+            for col in self._cols():
                 del col[:extra]
             self.t0 += extra * STEP_S
 
@@ -341,7 +365,14 @@ class ThermalId(Block):
         while self._iv + STEP_S <= now + 1e-6:
             end = self._iv + STEP_S
             self._acc_add(self._last_t, end)
-            self._append(self._iv, self._t_b, self._mean("out"), self._mean("sun"), self._mean("u"))
+            self._append(
+                self._iv,
+                self._t_b,
+                self._mean("out"),
+                self._mean("sun"),
+                self._mean("u"),
+                self._mean("gain"),
+            )
             self._reset_acc()
             self._t_b = self._held[0] if self._held is not None else None
             self._last_t, self._iv = end, end
@@ -510,13 +541,41 @@ class ThermalId(Block):
 
     # ---------------------------------------------------------------------------- fit
 
+    def _gain_usable(self) -> bool:
+        """The gain column is measured well enough and varies enough to be fitted."""
+        first = next((i for i, v in enumerate(self.c_gain) if v is not None), None)
+        if first is None:
+            return False
+        rows = [
+            (g, o is not None and s is not None and u is not None and t is not None)
+            for t, o, s, u, g in zip(
+                self.c_t[first:],
+                self.c_out[first:],
+                self.c_sun[first:],
+                self.c_u[first:],
+                self.c_gain[first:],
+                strict=True,
+            )
+        ]
+        ok = [g for g, v in rows if v]
+        got = [g for g in ok if g is not None]
+        if not ok or len(got) < GAIN_MIN_COVER * len(ok):
+            return False
+        if len(got) * STEP_H / 24.0 < self._f("min_days"):
+            return False
+        m = sum(got) / len(got)
+        std = math.sqrt(sum((g - m) ** 2 for g in got) / max(len(got) - 1, 1))
+        return std >= GAIN_MIN_STD_W
+
     def _columns(self, i0: int = 0) -> tuple[list[float | None], ...]:
-        """Copies of the columns from ``i0`` with short gaps filled; ``u`` as 0..1."""
+        """Copies of the columns from ``i0`` with short gaps filled; ``u`` as 0..1; the last
+        one is the gain in W."""
         t = ti.fill_gaps(self.c_t[i0:])
         o = ti.fill_gaps(self.c_out[i0:])
         s = ti.fill_gaps(self.c_sun[i0:])
         u = ti.fill_gaps([None if v is None else v / 100.0 for v in self.c_u[i0:]])
-        return t, o, s, u
+        g = ti.fill_gaps(self.c_gain[i0:])
+        return t, o, s, u, g
 
     def _fit_job(self, now: float, sun_wired: bool) -> None:
         """Hand the fit (and a pending step response) to ``offload``."""
@@ -524,6 +583,7 @@ class ThermalId(Block):
         step = self._pending_step
         self._pending_step = None
         cols = self._columns()
+        use_gain = self._gain_usable()
         fixed = {} if sun_wired else {"k_s": 0.0}
         tau_hint = self.tau_now()
         seed_floor, seed_tau = self.seed_floor, self.seed_tau
@@ -541,7 +601,7 @@ class ThermalId(Block):
             out: dict[str, Any] = {"t": now}
             sf, st = seed_floor, seed_tau
             if step is not None:
-                t, o, s, u = step["cols"]
+                t, o, s, u = step["cols"][:4]
                 sd = ti.IdData(t, o, s, u, step_h=STEP_H, warm_h=ti.ROOM_WARM_H)
                 sr = ti.fit_step(
                     sd, tau_hint, {"k_s": 0.0}, floors=floors_fine, start=step["start"]
@@ -551,8 +611,17 @@ class ThermalId(Block):
                     sf = sr.tau_floor_h
                     st = sr.tau_h if sr.tau_h is not None else st
             out["seed"] = [sf, st]
-            t, o, s, u = cols
-            data = ti.IdData(t, o, s, u, t0=t0, step_h=STEP_H, warm_h=ti.ROOM_WARM_H)
+            t, o, s, u, gn = cols
+            data = ti.IdData(
+                t,
+                o,
+                s,
+                u,
+                t0=t0,
+                step_h=STEP_H,
+                warm_h=ti.ROOM_WARM_H,
+                gain=gn if use_gain else None,
+            )
             res = ti.fit_room(data, fixed, sf, st, extra_floors)
             b = res.building
             v = res.validation
@@ -563,6 +632,8 @@ class ThermalId(Block):
                 k_h=b.k_h if b else None,
                 k_s=b.k_s if b else None,
                 k_0=b.k_0 if b else None,
+                k_g=b.k_g if b else None,
+                gain_used=use_gain,
                 rmse=res.fit.get("rmse"),
                 rmse24=v.get("rmse24"),
                 persistence24=v.get("persistence24"),
@@ -591,7 +662,16 @@ class ThermalId(Block):
             self.seed_floor, self.seed_tau = sf, st
         info = {
             k: out.get(k)
-            for k in ("accepted", "rmse", "rmse24", "persistence24", "hours", "warnings", "k_h")
+            for k in (
+                "accepted",
+                "rmse",
+                "rmse24",
+                "persistence24",
+                "hours",
+                "warnings",
+                "k_h",
+                "gain_used",
+            )
         }
         info["t"] = out["t"]
         self.fit_info = info
@@ -599,6 +679,8 @@ class ThermalId(Block):
         if self.ok:
             self.tau, self.tau_floor = float(out["tau"]), float(out["tau_floor"])
             self.k_h, self.k_s, self.k_0 = (_num(out.get(k)) for k in ("k_h", "k_s", "k_0"))
+            self.k_g = _num(out.get("k_g")) or 0.0
+            self.gain_used = out.get("gain_used") is True
             r = out.get("rmse24")
             self.rmse = float(r if r is not None else out.get("rmse") or 0.0)
 
@@ -635,6 +717,9 @@ class ThermalId(Block):
         t_out = _num(inp.get("T_OUT")) if "T_OUT" in wired else None
         sun_wired = "SUN" in wired
         sun = _num(inp.get("SUN")) if sun_wired else 0.0
+        gain = _num(inp.get("GAIN")) if "GAIN" in wired else None
+        if gain is not None:
+            gain = max(gain, 0.0)
 
         crossed = self._sample(now)
         step_in = bool(inp.get("STEP"))
@@ -656,6 +741,7 @@ class ThermalId(Block):
             t_out if en else None,
             sun if en else None,
             applied if en else None,
+            gain if en else None,
         )
         if en and self._fit_wanted(now):
             self._fit_job(now, sun_wired)
@@ -685,6 +771,8 @@ class ThermalId(Block):
             "k_h": _round(self.k_h, 4),
             "k_s": _round(self.k_s, 5),
             "k_0": _round(self.k_0, 3),
+            "k_g": _round(self.k_g or 0.0, 4),
+            "gain_used": self.gain_used,
             "ok": bool(self.ok and have),
         }
 
@@ -726,6 +814,7 @@ class ThermalId(Block):
                 "out": list(self.c_out),
                 "sun": list(self.c_sun),
                 "u": list(self.c_u),
+                "gain": list(self.c_gain),
                 "tau": self.tau,
                 "tau_floor": self.tau_floor,
                 "rmse": self.rmse,
@@ -733,6 +822,8 @@ class ThermalId(Block):
                 "k_h": self.k_h,
                 "k_s": self.k_s,
                 "k_0": self.k_0,
+                "k_g": self.k_g,
+                "gain_used": self.gain_used,
                 "last_fit": self.last_fit,
                 "retry_at": self.retry_at,
                 "fit_info": dict(self.fit_info),
@@ -754,13 +845,17 @@ class ThermalId(Block):
         if t0 is not None and len({len(c) for c in cols}) == 1:
             self.t0 = t0
             self.c_t, self.c_out, self.c_sun, self.c_u = cols
+            gcol = _plain_list(state.get("gain"))
+            # state without the column (older version): not measured
+            self.c_gain = gcol if len(gcol) == len(self.c_t) else [None] * len(self.c_t)
             self._trim()
         for key in ("tau", "tau_floor", "last_fit", "retry_at", "seed_floor", "seed_tau"):
             setattr(self, key, _num(state.get(key)))
         self.rmse = _num(state.get("rmse")) or 0.0
         self.ok = state.get("ok") is True
-        for key in ("k_h", "k_s", "k_0"):
+        for key in ("k_h", "k_s", "k_0", "k_g"):
             setattr(self, key, _num(state.get(key)))
+        self.gain_used = state.get("gain_used") is True
         fi = state.get("fit_info")
         if self.k_h is None and isinstance(fi, dict):  # state of an older version
             self.k_h = _num(fi.get("k_h"))

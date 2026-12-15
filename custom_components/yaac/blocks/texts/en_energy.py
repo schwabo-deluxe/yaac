@@ -343,6 +343,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "VALVE": "Valve level / heat demand of the room, mean over the circuits (0 to 100 %); the plan's command",
             "T_OUT": "Outdoor temperature (°C)",
             "SUN": "Irradiance (W/m²), optional: unwired = the sun gain is not fitted",
+            "GAIN": "Internal heat gain in W (e.g. the power of a PC from a smart plug), optional: unwired = not measured, no gain term is fitted",
             "STEP": "Rising edge: request a step test of the valve",
             "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
             "TAU": "Room time constant in h (last accepted fit, before that tau_default)",

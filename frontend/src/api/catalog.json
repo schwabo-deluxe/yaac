@@ -16214,6 +16214,7 @@
    "VALVE": "Valve level / heat demand of the room, mean over the circuits (0 to 100 %); the plan's command",
    "T_OUT": "Outdoor temperature (°C)",
    "SUN": "Irradiance (W/m²), optional: unwired = the sun gain is not fitted",
+   "GAIN": "Internal heat gain in W (e.g. the power of a PC from a smart plug), optional: unwired = not measured, no gain term is fitted",
    "STEP": "Rising edge: request a step test of the valve",
    "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
    "TAU": "Room time constant in h (last accepted fit, before that tau_default)",
@@ -16259,6 +16260,7 @@
      "VALVE": "Ventilstellung / Wärmebedarf des Raums, Mittel über die Kreise (0 bis 100 %); der Befehl des Plans",
      "T_OUT": "Außentemperatur (°C)",
      "SUN": "Einstrahlung (W/m²), optional: unverdrahtet = die Sonnenverstärkung wird nicht angepasst",
+     "GAIN": "Interne Wärmegewinne in W (z. B. Leistung eines PCs von einer Steckdose), optional: unverdrahtet = nicht gemessen, es wird kein Gewinnterm angepasst",
      "STEP": "Steigende Flanke: einen Sprungtest des Ventils anfordern",
      "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
      "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
@@ -16302,6 +16304,7 @@
    "VALVE": "REAL",
    "T_OUT": "REAL",
    "SUN": "REAL",
+   "GAIN": "REAL",
    "STEP": "BOOL",
    "EN": "BOOL"
   },
@@ -16360,6 +16363,10 @@
    },
    "SUN": {
     "unit": "W/m²"
+   },
+   "GAIN": {
+    "unit": "W",
+    "min": 0
    },
    "TAU": {
     "unit": "h"

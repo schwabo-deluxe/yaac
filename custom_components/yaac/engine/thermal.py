@@ -104,6 +104,8 @@ class Building:
     k_0: float = 2.0
     q_nom_w: float = 8000.0
     tau_floor_h: float = 0.0
+    #: steady-state rise per kW of unmeasured internal heat gain (K/kW; 0 = not modelled)
+    k_g: float = 0.0
 
     @property
     def ua_w_k(self) -> float:
@@ -116,7 +118,7 @@ class Building:
         return self.tau_h * self.ua_w_k
 
     def to_dict(self) -> dict[str, float]:
-        return {
+        out = {
             "tau_h": self.tau_h,
             "k_h": self.k_h,
             "k_s": self.k_s,
@@ -124,6 +126,9 @@ class Building:
             "q_nom_w": self.q_nom_w,
             "tau_floor_h": self.tau_floor_h,
         }
+        if self.k_g:
+            out["k_g"] = self.k_g
+        return out
 
 
 def _num(raw: Any) -> float | None:
@@ -154,6 +159,7 @@ def building_from(cfg: Mapping[str, Any]) -> Building | None:
         k_0=val("k_0"),
         q_nom_w=q_nom if q_nom > 0 else float(BUILDING_DEFAULTS["q_nom_w"]),
         tau_floor_h=max(val("tau_floor_h"), 0.0),
+        k_g=max(_num(cfg.get("k_g")) or 0.0, 0.0),
     )
 
 
@@ -162,7 +168,7 @@ def with_buffer(b: Building, buffer_l: float) -> Building:
     if buffer_l <= 0:
         return b
     c = b.c_wh_k + buffer_l * WATER_WH_LK
-    return Building(c / b.ua_w_k, b.k_h, b.k_s, b.k_0, b.q_nom_w, b.tau_floor_h)
+    return Building(c / b.ua_w_k, b.k_h, b.k_s, b.k_0, b.q_nom_w, b.tau_floor_h, b.k_g)
 
 
 def floor_step(u_f: float, u: float, tau_floor_h: float, dt_h: float) -> float:
@@ -173,7 +179,14 @@ def floor_step(u_f: float, u: float, tau_floor_h: float, dt_h: float) -> float:
 
 
 def building_step(
-    b: Building, t: float, u_f: float, t_out: float, sun: float, u: float, dt_h: float
+    b: Building,
+    t: float,
+    u_f: float,
+    t_out: float,
+    sun: float,
+    u: float,
+    dt_h: float,
+    gain_kw: float = 0.0,
 ) -> tuple[float, float]:
     """Exact step with inputs held over ``dt_h`` hours -> (T', u_f').
 
@@ -183,6 +196,8 @@ def building_step(
     """
     u_f1 = floor_step(u_f, u, b.tau_floor_h, dt_h)
     t_eq = t_out + b.k_s * sun + b.k_0 + b.k_h * u_f1
+    if gain_kw:
+        t_eq += b.k_g * gain_kw
     return t_eq + (t - t_eq) * math.exp(-dt_h / b.tau_h), u_f1
 
 
@@ -204,13 +219,17 @@ def simulate(
     u: Sequence[float],
     dt_h: float = 1.0,
     u_f0: float | None = None,
+    gain_kw: Sequence[float] | None = None,
 ) -> list[float]:
-    """Room temperature at the start of each step (len = len(t_out) + 1), inputs held per step."""
+    """Room temperature at the start of each step (len = len(t_out) + 1), inputs held per step.
+    ``gain_kw``: internal heat gain per step in kW (acts through ``b.k_g``)."""
     t = t0
     u_f = u_f0 if u_f0 is not None else (u[0] if u else 0.0)
     out = [t]
     for k in range(len(t_out)):
-        t, u_f = building_step(b, t, u_f, t_out[k], sun[k], u[k], dt_h)
+        t, u_f = building_step(
+            b, t, u_f, t_out[k], sun[k], u[k], dt_h, gain_kw[k] if gain_kw is not None else 0.0
+        )
         out.append(t)
     return out
 
