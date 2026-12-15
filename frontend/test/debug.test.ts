@@ -3,7 +3,7 @@ import { MockApi } from "../src/api/mock";
 import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import {
-  addToSubject, alignedData, allTracks, briFieldOf, chartGroups, effectiveValues, isConstantTrack, markerStyle, parseSubject, reconcileVisible, removeFromSubject, trackIndex, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
+  adapterHeading, debugTicks, groupTitle, panRange, rangeClass, zoomAround, addToSubject, alignedData, allTracks, briFieldOf, chartGroups, effectiveValues, isConstantTrack, markerStyle, parseSubject, reconcileVisible, removeFromSubject, trackIndex, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
   handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey, valuesAt,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type PortTrace,
 } from "../src/model/debug";
@@ -388,5 +388,54 @@ describe("colourBands with many brightness rows", () => {
     expect(b.map((x) => [x.t0, x.t1, x.value === null])).toEqual([[0, 10, false], [10, 20, true], [20, 30, false], [30, 60, true], [60, 100, false]]);
     const wide = colourBands(col, port("p/b#~b", { t: [], v: [] }), 0, 100, []);
     expect(wide).toHaveLength(2);
+  });
+});
+
+describe("titles, ticks, zoom", () => {
+  it("splits unit-less lines by value range and titles the groups", () => {
+    const b = block([
+      port("p/b#R", { t: [0, 1], v: [0, 255] }), port("p/b#BRI", { t: [0, 1], v: [0, 80] }), port("p/b#PRIO", { t: [0, 1], v: [1, 3] }), port("p/b#I", { dir: "in", t: [0, 1], v: [1, 2] }),
+    ]);
+    expect(rangeClass(b.ports[0])).toBe("col");
+    const g = chartGroups(b, new Set(b.ports.map((p) => p.key)));
+    expect(g.charts.map((c) => c.id)).toEqual(["u::col", "u::pct", "u::cnt"]);
+    expect(g.charts.map((c) => groupTitle(c, b.ports, "chart", "lamp"))).toEqual(["Colour channels (RGB / HS)", "Brightness %", "Status numbers (priority, claims)"]);
+    expect(groupTitle(g.charts[2], b.ports, "chart", null)).toBe("Inputs / Outputs");
+    expect(groupTitle(g.charts[0], b.ports, "chart", null)).toBe("Outputs");
+    expect(groupTitle(null, [], "lanes")).toBe("States (lanes)");
+  });
+  it("titles adapter groups and units", () => {
+    const b = block([port("p/b#T", { unit: "°C", t: [0], v: [1] }), port("p/b#H", { dir: "hidden", unit: "°C", t: [0], v: [1] })], [
+      port("p/b#~cmd", { meta: meta("line", "bri", "Commanded") }), port("p/b#~act", { meta: meta("line", "bri", "Read back") })]);
+    const g = chartGroups(b, new Set(allTracks(b).map((p) => p.key)));
+    const tr = allTracks(b);
+    expect(groupTitle(g.charts[0], tr, "chart")).toBe("Outputs (°C)");
+    expect(groupTitle(g.charts[1], tr, "chart")).toBe("Brightness: commanded vs. read back (%)");
+    setLang("de");
+    expect(groupTitle(g.charts[1], tr, "chart")).toBe("Helligkeit: befohlen vs. Rückmeldung (%)");
+  });
+  it("shows seconds in the ticks below a minute spacing", () => {
+    const t0 = new Date(2026, 0, 5, 5, 54, 0).getTime() / 1000;
+    const sec = debugTicks([t0, t0 + 10, t0 + 20], 30, "en");
+    expect(sec[1]).toMatch(/05:54:10/);
+    expect(sec[0]).toContain("\n");
+    expect(debugTicks([t0, t0 + 120], 240, "en")[1]).not.toMatch(/:\d\d:\d\d/);
+  });
+  it("labels the adapter state by moment", () => {
+    expect(adapterHeading(null, true, "en")).toBe("Current state · now");
+    expect(adapterHeading(null, false, "en")).toBe("State at end of range");
+    expect(adapterHeading(new Date(2026, 0, 5, 7, 8, 9).getTime() / 1000, true, "en")).toBe("State at cursor · 07:08:09");
+  });
+  it("zooms around a point and pans with clamping", () => {
+    const win: [number, number] = [0, 1000];
+    const z = zoomAround(null, win, 500, 0.5)!;
+    expect(z).toEqual([250, 750]);
+    expect(zoomAround(null, win, 0, 0.5)).toEqual([0, 500]);
+    expect(zoomAround(z, win, 500, 4)).toBeNull();
+    const tiny = zoomAround([100, 110], win, 105, 0.01)!;
+    expect(tiny[1] - tiny[0]).toBe(5);
+    expect(panRange([100, 200], win, -500)).toEqual([0, 100]);
+    expect(panRange([800, 900], win, 500)).toEqual([900, 1000]);
+    expect(panRange(null, win, 5)).toBeNull();
   });
 });

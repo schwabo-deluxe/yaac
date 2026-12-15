@@ -7,6 +7,7 @@ import { rgbToHex, lightColor } from "./color";
 import { ctColor, type Level } from "./scenes";
 import { ADAPTER_LABELS, levelCss } from "./debug-adapters";
 import { formatLive } from "./live";
+import { timeTicks } from "./trend";
 
 export const RANGES_H = [1, 3, 6, 12, 24] as const;
 
@@ -417,6 +418,76 @@ const isLine = (p: PortTrace) => (p.meta ? p.meta.kind === "line" : p.enc === "n
 const isColour = (p: PortTrace) => p.meta?.kind === "colour";
 const isLane = (p: PortTrace) => (p.meta ? p.meta.kind === "lane" : !isLine(p));
 
+/** Value range class of a unit-less numeric track: small counts, 0..100, 0..400 (RGB 255 / hue 360) or larger. */
+export function rangeClass(p: PortTrace): "cnt" | "pct" | "col" | "big" {
+  let m = 0;
+  for (const x of effectiveValues(p)) if (typeof x === "number" && Number.isFinite(x)) m = Math.max(m, Math.abs(x));
+  return m <= 10 ? "cnt" : m <= 100 ? "pct" : m <= 400 ? "col" : "big";
+}
+
+/**
+ * Heading of a chart group or of the lanes section. ``tracks`` are the tracks of the group, ``adapter`` the adapter kind of the block
+ * (lamp blocks name their unit-less ranges by meaning, other blocks by the track role).
+ */
+export function groupTitle(group: ChartGroup | null, tracks: PortTrace[], kind: "chart" | "lanes", adapter: string | null = null): string {
+  if (kind === "lanes") return t("States (lanes)");
+  if (!group) return "";
+  const unit = group.unit ? ` (${group.unit})` : "";
+  if (group.id.startsWith("g:")) {
+    if (group.id === "g:bri" && group.series.length > 1) return t("Brightness: commanded vs. read back (%)");
+    const labels = [...new Set(group.series.map((s) => s.label))];
+    return `${labels.length > 2 ? `${labels.slice(0, 2).join(" / ")} …` : labels.join(" / ")}${unit}`;
+  }
+  const cls = group.id.startsWith("u::") ? group.id.slice(3) : "";
+  if (adapter === "lamp" && cls) {
+    return t(cls === "cnt" ? "Status numbers (priority, claims)" : cls === "pct" ? "Brightness %" : cls === "col" ? "Colour channels (RGB / HS)" : "Values");
+  }
+  const dirs = new Set(tracks.filter((p) => group.series.some((s) => s.key === p.key)).map((p) => p.dir));
+  const role = dirs.has("hidden") && dirs.size === 1 ? t("Internal state") : dirs.has("in") && dirs.has("out") ? `${t("Inputs")} / ${t("Outputs")}` : dirs.has("in") ? t("Inputs") : dirs.has("out") ? t("Outputs") : t("Internal state");
+  return `${role}${unit}`;
+}
+
+/** Time axis labels: seconds (HH:MM:SS) when the ticks are closer than a minute, else like ``timeTicks``. */
+export function debugTicks(ticks: number[], span: number, locale: string): string[] {
+  if (ticks.length < 2 || ticks[1] - ticks[0] >= 60 || span > 2 * 86400) return timeTicks(ticks, span, locale);
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric" });
+  return ticks.map((s, i) => {
+    const x = new Date(s * 1000);
+    const midnight = x.getHours() === 0 && x.getMinutes() === 0 && x.getSeconds() === 0;
+    return i === 0 || midnight ? `${time.format(x)}\n${date.format(x)}` : time.format(x);
+  });
+}
+
+/** Heading of the adapter panel: which moment it shows. */
+export function adapterHeading(cursor: number | null, live: boolean, locale: string): string {
+  if (cursor !== null) return t("State at cursor · {time}", { time: new Date(cursor * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) });
+  return live ? t("Current state · now") : t("State at end of range");
+}
+
+export const MIN_ZOOM_S = 5;
+
+/** Zoom ``view`` (or the whole ``win``) by ``factor`` (<1 = in) around ``anchor``; ``null`` = whole range. */
+export function zoomAround(view: [number, number] | null, win: [number, number], anchor: number, factor: number): [number, number] | null {
+  const [v0, v1] = view ?? win;
+  const full = win[1] - win[0];
+  const span = Math.min(full, Math.max(MIN_ZOOM_S, (v1 - v0) * factor));
+  if (span >= full - 1e-6) return null;
+  const a = Math.min(v1, Math.max(v0, anchor));
+  const f = v1 > v0 ? (a - v0) / (v1 - v0) : 0.5;
+  let lo = a - f * span;
+  lo = Math.min(Math.max(lo, win[0]), win[1] - span);
+  return [lo, lo + span];
+}
+
+/** Move ``view`` by ``delta`` seconds, clamped to ``win``. */
+export function panRange(view: [number, number] | null, win: [number, number], delta: number): [number, number] | null {
+  if (!view) return null;
+  const span = view[1] - view[0];
+  const lo = Math.min(Math.max(view[0] + delta, win[0]), win[1] - span);
+  return [lo, lo + span];
+}
+
 /** What to draw for the visible tracks: one chart per unit / adapter group, lanes for bool and text, colour bands. */
 export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: ChartGroup[]; lanes: string[]; colours: string[] } {
   const charts = new Map<string, ChartGroup>();
@@ -426,7 +497,7 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
     if (!visible.has(p.key)) continue;
     if (isColour(p)) colours.push(p.key);
     else if (isLine(p)) {
-      const id = p.meta ? `g:${p.meta.group}` : `u:${p.unit ?? ""}`;
+      const id = p.meta ? `g:${p.meta.group}` : p.unit ? `u:${p.unit}` : `u::${rangeClass(p)}`;
       let g = charts.get(id);
       if (!g) charts.set(id, (g = { id, unit: p.meta?.unit ?? p.unit ?? "", series: [] }));
       g.series.push({ key: p.key, label: trackLabel(p), ...(p.meta?.dashed || /^act|^read/.test(fieldName(p)) && p.meta ? { dashed: true } : {}), ...(p.agg_t0 !== undefined ? { agg_t0: p.agg_t0 } : {}) });
@@ -800,6 +871,8 @@ const FIELD_LABELS = [
   "Presence", "Motion", "Automation on", "Present", "House mode", "Lux", "Scene", "Position", "Tilt", "Layer", "Protection", "Privacy",
   "Cinema", "Shade", "Wind", "Rain", "Frost", "Ice", "Light on (lit)", "Hand", "Profile", "Automatic value", "Actual value", "Deviation",
   "Frozen", "Sunset", "Day / night", "Not driven", "Unavailable", "Central", "Sun",
+  "States (lanes)", "Brightness: commanded vs. read back (%)", "Status numbers (priority, claims)", "Brightness %", "Colour channels (RGB / HS)", "Values",
+  "Internal state", "Inputs", "Outputs", "Current state · now", "State at end of range",
 ];
 
 export const DEBUG_LABELS: string[] = [

@@ -12,11 +12,10 @@ import type uPlotType from "uplot";
 import type { Options } from "uplot";
 import { lang, t } from "../i18n";
 import {
-  alignedData, briFieldOf, chartGroups, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
+  alignedData, allTracks, briFieldOf, chartGroups, debugTicks, groupTitle, panRange, zoomAround, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
   trackLabel, STATUS_TEXT, valuesAt, type BlockTrace, type ChartGroup, type DebugPayload, type EventMarker, type PortTrace,
 } from "../model/debug";
 import { formatLive } from "../model/live";
-import { timeTicks } from "../model/trend";
 import { loadUplot, PALETTE } from "./uplot-lazy";
 
 const LEFT = 120;
@@ -40,7 +39,7 @@ export class YaacDebugTimeline extends LitElement {
   /** Time cursor (seconds) or ``null``. */
   @property({ attribute: false }) cursor: number | null = null;
   @state() private loaded = false;
-  @state() private tipAt: { x: number; y: number; t: number } | null = null;
+  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number } | null = null;
   /** Zoomed time range (seconds) shared by all timelines, or ``null`` for the whole window. */
   @property({ attribute: false }) zoom: [number, number] | null = null;
   private plots = new Map<string, uPlotType>();
@@ -59,7 +58,8 @@ export class YaacDebugTimeline extends LitElement {
   private dataSig?: { b: BlockTrace; events: DebugPayload["events"]; start: number; end: number };
 
   static styles = css`
-    :host { display: block; position: relative; }
+    :host { display: block; position: relative; outline: none; }
+    .title { padding: 4px 4px 0 4px; font: 600 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
     .chart { margin-bottom: 4px; }
     .head { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 2px 4px 2px ${LEFT}px; font: 11px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
     .head .sw { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; border-radius: 2px; }
@@ -71,7 +71,7 @@ export class YaacDebugTimeline extends LitElement {
     .hint { padding: 2px 4px 0 ${LEFT}px; font-size: 11px; color: var(--yaac-muted); display: flex; gap: 8px; }
     .hint button { all: unset; cursor: pointer; color: var(--yaac-accent); }
     .tip { position: absolute; z-index: 5; padding: 6px 8px; font: 11px var(--yaac-font, system-ui, sans-serif); border-radius: 6px; pointer-events: none;
-      background: var(--yaac-surface-2); color: var(--yaac-text); box-shadow: 0 2px 8px var(--yaac-shadow); max-width: 70%; }
+      background: var(--yaac-surface-2); color: var(--yaac-text); box-shadow: 0 2px 8px var(--yaac-shadow); max-width: 70%; max-height: calc(100vh - 16px); overflow: hidden; }
     .tip .tt { font-weight: 600; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
     .tip .tr { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
     .tip .tr .k { color: var(--yaac-muted); flex: 1; }
@@ -89,11 +89,93 @@ export class YaacDebugTimeline extends LitElement {
     loadUplot().then(() => (this.loaded = true)).catch(() => undefined);
     this.resize = new ResizeObserver(() => this.fit());
     this.resize.observe(this);
+    this.tabIndex = 0;
+    this.addEventListener("wheel", this.onWheel, { passive: false });
+    this.addEventListener("pointerdown", this.onPanDown, true);
+    this.addEventListener("mousedown", this.onMouseDown, true);
+    this.addEventListener("keydown", this.onKey);
   }
+
+  private panning: { x: number; view: [number, number] } | null = null;
+
+  /** Time under a client x position (clamped to the plot area). */
+  private timeAt(clientX: number): number {
+    const r = this.getBoundingClientRect();
+    const [v0, v1] = this.view();
+    const pw = Math.max(1, r.width - LEFT - RIGHT);
+    return v0 + (Math.min(1, Math.max(0, (clientX - r.left - LEFT) / pw))) * (v1 - v0);
+  }
+
+  private setZoom(range: [number, number] | null): void {
+    this.dispatchEvent(new CustomEvent("yaac-zoom", { detail: { range }, bubbles: true, composed: true }));
+  }
+
+  private onWheel = (e: WheelEvent): void => {
+    const horizontal = !e.shiftKey && !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (horizontal && this.zoom) {
+      e.preventDefault();
+      const [v0, v1] = this.view();
+      this.setZoom(panRange(this.zoom, this.win(), (e.deltaX / 400) * (v1 - v0)));
+      return;
+    }
+    if (!e.shiftKey && !e.ctrlKey) return;
+    e.preventDefault();
+    const d = e.deltaY || e.deltaX;
+    if (!d) return;
+    this.setZoom(zoomAround(this.zoom, this.win(), this.timeAt(e.clientX), Math.exp(Math.max(-200, Math.min(200, d)) * 0.004)));
+  };
+
+  private onPanDown = (e: PointerEvent): void => {
+    if (e.button !== 1 && !(e.button === 0 && e.altKey)) return;
+    if (!this.zoom) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.panning = { x: e.clientX, view: [...this.zoom] as [number, number] };
+    const move = (m: PointerEvent) => {
+      const p = this.panning;
+      if (!p) return;
+      const r = this.getBoundingClientRect();
+      const span = p.view[1] - p.view[0];
+      const dt = (-(m.clientX - p.x) / Math.max(1, r.width - LEFT - RIGHT)) * span;
+      this.setZoom(panRange(p.view, this.win(), dt));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setTimeout(() => (this.panning = null), 0);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  private onMouseDown = (e: MouseEvent): void => {
+    if (this.panning || e.button === 1) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  private onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const [v0, v1] = this.view();
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (!this.zoom) return;
+      this.setZoom(panRange(this.zoom, this.win(), (e.key === "ArrowLeft" ? -0.1 : 0.1) * (v1 - v0)));
+    } else if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_") {
+      this.setZoom(zoomAround(this.zoom, this.win(), this.cursor !== null && this.cursor >= v0 && this.cursor <= v1 ? this.cursor : (v0 + v1) / 2, e.key === "+" || e.key === "=" ? 0.5 : 2));
+    } else if (e.key === "0" || e.key === "Escape") {
+      this.setZoom(null);
+    } else return;
+    e.preventDefault();
+  };
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.resize?.disconnect();
+    this.removeEventListener("wheel", this.onWheel);
+    this.removeEventListener("pointerdown", this.onPanDown, true);
+    this.removeEventListener("mousedown", this.onMouseDown, true);
+    this.removeEventListener("keydown", this.onKey);
     for (const p of this.plots.values()) p.destroy();
     this.plots.clear();
     this.built = "";
@@ -162,6 +244,28 @@ export class YaacDebugTimeline extends LitElement {
     if (changed.has("zoom")) this.applyZoom();
     this.drawRows();
     if (changed.has("cursor")) this.drawCursor();
+    this.clampTip();
+  }
+
+  /** Keep the tooltip inside the viewport: flip to the left of / above the pointer when it would overflow. */
+  private clampTip(): void {
+    const tip = this.renderRoot.querySelector<HTMLElement>(".tip");
+    const a = this.tipAt;
+    if (!tip || !a) return;
+    const host = this.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    const vw = document.documentElement.clientWidth || innerWidth;
+    const vh = innerHeight;
+    let x = a.cx + 14;
+    if (x + w > vw - 8) x = a.cx - 14 - w;
+    x = Math.max(8, Math.min(x, vw - w - 8));
+    let y = a.cy - 10;
+    if (y + h > vh - 8) y = a.cy + 10 - h;
+    y = Math.max(8, Math.min(y, vh - h - 8));
+    tip.style.left = `${x - host.left}px`;
+    tip.style.top = `${y - host.top}px`;
+    tip.style.right = "auto";
   }
 
   private async build(): Promise<void> {
@@ -210,7 +314,7 @@ export class YaacDebugTimeline extends LitElement {
       padding: [8, RIGHT, 0, 0],
       scales: { x: { time: true, range: () => this.view() }, y: {} },
       axes: [
-        { ...axis, values: (u, ticks) => timeTicks(ticks, (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0), lang()) },
+        { ...axis, values: (u, ticks) => debugTicks(ticks, (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0), lang()) },
         { ...axis, size: LEFT, scale: "y" },
       ],
       series: [
@@ -478,7 +582,7 @@ export class YaacDebugTimeline extends LitElement {
 
   private showTip(clientX: number, clientY: number, tm: number): void {
     const r = this.getBoundingClientRect();
-    this.tipAt = { x: clientX - r.left, y: clientY - r.top, t: tm };
+    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm };
   }
 
   private rowsPointer(e: PointerEvent): void {
@@ -514,8 +618,7 @@ export class YaacDebugTimeline extends LitElement {
     const tol = (6 / pw) * (v1 - v0);
     const vals = valuesAt(b, this.visible, a.t, this.gaps());
     const events = this.marks().filter((m) => m.t >= a.t - tol && m.t <= a.t + tol);
-    const right = a.x > this.clientWidth / 2;
-    const pos = `${right ? `right:${Math.max(0, this.clientWidth - a.x) + 14}px` : `left:${a.x + 14}px`};top:${Math.max(0, a.y - 10)}px`;
+    const pos = `left:${a.x + 14}px;top:${Math.max(0, a.y - 10)}px`;
     let prev = "";
     return html`<div class="tip" style=${pos}>
       <div class="tt">${this.fmtTime(a.t)}</div>
@@ -536,6 +639,7 @@ export class YaacDebugTimeline extends LitElement {
     return html`
       ${g.charts.map(
         (c) => html`<div class="chart">
+          <div class="title">${groupTitle(c, allTracks(b), "chart", b.adapter?.kind ?? null)}</div>
           <div class="head">
             ${c.series.map(
               (s) => html`<span><span class="sw" style="background:${this.colourOf(s.key)}"></span>${s.label}
@@ -546,15 +650,16 @@ export class YaacDebugTimeline extends LitElement {
           <div data-plot=${c.id}></div>
         </div>`,
       )}
+      <div class="title">${groupTitle(null, [], "lanes")}</div>
       <div class="rowsbox">
         <canvas class="rows" @pointermove=${(e: PointerEvent) => this.rowsPointer(e)}
-          @pointerdown=${(e: PointerEvent) => (this.dragFrom = e.clientX)}
+          @pointerdown=${(e: PointerEvent) => (this.dragFrom = this.panning ? null : e.clientX)}
           @pointerup=${(e: PointerEvent) => this.rowsUp(e)}
           @pointerleave=${(e: PointerEvent) => { if (e.pointerType !== "touch") this.tipAt = null; }}
           @dblclick=${() => this.resetZoom()}></canvas>
         <canvas class="cur rows-cur"></canvas>
       </div>
-      <div class="hint">${t("Drag to zoom, double-click: whole range")}${this.zoom ? html`<button @click=${() => this.resetZoom()}>${t("Whole range")}</button>` : ""}</div>
+      <div class="hint">${t("Drag to zoom · Shift+wheel zoom · Alt+drag pan · Double-click: whole range")}${this.zoom ? html`<button @click=${() => this.resetZoom()}>${t("Whole range")}</button>` : ""}</div>
       ${this.renderTip()}`;
   }
 

@@ -9,7 +9,7 @@ import type { YaacApi } from "../api/api";
 import { lang, t } from "../i18n";
 import { icon } from "../icons";
 import {
-  addToSubject, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, subjectChoices,
+  adapterHeading, addToSubject, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, subjectChoices,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject, type SubjectItem,
 } from "../model/debug";
 import type { HandState, LampState } from "../model/debug-adapters";
@@ -79,6 +79,14 @@ export class YaacDebugView extends LitElement {
     .empty { padding: 32px 12px; color: var(--yaac-muted); text-align: center; }
     .err { padding: 8px 12px; color: var(--yaac-error); }
     section.blk { margin-bottom: 18px; }
+    .main { min-width: 0; }
+    .adapter h4.when { margin: 0 0 6px; font: 600 12px var(--yaac-font, system-ui, sans-serif); text-transform: none; letter-spacing: 0; color: var(--yaac-text); }
+    /* one block: the main column and the ports column scroll independently inside the body */
+    .body.single { overflow: hidden; display: flex; flex-direction: column; }
+    .body.single > section.blk { flex: 1; min-height: 0; margin-bottom: 0; display: flex; flex-direction: column; }
+    .body.single .grid { flex: 1; min-height: 0; align-items: stretch; }
+    .body.single .main, .body.single .side { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+    .body.single .side { padding-bottom: calc(8px + var(--yaac-sab, 0px)); }
     section.blk > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 4px; }
     section.blk h3 { margin: 0; font-size: 14px; }
     section.blk .sub { color: var(--yaac-muted); font-size: 12px; }
@@ -92,6 +100,9 @@ export class YaacDebugView extends LitElement {
     @media (max-width: 800px) {
       .grid { grid-template-columns: minmax(0, 1fr); }
       .side { border-left: 0; padding-left: 0; }
+      .body.single { overflow: auto; display: block; }
+      .body.single .grid { display: grid; }
+      .body.single .main, .body.single .side { overflow: visible; }
       .bar { padding: 6px 8px; }
       .picker { max-width: none; flex-basis: 100%; }
     }
@@ -299,7 +310,10 @@ export class YaacDebugView extends LitElement {
           : nothing}
       </header>
       <div class="grid">
-        <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .cursor=${this.cursor} .zoom=${this.zoom}></yaac-debug-timeline>
+        <div class="main">
+          <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .cursor=${this.cursor} .zoom=${this.zoom}></yaac-debug-timeline>
+          ${a ? html`<div class="adapter"><h4 class="when">${adapterHeading(this.cursor, this.live, lang())}</h4>${this.renderAdapter(b, p)}</div>` : nothing}
+        </div>
         <div class="side"
           @yaac-debug-visible=${(e: CustomEvent<{ visible: Set<string> }>) => {
             this.visibleBy = new Map(this.visibleBy).set(k, e.detail.visible);
@@ -308,7 +322,6 @@ export class YaacDebugView extends LitElement {
           <yaac-debug-neighbours .block=${b}></yaac-debug-neighbours>
         </div>
       </div>
-      ${a ? html`<div class="adapter">${this.renderAdapter(b, p)}</div>` : nothing}
     </section>`;
   }
 
@@ -344,7 +357,7 @@ export class YaacDebugView extends LitElement {
         <button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button>
       </div>
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
-      <div class="body" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
+      <div class="body ${this.subject?.kind === "block" ? "single" : ""}" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
         @yaac-zoom=${(e: CustomEvent<{ range: [number, number] | null }>) => (this.zoom = e.detail.range)}
         @yaac-debug-add=${(e: CustomEvent<{ item: SubjectItem }>) => this.addBlock(e.detail.item)}>
         ${!this.subject
