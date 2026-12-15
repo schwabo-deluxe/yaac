@@ -39,6 +39,7 @@ const PATHS: Record<string, string> = {
   more: "M12 5h.01M12 12h.01M12 19h.01",
   lock: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
   unlock: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2",
+  bug: "M9 9a3 3 0 0 1 6 0v1H9zM8 10h8v6a4 4 0 0 1-8 0zM12 10v10M3 11h5M16 11h5M4 18l4-2M20 18l-4-2M5 5l3 2M19 5l-3 2",
   blocks: "M4 4h7v7H4zM4 15h7v5H4zM15 4h5v5h-5zM17.5 13v8M13.5 17h8",
 };
 
