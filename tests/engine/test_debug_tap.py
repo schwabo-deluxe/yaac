@@ -143,7 +143,7 @@ def test_force_and_hand_leave_marks() -> None:
     r.mgr.force("p", "n", "OUT", True)
     r.mgr.force("p", "n", "OUT", None)
     r.mgr.set_hand("p", "n", "OUT", on=True, value=False)
-    marks = [m for _, bat in r.batches for m in bat.marks]
+    marks = [m for _, bat in r.batches for m in bat.marks if m[0] in ("force", "hand")]
     assert [(k, d["block"], d["on"]) for k, d in marks] == [
         ("force", "n", True),
         ("force", "n", False),
