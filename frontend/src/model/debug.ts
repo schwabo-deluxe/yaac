@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { rgbToHex, lightColor } from "./color";
 import { ctColor, type Level } from "./scenes";
 import { ADAPTER_LABELS, levelCss } from "./debug-adapters";
+import { formatLive } from "./live";
 
 export const RANGES_H = [1, 3, 6, 12, 24] as const;
 
@@ -384,6 +385,71 @@ export function alignedData(b: BlockTrace, g: ChartGroup, start: number, end: nu
     data.push(col);
   }
   return data;
+}
+
+export interface HoverValue {
+  key: string;
+  label: string;
+  group: string;
+  kind: "num" | "lane" | "colour";
+  text: string;
+  css: string | null;
+}
+
+/** Readable text of a colour value (``2700 K``, ``rgb 255,160,70`` …). */
+export function colourText(c: DebugColour): string {
+  if (c[0] === "ct") return `${Math.round(c[1])} K`;
+  return `${c[0]} ${(c.slice(1) as number[]).map((x) => Math.round(x)).join(",")}`;
+}
+
+/** Every visible value at time ``tm`` (step hold: last row at or before ``tm``; ``–`` before the first row and after a gap). */
+export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: number[]): HoverValue[] {
+  const g = chartGroups(b, visible);
+  const tracks = new Map(allTracks(b).map((p) => [p.key, p]));
+  const at = (p: PortTrace): unknown => {
+    let lo = 0;
+    let hi = p.t.length - 1;
+    let k = -1;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      if (p.t[m] <= tm) {
+        k = m;
+        lo = m + 1;
+      } else hi = m - 1;
+    }
+    if (k < 0 || gaps.some((x) => x > p.t[k] && x <= tm)) return null;
+    return (p.v as unknown[])[k];
+  };
+  const out: HoverValue[] = [];
+  const dash = "–";
+  for (const c of g.charts) {
+    for (const s of c.series) {
+      const p = tracks.get(s.key);
+      const v = p ? at(p) : null;
+      const num = typeof v === "number" && !Number.isNaN(v);
+      out.push({ key: s.key, label: s.label, group: c.id, kind: "num", text: num ? `${formatLive(v as number)}${c.unit ? ` ${c.unit}` : ""}` : dash, css: null });
+    }
+  }
+  for (const k of g.colours) {
+    const p = tracks.get(k);
+    if (!p) continue;
+    const bri = allTracks(b).find((f) => fieldName(f) === fieldName(p).replace("col", "bri"));
+    const raw = at(p);
+    const col = typeof raw === "string" ? decodeColour(raw) : null;
+    const bv = bri ? at(bri) : null;
+    const dark = typeof bv === "number" && bv <= 0;
+    out.push({ key: k, label: trackLabel(p), group: "colour", kind: "colour", text: col ? colourText(col) : dash, css: col && !dark ? colourCss(col) : null });
+  }
+  for (const k of g.lanes) {
+    const p = tracks.get(k);
+    if (!p) continue;
+    const v = at(p);
+    let text = dash;
+    if (typeof v === "string") text = v === "" ? dash : v;
+    else if (typeof v === "number") text = p.type === "BOOL" || p.meta?.kind === "lane" && (v === 0 || v === 1) ? t(v ? "on" : "off") : formatLive(v);
+    out.push({ key: k, label: trackLabel(p), group: "lane", kind: "lane", text, css: null });
+  }
+  return out;
 }
 
 /** Tracks shown at first: adapter fields, otherwise the outputs and the inputs that have data. */

@@ -11,13 +11,13 @@ import type { Options } from "uplot";
 import { lang, t } from "../i18n";
 import {
   allTracks, alignedData, chartGroups, colourBands, eventMarkers, fieldName, gapTimes, handBands, laneSegments, nightBands, stepAt, trackLabel,
-  STATUS_TEXT, type BlockTrace, type ChartGroup, type DebugPayload, type PortTrace,
+  STATUS_TEXT, valuesAt, type BlockTrace, type ChartGroup, type DebugPayload, type PortTrace,
 } from "../model/debug";
 import { formatLive } from "../model/live";
 import { timeTicks } from "../model/trend";
 import { loadUplot, PALETTE } from "./uplot-lazy";
 
-const LEFT = 64;
+const LEFT = 120;
 const RIGHT = 12;
 const ROW = 20;
 const CHART_H = 150;
@@ -38,7 +38,7 @@ export class YaacDebugTimeline extends LitElement {
   /** Time cursor (seconds) or ``null``. */
   @property({ attribute: false }) cursor: number | null = null;
   @state() private loaded = false;
-  @state() private tip = "";
+  @state() private tipAt: { x: number; y: number; t: number } | null = null;
   @state() private zoomed = false;
   private zoom: [number, number] | null = null;
   private plots = new Map<string, uPlotType>();
@@ -47,7 +47,6 @@ export class YaacDebugTimeline extends LitElement {
   private resize?: ResizeObserver;
   private hovering = false;
   private frame = 0;
-  private hits: { x: number; y: number; text: string }[] = [];
   private dragFrom: number | null = null;
 
   static styles = css`
@@ -60,8 +59,15 @@ export class YaacDebugTimeline extends LitElement {
     canvas { display: block; width: 100%; cursor: crosshair; }
     .hint { padding: 2px 4px 0 ${LEFT}px; font-size: 11px; color: var(--yaac-muted); display: flex; gap: 8px; }
     .hint button { all: unset; cursor: pointer; color: var(--yaac-accent); }
-    .tip { position: absolute; right: 8px; top: 0; padding: 2px 8px; font-size: 11px; border-radius: 6px; pointer-events: none;
-      background: var(--yaac-surface-2); color: var(--yaac-text); box-shadow: 0 1px 4px var(--yaac-shadow); }
+    .tip { position: absolute; z-index: 5; padding: 6px 8px; font: 11px var(--yaac-font, system-ui, sans-serif); border-radius: 6px; pointer-events: none;
+      background: var(--yaac-surface-2); color: var(--yaac-text); box-shadow: 0 2px 8px var(--yaac-shadow); max-width: 70%; }
+    .tip .tt { font-weight: 600; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+    .tip .tr { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+    .tip .tr .k { color: var(--yaac-muted); flex: 1; }
+    .tip .tr .v { font-variant-numeric: tabular-nums; }
+    .tip .tg { margin-top: 3px; border-top: 1px solid var(--yaac-border); padding-top: 3px; }
+    .tip .sw { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; border: 1px solid var(--yaac-border); }
+    .tip .ev { color: var(--yaac-accent); }
     .u-legend { display: none; }
     .u-select { background: color-mix(in srgb, var(--yaac-accent) 18%, transparent); }
     .empty { padding: 16px; color: var(--yaac-muted); font-size: 12px; }
@@ -140,7 +146,18 @@ export class YaacDebugTimeline extends LitElement {
     for (const g of this.groups().charts) {
       const box = this.renderRoot.querySelector<HTMLElement>(`[data-plot="${CSS.escape(g.id)}"]`);
       if (!box) continue;
-      this.plots.set(g.id, new uPlot(this.options(uPlot, g, box), this.data(g), box));
+      const u = new uPlot(this.options(uPlot, g, box), this.data(g), box);
+      this.plots.set(g.id, u);
+      const over = u.over;
+      const move = (e: PointerEvent) => {
+        const r = over.getBoundingClientRect();
+        this.showTip(e.clientX, e.clientY, u.posToVal(e.clientX - r.left, "x"));
+      };
+      over.addEventListener("pointermove", move);
+      over.addEventListener("pointerdown", move);
+      over.addEventListener("pointerleave", (e) => {
+        if (e.pointerType !== "touch") this.tipAt = null;
+      });
     }
   }
 
@@ -320,14 +337,13 @@ export class YaacDebugTimeline extends LitElement {
       const [a, c] = clipX(n.t0, n.t1);
       if (c > a) ctx.fillRect(a, 0, c - a, h);
     }
-    this.hits = [];
     ctx.font = "10.5px system-ui, sans-serif";
     ctx.textBaseline = "middle";
     rows.forEach((r, i) => {
       const y = i * ROW + 2;
       ctx.fillStyle = muted;
       ctx.textAlign = "right";
-      ctx.fillText(clip(r.label, 9), LEFT - 6, y + ROW / 2);
+      ctx.fillText(clipPx(ctx, r.label, LEFT - 10), LEFT - 6, y + ROW / 2);
       const box = (a: number, c: number, fill: string, label?: string, outline = false) => {
         const [x0, x1] = clipX(a, c);
         if (x1 - x0 < 0.5) return;
@@ -372,7 +388,6 @@ export class YaacDebugTimeline extends LitElement {
         for (const m of eventMarkers(p, b, v0, v1)) {
           const x = X(m.t);
           ctx.fillText("◆", x, y + ROW / 2);
-          this.hits.push({ x, y: i, text: `${m.label}${m.detail ? ` (${m.detail})` : ""}` });
         }
       }
     });
@@ -387,31 +402,57 @@ export class YaacDebugTimeline extends LitElement {
     }
   }
 
+  private showTip(clientX: number, clientY: number, tm: number): void {
+    const r = this.getBoundingClientRect();
+    this.tipAt = { x: clientX - r.left, y: clientY - r.top, t: tm };
+  }
+
   private rowsPointer(e: PointerEvent): void {
     const cv = e.currentTarget as HTMLCanvasElement;
     const r = cv.getBoundingClientRect();
     const [v0, v1] = this.view();
     const pw = Math.max(1, r.width - LEFT - RIGHT);
     const x = e.clientX - r.left;
+    const row = this.rows()[Math.floor((e.clientY - r.top - 2) / ROW)];
+    cv.title = x < LEFT && row ? row.label : "";
+    if (x < LEFT || x > r.width - RIGHT) {
+      if (e.pointerType !== "touch") this.tipAt = null;
+      return;
+    }
     const tm = v0 + ((x - LEFT) / pw) * (v1 - v0);
-    if (x < LEFT || x > r.width - RIGHT) return;
     this.hovering = false;
     this.emit(tm);
-    const rows = this.rows();
-    const row = Math.floor((e.clientY - r.top - 2) / ROW);
-    const info = rows[row];
-    let tip = new Date(tm * 1000).toLocaleTimeString(lang());
-    if (info) {
-      if (info.kind === "events") {
-        const hit = this.hits.find((h) => Math.abs(h.x - x) < 6);
-        if (hit) tip += ` · ${hit.text}`;
-      } else {
-        const tr = info.kind === "status" ? { t: this.block!.status.t, v: this.block!.status.v } : this.track(info.key);
-        const val = tr ? stepAt(tr.t, tr.v as unknown[], tm) : undefined;
-        if (val !== undefined && val !== null) tip += ` · ${info.label}: ${typeof val === "number" ? formatLive(val) : String(val)}`;
-      }
-    }
-    this.tip = tip;
+    this.showTip(e.clientX, e.clientY, tm);
+  }
+
+  private fmtTime(tm: number): string {
+    const d = new Date(tm * 1000);
+    const hm = d.toLocaleTimeString(lang(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+    return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString(lang())} ${hm}`;
+  }
+
+  private renderTip() {
+    const a = this.tipAt;
+    const b = this.block;
+    if (!a || !b || !this.payload) return "";
+    const [v0, v1] = this.view();
+    const pw = Math.max(1, this.clientWidth - LEFT - RIGHT);
+    const tol = (6 / pw) * (v1 - v0);
+    const vals = valuesAt(b, this.visible, a.t, this.gaps());
+    const events = eventMarkers(this.payload, b, a.t - tol, a.t + tol);
+    const right = a.x > this.clientWidth / 2;
+    const pos = `${right ? `right:${Math.max(0, this.clientWidth - a.x) + 14}px` : `left:${a.x + 14}px`};top:${Math.max(0, a.y - 10)}px`;
+    let prev = "";
+    return html`<div class="tip" style=${pos}>
+      <div class="tt">${this.fmtTime(a.t)}</div>
+      ${vals.map((v) => {
+        const sep = prev !== "" && prev !== v.group;
+        prev = v.group;
+        return html`<div class="tr ${sep ? "tg" : ""}"><span class="k">${v.kind === "num" ? html`<span class="sw" style="background:${this.colourOf(v.key)}"></span>` : ""}${v.label}</span>
+          <span class="v">${v.kind === "colour" ? html`<span class="sw" style="background:${v.css ?? "transparent"}"></span>` : ""}${v.text}</span></div>`;
+      })}
+      ${events.map((m) => html`<div class="tr ev ${vals.length ? "tg" : ""}">◆ ${m.label}${m.detail ? ` (${m.detail})` : ""}</div>`)}
+    </div>`;
   }
 
   render() {
@@ -434,10 +475,10 @@ export class YaacDebugTimeline extends LitElement {
       <canvas class="rows" @pointermove=${(e: PointerEvent) => this.rowsPointer(e)}
         @pointerdown=${(e: PointerEvent) => (this.dragFrom = e.clientX)}
         @pointerup=${(e: PointerEvent) => this.rowsUp(e)}
-        @pointerleave=${() => (this.tip = "")}
+        @pointerleave=${(e: PointerEvent) => { if (e.pointerType !== "touch") this.tipAt = null; }}
         @dblclick=${() => this.resetZoom()}></canvas>
       <div class="hint">${t("Drag to zoom, double-click: whole range")}${this.zoomed ? html`<button @click=${() => this.resetZoom()}>${t("Whole range")}</button>` : ""}</div>
-      ${this.tip ? html`<div class="tip">${this.tip}</div>` : ""}`;
+      ${this.renderTip()}`;
   }
 
   private rowsUp(e: PointerEvent): void {
@@ -467,6 +508,13 @@ export class YaacDebugTimeline extends LitElement {
 
 function clip(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s;
+}
+
+function clipPx(ctx: CanvasRenderingContext2D, s: string, w: number): string {
+  if (ctx.measureText(s).width <= w) return s;
+  let n = s.length;
+  while (n > 1 && ctx.measureText(`${s.slice(0, n)}…`).width > w) n--;
+  return `${s.slice(0, n)}…`;
 }
 
 defineOnce("yaac-debug-timeline", YaacDebugTimeline);

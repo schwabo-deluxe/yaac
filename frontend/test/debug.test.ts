@@ -4,7 +4,7 @@ import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import {
   alignedData, allTracks, chartGroups, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
-  handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey,
+  handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey, valuesAt,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type PortTrace,
 } from "../src/model/debug";
 
@@ -266,5 +266,31 @@ describe("mock backend", () => {
     const unsub = await api.subscribeDebug({ kind: "block", plan: "demo", block: "pid" }, (m) => msgs.push(m));
     expect(msgs).toHaveLength(1);
     unsub();
+  });
+});
+
+describe("valuesAt", () => {
+  const b = block(
+    [port("p/b#Y", { unit: "°C", t: [10, 20], v: [1.5, 2.5] }), port("p/b#B", { type: "BOOL", t: [10, 20], v: [1, 0] })],
+    [
+      port("p/b#~owner", { enc: "text", type: "TEXT", t: [10], v: ["sollwert_kuche/kl_sev:1 (Priority 10)"], meta: meta("lane", "g", "Owner") }),
+      port("p/b#~col", { enc: "text", type: "TEXT", t: [10], v: ['["rgb",255,160,70]'], meta: meta("colour", "g", "Colour (commanded)") }),
+    ],
+  );
+  const vis = new Set(allTracks(b).map((x) => x.key));
+  const by = (tm: number, gaps: number[] = []) => Object.fromEntries(valuesAt(b, vis, tm, gaps).map((v) => [v.key, v]));
+  it("step-holds numbers with unit, bool as on/off, text in full, colour with swatch", () => {
+    const v = by(25);
+    expect(v["p/b#Y"].text).toBe("2.5 °C");
+    expect(v["p/b#B"].text).toBe("off");
+    expect(v["p/b#~owner"].text).toBe("sollwert_kuche/kl_sev:1 (Priority 10)");
+    expect(v["p/b#~col"].text).toBe("rgb 255,160,70");
+    expect(v["p/b#~col"].css).toBeTruthy();
+  });
+  it("shows a dash before the first row and after a gap", () => {
+    expect(by(5)["p/b#Y"].text).toBe("–");
+    expect(by(25, [15])["p/b#Y"].text).toBe("2.5 °C");
+    expect(by(18, [15])["p/b#Y"].text).toBe("–");
+    expect(by(5)["p/b#~col"].css).toBeNull();
   });
 });
