@@ -54,12 +54,18 @@ describe("mgrSummary", () => {
   it("summarises the scene manager and the lamp of the room", () => {
     const lamp: LampState = { owner: "mgr", claims: [claim({ state: "win", level: { bri: 40, ct: 3000 } })] };
     const s = mgrSummary(
-      { scene: 2, manual: 3, auto: true, present: true, why_text: "by time", learned: { "1": { "light.a": { bri: 5 }, "light.b": { bri: 6 } } }, time_adapt: { "1": 0.8, "2": { scale: 1.1 } },
-        scenes: { "2": { name: "Evening", kind: "auto", prio: 50 }, "3": { name: "Cinema", kind: "manual", prio: 20 } } },
+      { scene: 2, manual: 3, auto: true, present: true, why_text: "by time", learned: { "1": { "light.a": { bri: 5 }, "light.b": { bri: 6, ct: 2700 } } },
+        time_adapt: { "1": { "light.a": { scale: 0.8, col: null, learned: false } }, "2": { "light.b": { scale: 1.1, col: [1, 2], learned: true } } },
+        scenes: { "1": { name: "Dawn", kind: "auto", prio: 10 }, "2": { name: "Evening", kind: "auto", prio: 50 }, "3": { name: "Cinema", kind: "manual", prio: 20 } } },
       lamp,
     );
     expect(s).toMatchObject({ sceneName: "Evening", kindLabel: "Automatic scene", manual: "Cinema", auto: true, present: true, why: "by time", learned: 2 });
-    expect(s.scales).toEqual(["1: Scale 80 %", "2: Scale 110 %"]);
+    expect(s.scales).toEqual(["Dawn / light.a: Scale 80 %", "Evening / light.b: Scale 110 %"]);
+    expect(s.learnedRows[1]).toMatchObject({ scene: "Dawn", lamp: "light.b", levelText: "6 % · 2700 K" });
+    expect(s.adaptRows).toEqual([
+      { scene: "Dawn", lamp: "light.a", scale: 0.8, col: false, learned: false },
+      { scene: "Evening", lamp: "light.b", scale: 1.1, col: true, learned: true },
+    ]);
     expect(s.lamp).toMatchObject({ owner: "mgr", levelText: "40 % · 3000 K" });
     expect(mgrSummary(null, null)).toMatchObject({ sceneName: "–", manual: null, learned: 0, lamp: null });
   });

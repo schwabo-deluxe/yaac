@@ -80,7 +80,17 @@ export class YaacDebugSceneMgr extends LitElement {
             <span>${s.lamp.css ? html`<span class="sw" style="background:${s.lamp.css}"></span>` : ""}${s.lamp.levelText}</span></div>`
         : ""}
       <div class="kv"><span><span class="k">${t("Learned levels")}</span>${s.learned}</span></div>
-      ${s.scales.length ? html`<h4>${t("Time curve adaptation")}</h4>${s.scales.map((x) => html`<span class="chip">${x}</span>`)}` : ""}`;
+      ${s.learnedRows.length
+        ? html`<table>${s.learnedRows.map(
+            (r) => html`<tr><td>${r.scene}</td><td>${r.lamp}</td><td>${r.css ? html`<span class="sw" style="background:${r.css}"></span>` : ""}${r.levelText}</td></tr>`,
+          )}</table>`
+        : ""}
+      ${s.adaptRows.length
+        ? html`<h4>${t("Time curve adaptation")}</h4><table>${s.adaptRows.map(
+            (r) => html`<tr><td>${r.scene}</td><td>${r.lamp}</td><td>${t("Scale {pct} %", { pct: Math.round(r.scale * 100) })}</td>
+              <td class="reasons">${r.col ? html`${t("Colour taken from the hand change")}<br>` : ""}${r.learned ? t("permanent (learned)") : t("this time window only")}</td></tr>`,
+          )}</table>`
+        : ""}`;
   }
 }
 

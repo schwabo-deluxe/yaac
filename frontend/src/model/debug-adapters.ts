@@ -165,8 +165,8 @@ export interface MgrState {
   why?: string;
   why_text?: string;
   args?: Record<string, unknown>;
-  learned?: unknown;
-  time_adapt?: unknown;
+  learned?: Record<string, Record<string, Level>> | null;
+  time_adapt?: Record<string, Record<string, { scale: number; col?: unknown; learned?: boolean }>> | null;
   scenes?: Record<string, { name: string; kind: string; prio: number }>;
 }
 export interface MgrSummary {
@@ -177,31 +177,33 @@ export interface MgrSummary {
   present: boolean;
   why: string;
   learned: number;
+  learnedRows: { scene: string; lamp: string; levelText: string; css: string | null }[];
+  adaptRows: { scene: string; lamp: string; scale: number; col: boolean; learned: boolean }[];
   scales: string[];
   lamp: { owner: string; levelText: string; css: string | null } | null;
-}
-
-function leafCount(v: unknown): number {
-  if (v === null || v === undefined) return 0;
-  if (Array.isArray(v)) return v.length;
-  if (typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    if ("bri" in o) return 1;
-    return Object.values(o).reduce<number>((n, x) => n + leafCount(x), 0);
-  }
-  return 0;
 }
 
 /** Scene manager summary; ``lamp`` = the state of a lamp block of the same room (shown next to it). */
 export function mgrSummary(state: MgrState | null | undefined, lamp: LampState | null): MgrSummary {
   const s = state ?? {};
   const info = s.scene !== null && s.scene !== undefined ? s.scenes?.[String(s.scene)] : undefined;
+  const nameOf = (id: string) => s.scenes?.[id]?.name ?? id;
+  const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const learnedRows: MgrSummary["learnedRows"] = [];
+  for (const [sid, lamps] of Object.entries(obj(s.learned))) {
+    for (const [lampId, lv] of Object.entries(obj(lamps))) {
+      const level = lv as Level;
+      learnedRows.push({ scene: nameOf(sid), lamp: lampId, levelText: levelText(level), css: levelCss(level) });
+    }
+  }
+  const adaptRows: MgrSummary["adaptRows"] = [];
   const scales: string[] = [];
-  const ta = s.time_adapt;
-  if (ta && typeof ta === "object") {
-    for (const [k, v] of Object.entries(ta as Record<string, unknown>)) {
-      const sc = typeof v === "number" ? v : (v as { scale?: number } | null)?.scale;
-      if (typeof sc === "number") scales.push(`${k}: ${t("Scale {pct} %", { pct: Math.round(sc * 100) })}`);
+  for (const [sid, lamps] of Object.entries(obj(s.time_adapt))) {
+    for (const [lampId, e] of Object.entries(obj(lamps))) {
+      const ent = obj(e);
+      if (typeof ent.scale !== "number") continue;
+      adaptRows.push({ scene: nameOf(sid), lamp: lampId, scale: ent.scale, col: ent.col !== null && ent.col !== undefined, learned: !!ent.learned });
+      scales.push(`${nameOf(sid)} / ${lampId}: ${t("Scale {pct} %", { pct: Math.round(ent.scale * 100) })}`);
     }
   }
   const win = lamp?.claims?.find((c) => c.state === "win");
@@ -212,7 +214,9 @@ export function mgrSummary(state: MgrState | null | undefined, lamp: LampState |
     auto: !!s.auto,
     present: !!s.present,
     why: s.why_text ?? s.why ?? "",
-    learned: leafCount(s.learned),
+    learned: learnedRows.length,
+    learnedRows,
+    adaptRows,
     scales,
     lamp: lamp ? { owner: String(lamp.owner ?? "–"), levelText: levelText(win?.level ?? null), css: levelCss(win?.level ?? null) } : null,
   };

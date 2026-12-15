@@ -109,7 +109,7 @@ export function buildWorld(ref: number): BlockDef[] {
       field("lsm", "lux", "line", "lux", "Lux", (t) => rnd(day(t) * 900, 0), "lx"),
       field("lsm", "scene", "lane", "scene", "Scene", (t) => scene(t) || null),
     ],
-    state: (t) => ({ scene: scene(t) ? 1 : 0, scene_name: scene(t), manual: null, auto: true, present: hod(t) > 6, why: "auto", why_text: "Automatic scene by time", learned: { "1": { "light.kitchen": { bri: 70 } } }, time_adapt: { "1": 0.9 }, scenes: { "1": { name: "Evening", kind: "auto", prio: 50 } } }),
+    state: (t) => ({ scene: scene(t) ? 1 : 0, scene_name: scene(t), manual: null, auto: true, present: hod(t) > 6, why: "auto", why_text: "Automatic scene by time", learned: { "1": { "light.kitchen": { bri: 70 } } }, time_adapt: { "1": { "light.kitchen": { scale: 0.9, col: null, learned: true } } }, scenes: { "1": { name: "Evening", kind: "auto", prio: 50 } } }),
     ins: [], outs: [{ port: "SCENE", to: [{ block: "lamp", port: "SCENE" }] }],
   };
   const cover = (n: string) => (t: number) => {
