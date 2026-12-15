@@ -87,6 +87,11 @@ async def test_get_block_entity_and_language(
     assert [x["block"] for x in ent["blocks"]] == ["i"]
     bad = await _call(ws, 4, type="yaac/debug/get", subject={"kind": "block", "plan": "x"})
     assert not bad["success"]
+    multi = {"kind": "blocks", "items": [{"plan": BLOCK["plan"], "block": BLOCK["block"]}]}
+    ok = await _call(ws, 6, type="yaac/debug/get", subject=multi)
+    assert ok["success"] and [b["block"] for b in ok["result"]["blocks"]] == [BLOCK["block"]]
+    none = await _call(ws, 7, type="yaac/debug/get", subject={"kind": "blocks", "items": []})
+    assert not none["success"]
     nan = await _call(ws, 5, type="yaac/debug/get", subject=BLOCK, start="nan")
     assert not nan["success"]
 
