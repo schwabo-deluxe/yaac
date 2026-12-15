@@ -590,6 +590,7 @@ NAMES: dict[str, dict[str, str]] = {
         "factor_min": "Min. Faktor",
         "factor_max": "Max. Faktor",
         "sim_step_min": "Simulationsschritt",
+        "gain_rise_min": "Anstiegszeit Gewinne",
         "lang": "Grundsprache",
     },
 }
