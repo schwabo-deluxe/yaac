@@ -780,3 +780,7 @@ class ThermalId(Block):
         self._auto_legacy = "auto_done" not in state
         self._dirty = True
         self._ver += 1
+
+
+# debug recording (engine/trace.py)
+ThermalId.debug_data = {"*": "summary"}

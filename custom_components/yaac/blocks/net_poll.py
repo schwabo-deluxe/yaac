@@ -266,3 +266,7 @@ class NetModbusRead(NetPoll):
                     "DATA": data}  # fmt: skip
         out = coerce(R, value)
         return {"OUT": out, "DATA": None if out is None else [out]}
+
+
+# debug recording (engine/trace.py)
+NetPoll.debug_data = {"*": "summary"}

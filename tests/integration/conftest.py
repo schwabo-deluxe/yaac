@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -19,3 +20,12 @@ def auto_enable_custom_integrations(request: pytest.FixtureRequest) -> None:
     if "recorder_mock" in request.fixturenames:
         request.getfixturevalue("recorder_mock")
     request.getfixturevalue("enable_custom_integrations")
+
+
+@pytest.fixture(autouse=True)
+def trace_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The debug recording file of a test lives in its own temp dir (the HA test config dir is
+    shared by all tests and would leak a recording from one to the next)."""
+    path = tmp_path / "yaac.plans.trace.json.gz"
+    monkeypatch.setattr("custom_components.yaac.trace_store.FILE_NAME", str(path))
+    return path

@@ -543,3 +543,7 @@ class BatteryStrategy(_Daytime, CfgBlock):
                 "assumed": list(led.assumed),
             },
         }
+
+
+# debug recording (engine/trace.py)
+BatteryStrategy.debug_data = {"*": "summary"}

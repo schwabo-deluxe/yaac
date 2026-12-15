@@ -226,3 +226,7 @@ class Pwm(Block):
         q = self.et < self.on - EPS
         self.schedule((self.on if q else cycle) - self.et)
         return self._out(q, cycle, duty)
+
+
+# debug recording (engine/trace.py)
+Pwm.debug_record = "coarse"

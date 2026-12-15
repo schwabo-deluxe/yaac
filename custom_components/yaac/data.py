@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from .history import HistoryStore
     from .plan_backup import UpdateBackup
     from .remote_status import RemoteStatus
+    from .trace_store import TraceStore
 
 
 @dataclass
@@ -50,6 +51,8 @@ class YaacData:
     remote: RemoteStatus | None = None
     #: automatic plan backup on a new pending update (maintenance option)
     update_backup: UpdateBackup | None = None
+    #: debug recording (``engine/trace.py``) and its file
+    trace: TraceStore | None = None
 
 
 type YaacConfigEntry = ConfigEntry[YaacData]

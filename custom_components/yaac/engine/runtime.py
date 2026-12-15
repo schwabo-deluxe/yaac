@@ -13,6 +13,7 @@ from ..blocks.inout import _In
 from .calendar import wall
 from .clock import Clock, Timer
 from .graph import Plan, check, off_blocks, topo_sort
+from .trace import RecBatch, RecTap
 from .types import CodePolicy, PortType, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
@@ -201,6 +202,9 @@ class Runtime:
         #: called after each evaluation that was not started from within another one (the
         #: manager delivers the page reference messages of a computation then, all at once)
         self.on_idle: Callable[[], None] | None = None
+        #: debug recording: collects what changed (the manager sets it for live plans only;
+        #: simulation, replay and backtest runtimes never record)
+        self.tap: RecTap | None = None
         self._build()
 
     def _make(self, cls: type[Block], bid: str, params: dict[str, Any]) -> Block:
@@ -279,6 +283,10 @@ class Runtime:
         #: output blocks that get an event (a message equal to the one before) in this run:
         #: they send their unchanged value again (a channel output forwards every message)
         self._kicked: set[str] = set()
+        #: blocks with a debug adapter (``Block.debug_kind``)
+        self._adapter_ids = {
+            bid for bid, b in self.blocks.items() if type(b).debug_kind is not None
+        }
 
     # -- public API -------------------------------------------------------
     @property
@@ -329,6 +337,8 @@ class Runtime:
                         self._on_block_error(bid, text)
                 self.status[bid] = "error"
                 self.errors[bid] = text
+                if self.tap is not None:
+                    self.tap.status.add(bid)
                 queued = None
             else:
                 if not self.cycle_mode:  # cycle mode shows it at the next cycle
@@ -360,6 +370,10 @@ class Runtime:
         if block is None or port not in block.out_ports:
             raise EngineError(f"{block_id}.{port} is not an output")
         self._forces[(block_id, port)] = _coerce(block.out_ports[port], value)
+        if self.tap is not None:
+            self.tap.marks.append(
+                ("force", {"block": block_id, "port": port, "value": value, "on": True})
+            )
         self._run({block_id})
 
     def release(self, block_id: str, port: str | None = None) -> None:
@@ -367,6 +381,10 @@ class Runtime:
         keys = [k for k in self._forces if k[0] == block_id and port in (None, k[1])]
         for key in keys:
             del self._forces[key]
+            if self.tap is not None:
+                self.tap.marks.append(
+                    ("force", {"block": block_id, "port": key[1], "value": None, "on": False})
+                )
         if keys:
             self._run({block_id})
 
@@ -379,6 +397,10 @@ class Runtime:
             self._hand[(block_id, port)] = _coerce(block.out_ports[port], value)
         else:
             self._hand.pop((block_id, port), None)
+        if self.tap is not None:
+            self.tap.marks.append(
+                ("hand", {"block": block_id, "port": port, "value": value, "on": bool(on)})
+            )
         self._run({block_id})
 
     def set_params(self, block_id: str, params: dict[str, Any]) -> None:
@@ -454,6 +476,8 @@ class Runtime:
         if block is None or port not in type(block).hidden_ports or port not in block.in_ports:
             raise EngineError(f"{block_id!r} has no hidden input {port!r}")
         self._hidden.setdefault(block_id, {})[port] = value
+        if self.tap is not None:
+            self.tap.hidden.add((block_id, port))
         if run and not self.cycle_mode and not self._stopped and block_id not in self.off:
             self._run({block_id})
 
@@ -470,6 +494,48 @@ class Runtime:
         accept(result)
         if not self.cycle_mode:  # cycle mode shows it at the next cycle
             self._run({block_id})
+
+    # -- debug recording ----------------------------------------------------
+    def _sample(self, bid: str) -> tuple[str, dict[str, Any]] | None:
+        block = self.blocks.get(bid)
+        kind = type(block).debug_kind if block is not None else None
+        if block is None or kind is None or bid in self.off:
+            return None
+        try:
+            sample = block.debug_sample()
+        except Exception:  # noqa: BLE001 - a debug view must never disturb the plan
+            _LOGGER.exception("block %s: debug sample failed", bid)
+            return None
+        return (kind, sample) if sample is not None else None
+
+    def drain_tap(self) -> RecBatch:
+        """What changed since the last drain (values read now), then the tap is empty."""
+        tap = self.tap
+        batch = RecBatch()
+        if tap is None:
+            return batch
+        batch.values = [(b, p, self.values.get((b, p))) for b, p in sorted(tap.values)]
+        batch.status = [(b, self.status.get(b), self.errors.get(b)) for b in sorted(tap.status)]
+        batch.hidden = [(b, p, self._hidden.get(b, {}).get(p)) for b, p in sorted(tap.hidden)]
+        for bid in sorted(tap.adapters):
+            s = self._sample(bid)
+            if s is not None:
+                batch.samples.append((bid, *s))
+        batch.marks = list(tap.marks)
+        self.tap = RecTap()
+        return batch
+
+    def full_batch(self) -> RecBatch:
+        """Every value, status, hidden input and adapter sample (first batch of a start)."""
+        batch = RecBatch(full=True)
+        batch.values = [(b, p, v) for (b, p), v in self.values.items()]
+        batch.status = [(b, st, self.errors.get(b)) for b, st in self.status.items()]
+        batch.hidden = [(b, p, v) for b, h in self._hidden.items() for p, v in h.items()]
+        for bid in sorted(self._adapter_ids):
+            s = self._sample(bid)
+            if s is not None:
+                batch.samples.append((bid, *s))
+        return batch
 
     def get_output(self, block_id: str, port: str = "OUT") -> Value:
         return self.values.get((block_id, port))
@@ -599,7 +665,17 @@ class Runtime:
 
     def _execute(self, bid: str) -> dict[str, Value]:
         self.executions += 1
-        out = self._compute(bid)
+        tap = self.tap
+        if tap is None:
+            out = self._compute(bid)
+        else:
+            before = (self.status.get(bid), self.errors.get(bid))
+            out = self._compute(bid)
+            now = (self.status.get(bid), self.errors.get(bid))
+            if now != before:
+                tap.status.add(bid)
+            if bid in self._adapter_ids and now[0] != "error":
+                tap.adapters.add(bid)
         if not self._forces and not self._hand:
             return out
         for port in out:
@@ -685,6 +761,8 @@ class Runtime:
             self._last_out.pop(bid, None)
             self.status.pop(bid, None)
             self.errors.pop(bid, None)
+            if self.tap is not None:
+                self.tap.status.add(bid)
             for key in [k for k in self._forces if k[0] == bid]:
                 del self._forces[key]
             for _port, key, consumers in self._outs[bid]:
@@ -693,6 +771,8 @@ class Runtime:
                 del self.values[key]
                 if self.changed is not None:
                     self.changed.add(key)
+                if self.tap is not None:
+                    self.tap.values.add(key)
                 for dst, dst_port, delay in consumers:
                     if dst in self.off:
                         continue
@@ -726,6 +806,8 @@ class Runtime:
         self.off -= back
         for bid in back:
             self.status[bid] = "ok"
+            if self.tap is not None:
+                self.tap.status.add(bid)
             for _port, _key, consumers in self._outs[bid]:
                 for dst, dst_port, delay in consumers:
                     if delay and dst not in self.off and self._delayed[(dst, dst_port)] is None:
@@ -849,6 +931,7 @@ class Runtime:
         delayed_updates: dict[tuple[str, str], Value] = {}
         next_dirty: set[str] = set()
         values, changed, rank, off = self.values, self.changed, self.rank, self.off
+        tap = self.tap
         eventful = self._eventful
         if len(dirty) == len(self.order):  # every block: plain topological order
             heap: list[tuple[int, str]] = []
@@ -887,6 +970,8 @@ class Runtime:
                 values[key] = value
                 if changed is not None:
                     changed.add(key)
+                if tap is not None:
+                    tap.values.add(key)
                 for dst, dst_port, delay in consumers:
                     if delay:
                         # feedback holds the last valid value, else invalid would latch forever

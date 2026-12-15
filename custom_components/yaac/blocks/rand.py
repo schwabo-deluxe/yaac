@@ -225,3 +225,7 @@ class RandomDelay(_Random):
         remain, delay = _num(state.get("remain")), _num(state.get("delay"))
         if state.get("pending") is True and remain is not None and delay is not None:
             self.pending, self.remain, self.delay = True, max(remain, 0.0), max(delay, 0.0)
+
+
+# debug recording (engine/trace.py)
+_Random.debug_record = "coarse"

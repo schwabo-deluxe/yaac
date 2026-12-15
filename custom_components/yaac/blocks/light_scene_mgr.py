@@ -81,6 +81,20 @@ class LightSceneMgr(SelectHost, Block):
     bus_domain: ClassVar[str | None] = "lamp"
     house = HouseCaps(frozenset({"mode"}))
     hidden_ports: ClassVar[tuple[str, ...]] = ("_house", "_select", "_ha")
+    debug_kind: ClassVar[str | None] = "scene_mgr"
+    debug_fields: ClassVar[dict[str, dict[str, Any]]] = {
+        "pres": {"kind": "lane", "group": "pres", "label": "Presence"},
+        "mot": {"kind": "lane", "group": "mot", "label": "Motion"},
+        "en": {"kind": "lane", "group": "en", "label": "Automation on"},
+        "auto": {"kind": "lane", "group": "auto", "label": "Automatic scene"},
+        "present": {"kind": "lane", "group": "present", "label": "Present"},
+        "house": {"kind": "lane", "group": "house", "label": "House mode"},
+        "lux": {"kind": "line", "group": "lux", "unit": "lx", "label": "Lux", "window_s": 60.0},
+        "sun": {"kind": "line", "group": "sun", "unit": "h", "label": "Sunset", "db": 0.01,
+                "window_s": 60.0},
+        "scene": {"kind": "lane", "group": "scene", "label": "Scene"},
+        "@state": {"volatile": ["time_adapt"]},
+    }  # fmt: skip
 
     inputs: ClassVar[dict[str, PortType]] = {
         "PRES": B,
@@ -174,6 +188,8 @@ class LightSceneMgr(SelectHost, Block):
         self._claims: list[dict[str, Any]] = []
         self._learn_seen: str = ""
         self._clear_reqs: list[tuple[int | None, str | None]] = []
+        self._dbg: dict[str, Any] | None = None
+        self._events: list[dict[str, Any]] = []
 
     # -- parameters --
     def _cfg(self) -> core.Cfg:
@@ -374,4 +390,64 @@ class LightSceneMgr(SelectHost, Block):
         self._manual_now = self.logic.manual
         tx = _WHY.get(str(self.p.get("lang", "en")), _WHY["en"])
         why = tx.get(res.why, res.why).format(**{"scene": "", "lamp": "", **res.args})
+        self._dbg = {"res": res, "ev": ev, "en": ev.en}
+        if res.why in ("learned", "learned_time"):
+            self._events.append(
+                {"kind": "learned", "scene": res.args.get("scene"), "lamp": res.args.get("lamp")}
+            )
+        elif res.why == "learn_cleared":
+            self._events.append({"kind": "learn_cleared"})
         return {"SCENE": float(res.scene), "WHY": why, "STATUS": res.status}
+
+    # -- debug view --
+    def debug_sample(self, drain: bool = True) -> dict[str, Any] | None:
+        d = self._dbg
+        if d is None:
+            return None
+        res, ev = d["res"], d["ev"]
+        lg = self.logic
+        scenes = lg.cfg.scenes
+        sc = scenes.get(res.scene)
+        name = sc.name if sc is not None else ("Off" if lg.manual == 0 else "")
+        st = res.status
+        fields: dict[str, Any] = {
+            "pres": ev.pres,
+            "mot": ev.mot,
+            "en": bool(ev.en),
+            "auto": lg.auto_on,
+            "present": bool(st.get("present")),
+            "house": str(ev.house.get("mode") or "") or None,
+            "lux": ev.lux,
+            "sun": ev.sunset,
+            "scene": name or None,
+        }
+        state = {
+            "scene": res.scene,
+            "scene_name": name,
+            "manual": lg.manual,
+            "auto": st.get("auto"),
+            "present": bool(st.get("present")),
+            "why": res.why,
+            "args": dict(res.args),
+            "learned": st.get("learned", {}),
+            "time_adapt": st.get("time_adapt", {}),
+            "scenes": {
+                str(i): {"name": x.name, "kind": x.kind, "prio": x.prio} for i, x in scenes.items()
+            },
+        }
+        events = self._events
+        if drain:
+            self._events = []
+        return {
+            "fields": fields,
+            "state": state,
+            "events": list(events),
+            "current": {"time": st.get("time", {})},
+        }
+
+    @classmethod
+    def debug_render(cls, state: dict[str, Any], lang: str) -> dict[str, Any]:
+        tx = _WHY.get(lang, _WHY["en"])
+        why = str(state.get("why") or "")
+        text = tx.get(why, why).format(**{"scene": "", "lamp": "", **(state.get("args") or {})})
+        return {**state, "why_text": text}

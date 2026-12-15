@@ -91,6 +91,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .engine.eventlog import EventLog
     from .engine.history import PlanHistory
     from .engine.manager import Manager
+    from .engine.trace import TraceRecorder
     from .events import EventStore, log_limits
     from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
     from .ha_io import HassIO
@@ -102,6 +103,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .retain_saver import RetainSaver
     from .shelly_provision import get_devices
     from .static import FrontendView
+    from .trace_store import FILE_NAME, TraceStore
 
     calendar.configure(dt_util.get_default_time_zone(), hass.config.latitude, hass.config.longitude)
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
@@ -164,6 +166,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     )
     await history.async_load()
 
+    # debug recording: 24 h of every block output, saved to its own gzip file
+    recorder = TraceRecorder(clock, on_dirty=lambda: trace.mark_dirty())
+    trace = TraceStore(hass, Path(hass.config.path(".storage", FILE_NAME)), recorder)
+    await trace.async_load()
+    recorder.start()
+
     io = HassIO(hass)
     manager = Manager(
         clock,
@@ -176,6 +184,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         on_types=lambda: save_later(""),
         on_version=history.on_version,
         log=events.log,
+        on_record=recorder.record,
+        on_record_meta=recorder.meta,
     )
     data = YaacData(
         manager=manager,
@@ -186,6 +196,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         history=history,
         snippets=list(stored.get("snippets", [])),
         builtin_snippets=await hass.async_add_executor_job(load_builtin_snippets),
+        trace=trace,
     )
     entry.runtime_data = data
     integration = await async_get_integration(hass, DOMAIN)
@@ -223,6 +234,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         events.flush_on_stop()
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, shutdown))
+
+    async def shutdown_trace(_event: Any) -> None:
+        # after the plans stopped (``shutdown`` is a callback and runs first): write the recording
+        await trace.async_flush()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, shutdown_trace))
 
     if hass.state is CoreState.running:
         start()
@@ -347,6 +364,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> boo
     data.manager.stop()
     close_udp(hass)
     close_modbus(hass)
+    if data.trace is not None:
+        await data.trace.async_close()
     await data.events.async_close()
     await data.history.async_close()
     async_clear_issues(hass, data)

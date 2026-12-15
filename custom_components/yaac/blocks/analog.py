@@ -252,3 +252,7 @@ class Pt1(Block):
         else:
             self.schedule(auto_step(self.p["step_s"], t, 50))
         return {"OUT": self.y}
+
+
+# debug recording (engine/trace.py)
+Pt1.debug_record = "coarse"

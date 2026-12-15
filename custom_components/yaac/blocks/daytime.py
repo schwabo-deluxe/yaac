@@ -147,3 +147,8 @@ class Sun(_Daytime):
             "RISE": _hours(rise),
             "SET": _hours(sett),
         }
+
+
+# debug recording (engine/trace.py)
+Clock.debug_record = "coarse"
+Sun.debug_record = "coarse"

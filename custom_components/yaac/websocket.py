@@ -30,6 +30,7 @@ from .blocks.refs import RefIn
 from .builtin_snippets import is_builtin_id
 from .calendar_ws import COMMANDS as CALENDAR_COMMANDS
 from .data import YaacData, loaded_data
+from .debug_ws import COMMANDS as DEBUG_COMMANDS
 from .engine import prices as pr
 from .engine.composite import TypeDef, interface
 from .engine.demo import DemoError
@@ -1646,5 +1647,6 @@ def async_register(hass: HomeAssistant) -> None:
         ws_log_subscribe,
         ws_log_clear,
         *CALENDAR_COMMANDS,
+        *DEBUG_COMMANDS,
     ):
         websocket_api.async_register_command(hass, cmd)

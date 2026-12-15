@@ -1,0 +1,576 @@
+"""Debug view: what the plan manager and the recorder know about a block, as the websocket API
+(``debug_ws.py``) serves it. Pure (no Home Assistant): the plan metadata for the recorder
+(``plan_meta``), the subject index, the blocks that use an entity, the neighbours of a block and
+the payloads (``build_payload`` / ``build_delta``)."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any
+
+from ..blocks.base import COMMON_META, get_block_class
+from ..blocks.inout import _In
+from ..blocks.refs import RefIn, RefOut
+from . import calendar as cal
+from .trace import PLAN_EVENTS, PlanMeta, TraceRecorder, _field_meta
+
+if TYPE_CHECKING:
+    from .manager import Manager, PlanState
+
+FORMAT = "yaac-debug/1"
+_ENTITY = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
+#: params that hold a service or a match text, never an entity
+_NOT_ENTITY = frozenset({"service", "match", "attribute"})
+#: most event log entries in a payload
+LOG_LIMIT = 500
+
+
+def entity_ids(params: dict[str, Any]) -> list[str]:
+    """Entity ids in the params of a block (``entity_id`` / ``entity``, comma separated lists,
+    and entities inside lists and dicts of params)."""
+    found: list[str] = []
+
+    def take(v: Any, depth: int) -> None:
+        if isinstance(v, str):
+            for part in v.split(","):
+                part = part.strip()
+                if _ENTITY.match(part) and part not in found:
+                    found.append(part)
+        elif depth < 2 and isinstance(v, list):
+            for x in v:
+                take(x, depth + 1)
+        elif depth < 2 and isinstance(v, dict):
+            for k, x in v.items():
+                if k not in _NOT_ENTITY:
+                    take(x, depth + 1)
+
+    for key, val in params.items():
+        if key not in _NOT_ENTITY and ("entity" in key or key == "entities"):
+            take(val, 0)
+    return found
+
+
+def _unit(cls: Any, params: dict[str, Any], port: str) -> str | None:
+    meta = cls.meta_for(params).get(port) or COMMON_META.get(port) or {}
+    unit = meta.get("unit")
+    return str(unit) if unit else None
+
+
+def _sheet_names(plan: Any) -> tuple[dict[str, str], str]:
+    names = {str(s.get("id", "")): str(s.get("name", "")) for s in plan.sheets}
+    first = str(plan.sheets[0].get("id", "")) if plan.sheets else ""
+    return names, first
+
+
+def plan_meta(state: PlanState) -> PlanMeta:
+    """The structure of a running plan for the recorder (JSON): blocks with their ports, types,
+    units, the wire that drives each input (or its constant), the entities and sheets, and the
+    recording rules of each block class. Never changed after it was made."""
+    rt = state.runtime
+    assert rt is not None
+    plan = rt.plan
+    names, first = _sheet_names(plan)
+    src = {(w.dst, w.dst_port): (w.src, w.src_port, w.delay) for w in plan.wires}
+    blocks: dict[str, Any] = {}
+    for spec in plan.blocks:
+        block = rt.blocks.get(spec.id)
+        if block is None:
+            continue
+        cls = type(block)
+        ents = entity_ids(spec.params)
+        ins: dict[str, Any] = {}
+        hidden: dict[str, Any] = {}
+        for port, ptype in block.in_ports.items():
+            if port in cls.hidden_ports:
+                hidden[port] = {"type": ptype.value}
+                continue
+            drv = src.get((spec.id, port))
+            info: dict[str, Any] = {"type": ptype.value, "src": [drv[0], drv[1]] if drv else None}
+            if drv is not None and drv[2]:
+                info["delay"] = True
+            if drv is None:
+                info["const"] = rt._consts.get(spec.id, {}).get(port)
+            if port in spec.neg:
+                info["neg"] = True
+            unit = _unit(cls, spec.params, port)
+            if unit:
+                info["unit"] = unit
+            ins[port] = info
+        outs: dict[str, Any] = {}
+        for port, ptype in block.out_ports.items():
+            o: dict[str, Any] = {"type": ptype.value}
+            unit = _unit(cls, spec.params, port)
+            if unit:
+                o["unit"] = unit
+            outs[port] = o
+        sheet = spec.sheet or first
+        entry: dict[str, Any] = {
+            "type": spec.type,
+            "title": str(spec.params.get("title") or ""),
+            "sheet": names.get(sheet) or None,
+            "entity": ents[0] if ents else None,
+            "entities": ents,
+            "adapter": cls.debug_kind,
+            "in": ins,
+            "out": outs,
+            "hidden": hidden,
+        }
+        if cls.debug_record != "all":
+            entry["record"] = cls.debug_record
+        if cls.debug_coarse:
+            entry["coarse"] = sorted(cls.debug_coarse)
+        if cls.debug_data:
+            entry["data"] = dict(cls.debug_data)
+        if cls.debug_kind:
+            entry["dfields"] = cls.debug_fields
+        if issubclass(cls, RefIn | RefOut):
+            entry["ref"] = {
+                "name": str(spec.params.get("name", "")),
+                "dir": "pub" if issubclass(cls, RefOut) else "sub",
+            }
+        blocks[spec.id] = entry
+    return {
+        "plan": plan.id,
+        "name": plan.name or plan.id,
+        "rev": plan.rev,
+        "sheets": names,
+        "blocks": blocks,
+    }
+
+
+# -- index ----------------------------------------------------------------------------------
+def _entity_dir(cls: Any) -> str:
+    return "in" if issubclass(cls, _In) else "out"
+
+
+def _plan_specs(state: PlanState) -> list[Any]:
+    if state.runtime is not None:
+        return list(state.runtime.plan.blocks)
+    return list(state.plan.blocks) if state.plan is not None else []
+
+
+def entity_blocks(mgr: Manager, entity: str) -> list[dict[str, str]]:
+    """Blocks of the plans whose params hold ``entity`` (inputs, outputs, lamps ...)."""
+    out: list[dict[str, str]] = []
+    for state in mgr.plans.values():
+        for spec in _plan_specs(state):
+            if entity in entity_ids(spec.params):
+                cls = get_block_class(spec.type)
+                out.append(
+                    {
+                        "plan": state.id,
+                        "block": spec.id,
+                        "type": spec.type,
+                        "dir": _entity_dir(cls) if cls is not None else "out",
+                    }
+                )
+    return out
+
+
+def subject_index(mgr: Manager, rec: TraceRecorder | None = None) -> dict[str, Any]:
+    """Everything the subject picker offers: plans with their blocks, entities with the blocks
+    that use them, and recorded blocks that are gone from the plans."""
+    plans: list[dict[str, Any]] = []
+    entities: dict[str, list[dict[str, str]]] = {}
+    present: set[tuple[str, str]] = set()
+    for state in mgr.plans.values():
+        rt = state.runtime
+        plan = rt.plan if rt is not None else state.plan
+        if plan is None:
+            continue
+        names, first = _sheet_names(plan)
+        blocks: list[dict[str, Any]] = []
+        for spec in _plan_specs(state):
+            cls = get_block_class(spec.type)
+            ents = entity_ids(spec.params)
+            st = rt.status.get(spec.id) if rt is not None else None
+            blocks.append(
+                {
+                    "block": spec.id,
+                    "type": spec.type,
+                    "title": str(spec.params.get("title") or ""),
+                    "sheet": names.get(spec.sheet or first) or None,
+                    "entity": ents[0] if ents else None,
+                    "adapter": cls.debug_kind if cls is not None else None,
+                    "status": st if st in ("ok", "invalid", "error") else None,
+                }
+            )
+            present.add((state.id, spec.id))
+            for e in ents:
+                entities.setdefault(e, []).append(
+                    {
+                        "plan": state.id,
+                        "block": spec.id,
+                        "type": spec.type,
+                        "dir": _entity_dir(cls) if cls is not None else "out",
+                    }
+                )
+        plans.append(
+            {
+                "plan": state.id,
+                "name": str(state.data.get("name") or state.id),
+                "running": rt is not None,
+                "blocks": blocks,
+            }
+        )
+    gone: list[dict[str, str]] = []
+    if rec is not None:
+        for plan_id, bid in sorted(rec.by_block):
+            if (plan_id, bid) not in present:
+                bm = rec.block_meta(plan_id, bid) or {}
+                gone.append(
+                    {
+                        "plan": plan_id,
+                        "block": bid,
+                        "type": str(bm.get("type", "")),
+                        "title": str(bm.get("title") or bid),
+                    }
+                )
+    return {"plans": plans, "entities": entities, "recorded_only": gone}
+
+
+# -- neighbours -----------------------------------------------------------------------------
+def _ref(meta: PlanMeta, plan: str, bid: str, port: str) -> dict[str, str]:
+    b = meta["blocks"].get(bid, {})
+    return {
+        "plan": plan,
+        "block": bid,
+        "port": port,
+        "title": str(b.get("title") or bid),
+        "type": str(b.get("type", "")),
+    }
+
+
+def neighbours(mgr: Manager, meta: PlanMeta | None, plan: str, bid: str) -> dict[str, Any]:
+    """Blocks wired to ``bid`` (upstream per input, downstream per output), blocks linked over the
+    central bus (``dir`` is what the listed block is: its ``source`` or ``target``) and the
+    page references with the same name (the other side)."""
+    ins: list[dict[str, Any]] = []
+    outs: list[dict[str, Any]] = []
+    links: list[dict[str, Any]] = []
+    refs: list[dict[str, Any]] = []
+    bm = meta["blocks"].get(bid) if meta is not None else None
+    if meta is not None and bm is not None:
+        for port, info in bm["in"].items():
+            ent: dict[str, Any] = {
+                "port": port,
+                "from": _ref(meta, plan, info["src"][0], info["src"][1]) if info["src"] else None,
+            }
+            if not info["src"]:
+                ent["const"] = info.get("const")
+            ins.append(ent)
+        for port in bm["out"]:
+            to = [
+                _ref(meta, plan, b, p)
+                for b, ob in meta["blocks"].items()
+                for p, info in ob["in"].items()
+                if info["src"] == [bid, port]
+            ]
+            outs.append({"port": port, "to": to})
+    hub = mgr.central_hub
+    title_of = hub._central_name
+    for ckey, (domain, targets) in hub._configured_all().items():
+        if (plan, bid) in targets:
+            links.append(
+                {
+                    "plan": ckey[0],
+                    "block": ckey[1],
+                    "title": title_of(ckey),
+                    "domain": domain,
+                    "dir": "source",
+                }
+            )
+        if ckey == (plan, bid):
+            links += [
+                {
+                    "plan": t[0],
+                    "block": t[1],
+                    "title": title_of(t),
+                    "domain": domain,
+                    "dir": "target",
+                }
+                for t in targets
+            ]
+    mine = (bm or {}).get("ref")
+    if mine:
+        for r in mgr.refs():
+            if r["name"] == mine["name"] and (r["dir"] == "out") != (mine["dir"] == "pub"):
+                refs.append(
+                    {
+                        "name": r["name"],
+                        "plan": r["plan_id"],
+                        "block": r["block_id"],
+                        "dir": "pub" if r["dir"] == "out" else "sub",
+                    }
+                )
+    return {"in": ins, "out": outs, "links": links, "refs": refs}
+
+
+# -- adapters -----------------------------------------------------------------------------------
+def current_adapter(mgr: Manager, plan: str, bid: str, lang: str = "en") -> dict[str, Any] | None:
+    """A fresh adapter state of a running block (rendered), None without adapter or runtime.
+    The queued events of the block are left alone."""
+    state = mgr.plans.get(plan)
+    rt = state.runtime if state is not None else None
+    block = rt.blocks.get(bid) if rt is not None else None
+    if rt is None or block is None or bid in rt.off or type(block).debug_kind is None:
+        return None
+    try:
+        sample = block.debug_sample(drain=False)
+    except Exception:  # noqa: BLE001 - a debug view must not fail the request
+        return None
+    if sample is None:
+        return None
+    cur = {**sample.get("state", {}), **(sample.get("current") or {})}
+    return type(block).debug_render(cur, lang)
+
+
+def _adapter_view(
+    mgr: Manager, rec: TraceRecorder, plan: str, bid: str, adapter: dict[str, Any], lang: str
+) -> None:
+    """Complete an adapter trace of the recorder: field meta, rendered states, current."""
+    bm = rec.block_meta(plan, bid) or {}
+    dfields = bm.get("dfields") or {}
+    cls = get_block_class(bm.get("type", ""))
+    for f in adapter["fields"]:
+        fm = _field_meta(dfields, f["port"])
+        f["meta"] = {
+            "kind": fm.get("kind", "line"),
+            "group": fm.get("group", f["port"]),
+            "label": fm.get("label", f["port"]),
+            **({"unit": fm["unit"]} if fm.get("unit") else {}),
+        }
+        if fm.get("kind") == "colour":
+            f["enc"] = "text"
+    if cls is not None:
+        adapter["state"]["v"] = [cls.debug_render(s, lang) for s in adapter["state"]["v"]]
+    adapter["current"] = current_adapter(mgr, plan, bid, lang)
+
+
+# -- payloads ---------------------------------------------------------------------------------
+def subject_blocks(mgr: Manager, subject: dict[str, Any]) -> list[tuple[str, str]]:
+    if subject.get("kind") == "entity":
+        return [(b["plan"], b["block"]) for b in entity_blocks(mgr, str(subject["entity"]))]
+    return [(str(subject["plan"]), str(subject["block"]))]
+
+
+def _sun(start: float, end: float) -> list[list[float | None]]:
+    out: list[list[float | None]] = []
+    day = cal.local(start).date()
+    last = cal.local(end).date()
+    while day <= last:
+        out.append(list(cal.sun_events(day, cal.SITE.lat, cal.SITE.lon)))
+        day += timedelta(days=1)
+    return out
+
+
+def _log_events(mgr: Manager, subject: dict[str, Any], start: float, end: float) -> list[list[Any]]:
+    """Writes of YAAC (event log) to the entity / by the block of the subject."""
+    if subject.get("kind") == "entity":
+        entries = mgr.log.query(kind="write", entity=str(subject["entity"]), limit=LOG_LIMIT)
+    else:
+        entries = [
+            e
+            for e in mgr.log.query(plan=str(subject["plan"]), kind="write", limit=LOG_LIMIT * 4)
+            if e.get("block") == subject["block"]
+        ]
+    return [
+        [
+            e["ts"],
+            "write",
+            {
+                k: e.get(k)
+                for k in ("plan", "block", "port", "entity", "old", "new", "trigger", "text")
+            },
+        ]
+        for e in entries
+        if start <= e["ts"] <= end
+    ]
+
+
+def _merge_events(*lists: list[list[Any]]) -> list[list[Any]]:
+    seen: set[str] = set()
+    out: list[list[Any]] = []
+    for lst in lists:
+        for e in lst:
+            sig = json.dumps(e, sort_keys=True, default=str)
+            if sig not in seen:
+                seen.add(sig)
+                out.append(e)
+    out.sort(key=lambda e: e[0])
+    return out
+
+
+def build_payload(
+    mgr: Manager,
+    rec: TraceRecorder,
+    subject: dict[str, Any],
+    start: float | None = None,
+    end: float | None = None,
+    lang: str = "en",
+    ports: list[str] | None = None,
+) -> dict[str, Any]:
+    """``DebugPayload`` (see ``debug_ws.py``) of a subject over ``[start, end]``."""
+    now = rec.now()
+    end = now if end is None else end
+    start = end - rec.horizon_s if start is None else start
+    blocks: list[dict[str, Any]] = []
+    events: list[list[Any]] = []
+    for plan, bid in subject_blocks(mgr, subject):
+        res = rec.query({"plan": plan, "block": bid}, start, end, ports)
+        b = res["block"]
+        meta = rec.plan_meta(plan) or rec._last_meta(plan)
+        b["neighbours"] = neighbours(mgr, meta, plan, bid)
+        if b["adapter"] is not None:
+            _adapter_view(mgr, rec, plan, bid, b["adapter"], lang)
+        blocks.append(b)
+        events = _merge_events(events, res["events"])
+    events = _merge_events(events, _log_events(mgr, subject, start, end))
+    return {
+        "format": FORMAT,
+        "now": now,
+        "start": start,
+        "end": end,
+        "seq": rec.seq,
+        "subject": subject,
+        "blocks": blocks,
+        "events": events,
+        "sun": _sun(start, end),
+    }
+
+
+def meta_view(payload_block: dict[str, Any]) -> dict[str, Any]:
+    """A block trace without rows (the ``meta`` message after a rewire)."""
+    b = json.loads(json.dumps(payload_block, default=str))
+    for p in b["ports"]:
+        p["t"], p["v"] = [], []
+    for c in ("status", "errors"):
+        b[c] = {"t": [], "v": []}
+    ad = b.get("adapter")
+    if ad:
+        for f in ad["fields"]:
+            f["t"], f["v"] = [], []
+        ad["state"] = {"t": [], "v": []}
+        ad["events"] = []
+    return b  # type: ignore[no-any-return]
+
+
+def build_delta(
+    mgr: Manager, rec: TraceRecorder, subject: dict[str, Any], seq: int, lang: str = "en"
+) -> dict[str, Any]:
+    """The rows recorded after ``seq`` for the subject (``delta`` message of the subscription),
+    with the fresh ``current`` of adapter blocks."""
+    blocks: list[dict[str, Any]] = []
+    events: list[list[Any]] = []
+    for plan, bid in subject_blocks(mgr, subject):
+        res = rec.since({"plan": plan, "block": bid}, seq)
+        b = res["block"]
+        entry: dict[str, Any] = {
+            "plan": plan,
+            "block": bid,
+            "ports": [{"key": p["key"], "t": p["t"], "v": p["v"]} for p in b["ports"] if p["t"]],
+            "status": b["status"],
+            "errors": b["errors"],
+            "adapter": None,
+        }
+        ad = b["adapter"]
+        if ad is not None:
+            entry["adapter"] = {
+                "fields": [
+                    {"key": f["key"], "t": f["t"], "v": f["v"]} for f in ad["fields"] if f["t"]
+                ],
+                "state": {"t": ad["state"]["t"], "v": ad["state"]["v"]},
+                "events": ad["events"],
+                "current": current_adapter(mgr, plan, bid, lang),
+            }
+            cls = get_block_class((rec.block_meta(plan, bid) or {}).get("type", ""))
+            if cls is not None:
+                entry["adapter"]["state"]["v"] = [
+                    cls.debug_render(s, lang) for s in ad["state"]["v"]
+                ]
+        blocks.append(entry)
+        events = _merge_events(events, res["events"])
+    return {"delta": True, "seq": rec.seq, "now": rec.now(), "blocks": blocks, "events": events}
+
+
+def export_payload(
+    mgr: Manager,
+    rec: TraceRecorder,
+    subject: dict[str, Any],
+    lang: str,
+    version: str,
+) -> dict[str, Any]:
+    """The full 24 h payload plus what is needed to read it elsewhere: the plan metas, the event
+    log entries of the subject and the time and version of the export."""
+    payload = build_payload(mgr, rec, subject, lang=lang)
+    plans = {p for p, _ in subject_blocks(mgr, subject)}
+    payload["exported"] = rec.now()
+    payload["version"] = version
+    payload["metas"] = {p: [[t, m] for t, m in rec.metas.get(p, [])] for p in sorted(plans)}
+    payload["log"] = [
+        e
+        for e in (
+            mgr.log.query(kind=None, entity=str(subject["entity"]), limit=LOG_LIMIT)
+            if subject.get("kind") == "entity"
+            else [
+                e
+                for e in mgr.log.query(plan=str(subject["plan"]), limit=LOG_LIMIT * 4)
+                if e.get("block") == subject["block"]
+            ]
+        )
+    ]
+    return payload
+
+
+def finite(x: float) -> bool:
+    return math.isfinite(x)
+
+
+__all__ = [
+    "PLAN_EVENTS",
+    "build_delta",
+    "build_payload",
+    "current_adapter",
+    "entity_blocks",
+    "entity_ids",
+    "export_payload",
+    "meta_view",
+    "neighbours",
+    "plan_meta",
+    "subject_blocks",
+    "subject_index",
+]
+
+
+def log_events_since(
+    mgr: Manager, subject: dict[str, Any], after_seq: int
+) -> tuple[list[list[Any]], int]:
+    """Writes of YAAC to the subject's entity / by its block since log entry ``after_seq``, and
+    the newest log sequence number."""
+    entries = mgr.log.entries
+    last = entries[-1]["seq"] if entries else after_seq
+    if subject.get("kind") == "entity":
+        new = mgr.log.query(kind="write", entity=str(subject["entity"]), after_seq=after_seq)
+    else:
+        new = [
+            e
+            for e in mgr.log.query(plan=str(subject["plan"]), kind="write", after_seq=after_seq)
+            if e.get("block") == subject["block"]
+        ]
+    return (
+        [
+            [
+                e["ts"],
+                "write",
+                {
+                    k: e.get(k)
+                    for k in ("plan", "block", "port", "entity", "old", "new", "trigger", "text")
+                },
+            ]
+            for e in new
+        ],
+        int(last),
+    )

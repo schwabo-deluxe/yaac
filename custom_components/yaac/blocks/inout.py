@@ -502,3 +502,7 @@ class OutData(_Out):
                 self.sent = {"to": state["to"], "data": coerce(PortType.DATA, state["data"])}
             except (TypeError, ValueError):
                 self.sent = None
+
+
+# debug recording (engine/trace.py)
+Forecast.debug_data = {"*": "summary"}

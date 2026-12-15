@@ -426,3 +426,7 @@ class EnergyCounter(_Daytime):
             "E_PREV": r3(self.e_prev),
             "COST_PREV": r4(self.cost_prev),
         }
+
+
+# debug recording (engine/trace.py)
+EnergyCounter.debug_record = "coarse"

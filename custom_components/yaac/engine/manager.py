@@ -46,6 +46,7 @@ from .composite import (
     uses,
     validate_type,
 )
+from .debug import plan_meta
 from .demo import DemoError, DemoRegistry, DemoSession, DemoTarget, DemoWrite
 from .eventlog import EventLog
 from .graph import (
@@ -77,6 +78,7 @@ from .plan_checks import control_warnings
 from .ref_deps import PlanRefs, RefProblem, ref_problems
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest, forecast_request, next_refresh
+from .trace import PlanMeta, RecBatch, RecTap
 from .types import SCALAR_TYPES, CodePolicy, PortType, Value, coerce, default_for
 
 _LOGGER = logging.getLogger(__name__)
@@ -341,6 +343,8 @@ class Manager:
         log: EventLog | None = None,
         policy: CodePolicy | None = None,
         hand_max_h: float = HAND_MAX_H,
+        on_record: Callable[[str, RecBatch], None] | None = None,
+        on_record_meta: Callable[[str, PlanMeta | None], None] | None = None,
     ) -> None:
         """``on_retain`` fires when a retained block state changed (persist ``retained``),
         ``on_types`` when the block types changed (persist ``dump_types()``),
@@ -352,7 +356,13 @@ class Manager:
         Plans with code blocks can still be saved, but not started or enabled then.
 
         ``hand_max_h``: a manual value (hand mode of an output) ends after this many hours
-        (0 = never); the plan shows a warning while one is on."""
+        (0 = never); the plan shows a warning while one is on.
+
+        ``on_record(plan_id, batch)`` / ``on_record_meta(plan_id, meta)``: the debug recording
+        (``engine/trace.py``): the live runtimes collect what changed and hand it over after each
+        evaluation; the meta (structure of the plan) when a plan starts, None when it stops."""
+        self.on_record = on_record
+        self.on_record_meta = on_record_meta
         self.hand_max_h = max(float(hand_max_h), 0.0)
         self.clock = clock
         self.policy = policy if policy is not None else CodePolicy()
@@ -560,8 +570,31 @@ class Manager:
         if published and not self.starting:  # receivers that warned of a missing publisher
             self._refresh_ref_warnings(published)
         self._sync_hand_expiry(state)
+        self._record_start(state, rt)
         if not self.starting:  # other plans' double-writer / no-receiver warnings
             self._refresh_warnings()
+
+    def _record_start(self, state: PlanState, rt: Runtime) -> None:
+        """Debug recording: the structure of the plan, then every value (the first batch)."""
+        if self.on_record is None or self.on_record_meta is None:
+            return
+        try:
+            self.on_record_meta(state.id, plan_meta(state))
+            rt.tap = RecTap()
+            self.on_record(state.id, rt.full_batch())
+        except Exception:  # noqa: BLE001 - recording must never stop a plan
+            _LOGGER.exception("plan %s: debug recording failed to start", state.id)
+            rt.tap = None
+
+    def _record_drain(self, state: PlanState) -> None:
+        rt = state.runtime
+        if rt is None or rt.tap is None or rt.tap.empty or self.on_record is None:
+            return
+        try:
+            self.on_record(state.id, rt.drain_tap())
+        except Exception:  # noqa: BLE001 - recording must never stop a plan
+            _LOGGER.exception("plan %s: debug recording failed", state.id)
+            rt.tap = None
 
     def _start_block(self, state: PlanState, rt: Runtime, spec: BlockSpec) -> None:
         """What a block needs from outside when its plan (or its sheet) starts: output gate,
@@ -787,9 +820,16 @@ class Manager:
         state.net_gates.clear()
         state.triggers.clear()
         if state.runtime is not None:
+            self._record_drain(state)
             state.runtime.flush()
             state.runtime.stop()
+            state.runtime.tap = None
             state.runtime = None
+            if self.on_record_meta is not None:
+                try:
+                    self.on_record_meta(state.id, None)
+                except Exception:  # noqa: BLE001
+                    _LOGGER.exception("plan %s: debug recording failed to stop", state.id)
         if state.status in ("running", "fallback"):
             state.status = "stopped"
         state.fallback_rev = None
@@ -1223,6 +1263,7 @@ class Manager:
         """After a computation of a plan: references, central bus."""
         self._deliver_refs()
         self.central_hub.sync(state)
+        self._record_drain(state)
 
     # -- central functions as Home Assistant entities --------------------------------------
     def central_controls(self) -> list[dict[str, Any]]:

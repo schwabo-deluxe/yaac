@@ -262,3 +262,7 @@ class CalendarIn(Block):
             "WHY": why,
             "STATUS": status,
         }
+
+
+# debug recording (engine/trace.py)
+CalendarIn.debug_data = {"*": "summary"}

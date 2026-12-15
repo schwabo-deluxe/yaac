@@ -495,6 +495,12 @@ class LampLogic:
             self.exp_col = level_colour(self.cur_level)
             self.fader.adopt(self.cur_level)
 
+    def explain(self, central: dict[str, bool] | None, en: bool = True) -> list[dict[str, Any]]:
+        """Every claim with its state (``win``, ``lost``, ``suppressed``, ``release``,
+        ``overridden``) and the reasons, mirroring the priority order of ``step``: central lock /
+        off / on come first as claims of the pseudo source ``central``. For the debug view."""
+        return _explain(self, central, en)
+
     # -- helpers --------------------------------------------------------------------------
     def _known(self, now: float) -> bool:
         return now >= self.t_write + self.cfg.hand_settle + self.lag
@@ -799,3 +805,117 @@ class LampLogic:
         if self.cur_level:
             lev |= {k: v for k, v in self.cur_level.items() if k in core.COLOR_KEYS}
         return lev
+
+
+# -- debug view ------------------------------------------------------------------------------
+#: central lock / off / on as claims of the pseudo source ``central`` in ``LampLogic.explain``
+CENTRAL_PSEUDO = True
+
+
+def colour_list(level: dict[str, Any] | None) -> list[Any] | None:
+    """The colour of a level as ``["ct", K]`` / ``["hs", h, s]`` / ``["rgb", r, g, b]`` /
+    ``["rgbww", r, g, b, cw, ww]``, None without one."""
+    if not level:
+        return None
+    for key in core.COLOR_KEYS:
+        v = level.get(key)
+        if v is None:
+            continue
+        return [key, v] if key == "ct" else [key, *v]
+    return None
+
+
+def _plain_level(lev: dict[str, Any] | None) -> dict[str, Any] | None:
+    return {k: v for k, v in lev.items()} if lev else None
+
+
+def _explain(lg: LampLogic, central: dict[str, bool] | None, en: bool) -> list[dict[str, Any]]:
+    """The claims of the lamp as the arbitration sees them now (see ``LampLogic.explain``)."""
+    cen = central or {}
+    lock = cen.get("lock") is True
+    locked = lock or not en
+    out: list[dict[str, Any]] = []
+
+    def pseudo(kind: str, level: dict[str, Any] | None, state: str, reason: str) -> None:
+        out.append(
+            {
+                "src": "central",
+                "source": "central",
+                "scene": None,
+                "kind": "central",
+                "prio": None,
+                "level": level,
+                "ts": None,
+                "state": state,
+                "reasons": [reason],
+                "follow": False,
+            }
+        )
+
+    if CENTRAL_PSEUDO:
+        if lock:
+            pseudo("lock", None, "win", "lock")
+        if cen.get("off") is True:
+            pseudo("off", {"bri": 0.0}, "overridden" if locked else "win", "central_off")
+        if cen.get("on") is True:
+            on = cen.get("off") is not True and not locked
+            lev = {
+                "bri": 100.0,
+                **{k: v for k, v in (lg.base or {}).items() if k in core.COLOR_KEYS},
+            }
+            pseudo("on", lev, "win" if on else "overridden", "central_on")
+    over: str | None = None
+    if locked:
+        over = "lock" if lock else "disabled"
+    elif cen.get("off") is True:
+        over = "central_off"
+    elif cen.get("on") is True:
+        over = "central_on"
+    _, win = lg._arbitrate()
+    for c in lg.claims.values():
+        reasons: list[str] = []
+        if c.room_empty:
+            reasons.append("room_empty")
+        if c.follow and lg.paused:
+            reasons.append("follow")
+        if lg._yielded(c):
+            reasons.append("yielded")
+        if over is not None:
+            state = "overridden"
+            reasons.append(over)
+        elif not c.has_level:
+            state = "release"
+        elif lg._suppressed(c):
+            state = "suppressed"
+            if (
+                lg.paused
+                and c.kind in PAUSED_KINDS
+                and not (lg.hand_open and c.kind == "auto")
+                and not c.follow
+            ):
+                reasons.append("hand_pause")
+            if c.sig in lg.hand_sigs:
+                reasons.append("hand_kept")
+        else:
+            if lg.paused and lg.hand_open and c.kind == "auto":
+                reasons.append("hand_open")
+            if c is win:
+                state = "win"
+            else:
+                state = "lost"
+                reasons.append("lower_prio" if win is not None and c.prio < win.prio else "older")
+        out.append(
+            {
+                "src": c.src,
+                "source": c.source,
+                "scene": c.scene,
+                "kind": c.kind,
+                "prio": c.prio,
+                "level": _plain_level(c.level),
+                "ts": c.ts,
+                "state": state,
+                "reasons": reasons,
+                "follow": c.follow,
+            }
+        )
+    return out

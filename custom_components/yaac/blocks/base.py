@@ -198,6 +198,20 @@ class Block:
     policy: CodePolicy = CodePolicy()
     #: set by the runtime when long computations run elsewhere (``offload``)
     _compute: Compute | None = None
+    #: debug recording (``engine/trace.py``): ``all`` ports as they change, ``coarse`` (at most one
+    #: row a minute, wider deadband) or ``off``
+    debug_record: ClassVar[str] = "all"
+    #: ports recorded coarse although the block records ``all`` (timer ET / remaining ...)
+    debug_coarse: ClassVar[frozenset[str]] = frozenset()
+    #: DATA port -> ``flat`` (default: the scalar leaves become tracks) | ``summary`` (size and
+    #: hash only) | ``off``; the key ``"*"`` sets the mode of every DATA port not listed
+    debug_data: ClassVar[dict[str, str]] = {}
+    #: adapter kind (``lamp``, ``scene_mgr``, ``blinds``, ``hand_override``): the block offers
+    #: ``debug_sample`` and the debug view renders its state with a special panel
+    debug_kind: ClassVar[str | None] = None
+    #: adapter field meta: ``{field: {kind: line|lane|colour|marker, group, unit?, label, db?,
+    #: window_s?}}``; a key with ``*`` (``"*.pos"``) matches dynamic names (``"<cover>.pos"``)
+    debug_fields: ClassVar[dict[str, dict[str, Any]]] = {}
 
     def __init__(
         self,
@@ -313,6 +327,18 @@ class Block:
     def wake_trigger(self) -> str | None:
         """Cause shown for a run started by this block's wake-up (``None``: ``timer:<id>``)."""
         return None
+
+    def debug_sample(self, drain: bool = True) -> dict[str, Any] | None:
+        """Adapter sample for the debug recording: ``{"fields": {name: value}, "state": {...},
+        "events": [{"kind": ..}]}`` (events queued by the block since the last sample; only
+        ``drain`` takes them out of the queue); None for blocks without an adapter (default)."""
+        return None
+
+    @classmethod
+    def debug_render(cls, state: dict[str, Any], lang: str) -> dict[str, Any]:
+        """The adapter state as the debug view shows it: adds texts (``why_text`` ...) from the
+        block's own text tables (default: unchanged)."""
+        return state
 
     def timer(self) -> float | None:
         """PT (s) of a timer that is running now, else None (shown online with its wake-up)."""
