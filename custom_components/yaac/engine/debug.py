@@ -351,10 +351,31 @@ def _adapter_view(
 
 
 # -- payloads ---------------------------------------------------------------------------------
+MAX_SUBJECT_BLOCKS = 6
+
+
 def subject_blocks(mgr: Manager, subject: dict[str, Any]) -> list[tuple[str, str]]:
-    if subject.get("kind") == "entity":
+    kind = subject.get("kind")
+    if kind == "entity":
         return [(b["plan"], b["block"]) for b in entity_blocks(mgr, str(subject["entity"]))]
+    if kind == "blocks":
+        seen: list[tuple[str, str]] = []
+        for it in subject.get("items", []):
+            pair = (str(it["plan"]), str(it["block"]))
+            if pair not in seen:
+                seen.append(pair)
+        return seen[:MAX_SUBJECT_BLOCKS]
     return [(str(subject["plan"]), str(subject["block"]))]
+
+
+def _block_log(mgr: Manager, subject: dict[str, Any], **kw: Any) -> list[dict[str, Any]]:
+    """Event log entries of the blocks of a ``block`` / ``blocks`` subject."""
+    limit = int(kw.pop("limit", LOG_LIMIT * 4))
+    out: list[dict[str, Any]] = []
+    for plan, bid in subject_blocks(mgr, subject):
+        out += [e for e in mgr.log.query(plan=plan, limit=limit, **kw) if e.get("block") == bid]
+    out.sort(key=lambda e: e["ts"])
+    return out
 
 
 def _sun(start: float, end: float) -> list[list[float | None]]:
@@ -372,11 +393,7 @@ def _log_events(mgr: Manager, subject: dict[str, Any], start: float, end: float)
     if subject.get("kind") == "entity":
         entries = mgr.log.query(kind="write", entity=str(subject["entity"]), limit=LOG_LIMIT)
     else:
-        entries = [
-            e
-            for e in mgr.log.query(plan=str(subject["plan"]), kind="write", limit=LOG_LIMIT * 4)
-            if e.get("block") == subject["block"]
-        ]
+        entries = _block_log(mgr, subject, kind="write")
     return [
         [
             e["ts"],
@@ -515,11 +532,7 @@ def export_payload(
         for e in (
             mgr.log.query(kind=None, entity=str(subject["entity"]), limit=LOG_LIMIT)
             if subject.get("kind") == "entity"
-            else [
-                e
-                for e in mgr.log.query(plan=str(subject["plan"]), limit=LOG_LIMIT * 4)
-                if e.get("block") == subject["block"]
-            ]
+            else _block_log(mgr, subject)
         )
     ]
     return payload
@@ -555,11 +568,7 @@ def log_events_since(
     if subject.get("kind") == "entity":
         new = mgr.log.query(kind="write", entity=str(subject["entity"]), after_seq=after_seq)
     else:
-        new = [
-            e
-            for e in mgr.log.query(plan=str(subject["plan"]), kind="write", after_seq=after_seq)
-            if e.get("block") == subject["block"]
-        ]
+        new = _block_log(mgr, subject, kind="write", after_seq=after_seq, limit=1 << 30)
     return (
         [
             [

@@ -13,6 +13,7 @@ from custom_components.yaac.engine.debug import (
     log_events_since,
     meta_view,
     neighbours,
+    subject_blocks,
 )
 
 from .test_debug_tap import BIN, OUT, PRES, START, Rig
@@ -59,6 +60,23 @@ def test_entity_subject_and_window() -> None:
     out = next(x for x in p["blocks"][0]["ports"] if x["port"] == "OUT")
     assert out["t"][0] <= START + 5 and out["v"][-1] == 0  # a carry-in row before the start
     assert build_payload(r.mgr, r.rec, {"kind": "entity", "entity": "light.none"})["blocks"] == []
+
+
+def test_blocks_subject_stacks_blocks_dedups_and_caps() -> None:
+    r = rig()
+    assert r.rec is not None
+    items = [{"plan": "p", "block": "n"}, {"plan": "p", "block": "o"}, {"plan": "p", "block": "n"}]
+    subj = {"kind": "blocks", "items": items}
+    p = build_payload(r.mgr, r.rec, subj)
+    json.dumps(p)
+    assert [b["block"] for b in p["blocks"]] == ["n", "o"]
+    many = {"kind": "blocks", "items": [{"plan": "p", "block": f"x{i}"} for i in range(9)]}
+    assert len(subject_blocks(r.mgr, many)) == 6
+    d = build_delta(r.mgr, r.rec, subj, 0)
+    assert {b["block"] for b in d["blocks"]} == {"n", "o"}
+    assert export_payload(r.mgr, r.rec, subj, "en", "1")["log"] is not None
+    ev, last = log_events_since(r.mgr, subj, 1 << 62)
+    assert ev == [] and isinstance(last, int)
 
 
 def test_adapter_payload_has_meta_rendered_state_and_current() -> None:

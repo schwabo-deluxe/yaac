@@ -42,6 +42,12 @@ FINITE = vol.All(vol.Coerce(float), _finite)
 SUBJECT = vol.Any(
     {vol.Required("kind"): "block", vol.Required("plan"): str, vol.Required("block"): str},
     {vol.Required("kind"): "entity", vol.Required("entity"): str},
+    {
+        vol.Required("kind"): "blocks",
+        vol.Required("items"): vol.All(
+            [{vol.Required("plan"): str, vol.Required("block"): str}], vol.Length(min=1, max=6)
+        ),
+    },
 )
 LANG = vol.All(str, vol.In(LANGS))
 
