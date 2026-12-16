@@ -641,6 +641,7 @@ class Manager:
                 on_verified=self._verified(state, spec.id, entity),
                 repeat_s=float(p.get("repeat_s", 0) or 0),
                 at_target=self._cover_at_target(entity, service, port_type),
+                bounds=self._entity_bounds(entity, port_type),
             )
             if entity and "," not in entity and getattr(self.io, "available", None) is not None:
                 # a target that was unavailable gets the value that waits for it when it is back
@@ -2014,6 +2015,27 @@ class Manager:
                 gate.retry_now()
 
         return changed
+
+    def _entity_bounds(
+        self, entity: str, port_type: PortType
+    ) -> Callable[[], tuple[float | None, float | None]] | None:
+        """The ``min``/``max`` attributes of a number-like target (None: not readable)."""
+        look = getattr(self.io, "raw_state", None)
+        if look is None or port_type is not PortType.REAL or not entity or "," in entity:
+            return None
+
+        def bounds() -> tuple[float | None, float | None]:
+            shown = look(entity)
+            attrs = shown[1] if shown is not None and isinstance(shown[1], dict) else {}
+            out: list[float | None] = []
+            for key in ("min", "max"):
+                try:
+                    out.append(float(attrs[key]))
+                except (KeyError, TypeError, ValueError):
+                    out.append(None)
+            return out[0], out[1]
+
+        return bounds
 
     def _cover_at_target(
         self, entity: str, service: str, port_type: PortType

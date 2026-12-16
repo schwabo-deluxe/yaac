@@ -406,7 +406,8 @@ def _cover_check(
 class OutputGate:
     """Decides when an OUT block writes.
 
-    - Writes only on change; REAL changes smaller than ``deadband`` are skipped.
+    - Writes only on change; REAL changes smaller than ``deadband`` are skipped, except 0 and
+      the target's min/max (``bounds``), which are always written.
     - ``min_interval`` defers writes; the latest value is written when it expires.
     - Invalid (None): hold, or write ``fallback`` - but never before the first
       valid value, so a HA restart does not toggle actuators. With ``fallback_after`` (s) the
@@ -453,8 +454,10 @@ class OutputGate:
         on_verified: Callable[[bool, str], None] | None = None,
         repeat_s: float = 0.0,
         at_target: Callable[[Value], bool] | None = None,
+        bounds: Callable[[], tuple[float | None, float | None]] | None = None,
     ) -> None:
         self._at_target = at_target
+        self._bounds = bounds
         self._clock = clock
         self._write = write
         self._type = port_type
@@ -572,6 +575,19 @@ class OutputGate:
             return bool(value == self.last)
         return self.last is not None and _canonical(value) == _canonical(self.last)
 
+    def _is_limit(self, value: Value) -> bool:
+        """0 or the target's min/max: written even below the dead band."""
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return False
+        if float(value) == 0.0:
+            return True
+        if self._bounds is None:
+            return False
+        try:
+            return float(value) in [b for b in self._bounds() if b is not None]
+        except (TypeError, ValueError):
+            return False
+
     def _differs(self, value: Value) -> bool:
         return not self._same(value)
 
@@ -589,6 +605,7 @@ class OutputGate:
             and isinstance(self.last, int | float)
             and isinstance(value, int | float)
             and abs(float(value) - float(self.last)) < self._deadband
+            and not self._is_limit(value)
         ):
             return
         now = self._clock.now()

@@ -606,7 +606,7 @@ DOCS: dict[str, dict[str, Any]] = {
             {
                 "title": "Wann geschrieben wird",
                 "text": _OUT_RULES_COMMON
-                + "\n- **`deadband`.** Eine Änderung, die kleiner ist als dieser Wert, wird (verglichen mit dem zuletzt geschriebenen Wert) nicht geschrieben. Der `fallback`-Wert ist ausgenommen.\n- **`min_interval_s`.** Zwischen zwei Schreibvorgängen liegt mindestens diese Zeit. Werte, die dazwischen eintreffen, ersetzen sich gegenseitig; der neueste wird geschrieben, wenn die Zeit um ist (sofern er sich vom zuletzt geschriebenen unterscheidet).\n- **Rollladen.** Ein Planstart fährt nie einen Rollladen, siehe Anlauf und Remanenz.\n- "
+                + "\n- **`deadband`.** Eine Änderung, die kleiner ist als dieser Wert, wird (verglichen mit dem zuletzt geschriebenen Wert) nicht geschrieben. Der `fallback`-Wert ist ausgenommen. 0 und die Bereichsgrenzen werden immer geschrieben.\n- **`min_interval_s`.** Zwischen zwei Schreibvorgängen liegt mindestens diese Zeit. Werte, die dazwischen eintreffen, ersetzen sich gegenseitig; der neueste wird geschrieben, wenn die Zeit um ist (sofern er sich vom zuletzt geschriebenen unterscheidet).\n- **Rollladen.** Ein Planstart fährt nie einen Rollladen, siehe Anlauf und Remanenz.\n- "
                 + _OUT_DEV,
             },
             {"title": "Sicherheitswert: SAFE und repeat_s", "text": _OUT_SAFE},
@@ -631,7 +631,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "SAFE": "Ein wahrer Wert macht IN zum Sicherheitswert: sofort geschrieben, auch beim Planstart, mit `repeat_s` wiederholt.",
             "repeat_s": "Solange SAFE wahr ist: den Wert alle so viele Sekunden erneut senden (mindestens 10, 0 = aus), außer die Entität zeigt ihn schon.",
-            "deadband": "Wird mit dem zuletzt geschriebenen Wert verglichen; gilt nicht für `fallback`.",
+            "deadband": "Wird mit dem zuletzt geschriebenen Wert verglichen; gilt nicht für `fallback`. 0 und die Bereichsgrenzen werden immer geschrieben.",
             "min_interval_s": "Neuere Werte ersetzen den wartenden; der neueste wird geschrieben, wenn der Abstand um ist.",
             "cover": "Nur für `cover.*`-Entitäten; siehe die Rollladen-Modi.",
             "fallback": "Eine Zahl, die einmal geschrieben wird, wenn IN ungültig wird (leer = letzten Wert halten). Nicht vor dem ersten gültigen Wert.",

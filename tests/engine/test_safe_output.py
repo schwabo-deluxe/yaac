@@ -409,3 +409,42 @@ def test_cover_gate_invalid_start_still_writes_safe_at_once() -> None:
     g.adopt_until_valid = True
     g.update(100.0, safe=True)
     assert out == [100.0] and not g.adopt
+
+
+# -- deadband never swallows 0 or the range limits ---------------------------------------------
+def test_zero_is_written_below_the_deadband() -> None:
+    g, out, _clock = gate(deadband=1.0)
+    g.update(0.81)
+    assert out == [0.81]
+    g.update(0.0)  # |0 - 0.81| < 1, but 0 must reach the actuator
+    assert out == [0.81, 0.0]
+    g.update(0.0)  # unchanged: not again
+    assert out == [0.81, 0.0]
+
+
+def test_range_limits_are_written_below_the_deadband() -> None:
+    g, out, _clock = gate(deadband=5.0, bounds=lambda: (10.0, 30.0))
+    g.update(28.0)
+    g.update(30.0)  # the maximum, 2 away
+    g.update(29.0)  # inside the dead band: skipped
+    g.update(14.0)  # 16 away: written
+    g.update(12.0)  # inside the dead band: skipped
+    g.update(10.0)  # the minimum, 4 away
+    assert out == [28.0, 30.0, 14.0, 10.0]
+
+
+def test_a_non_limit_value_below_the_deadband_is_still_skipped() -> None:
+    g, out, _clock = gate(deadband=1.0, bounds=lambda: (None, 30.0))
+    g.update(20.0)
+    g.update(20.4)
+    assert out == [20.0]
+
+
+def test_min_interval_still_delays_a_zero() -> None:
+    g, out, clock = gate(deadband=1.0, min_interval=60.0)
+    g.update(0.5)
+    clock.advance(1)
+    g.update(0.0)
+    assert out == [0.5]
+    clock.advance(60)
+    assert out == [0.5, 0.0]

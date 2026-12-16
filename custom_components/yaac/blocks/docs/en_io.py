@@ -597,7 +597,7 @@ DOCS: dict[str, dict[str, Any]] = {
             {
                 "title": "When is written",
                 "text": _OUT_RULES_COMMON
-                + "\n- **`deadband`.** A change smaller than this, compared with the value written last, is not written. The `fallback` value is exempt.\n- **`min_interval_s`.** At least this time lies between two writes. Values that arrive in between replace each other; the newest is written when the time is over (if it differs from the value written last).\n- **Cover.** A plan start never moves a cover, see Start and retention.\n- "
+                + "\n- **`deadband`.** A change smaller than this, compared with the value written last, is not written. The `fallback` value is exempt. 0 and the range limits are always written.\n- **`min_interval_s`.** At least this time lies between two writes. Values that arrive in between replace each other; the newest is written when the time is over (if it differs from the value written last).\n- **Cover.** A plan start never moves a cover, see Start and retention.\n- "
                 + _OUT_DEV,
             },
             {"title": "Safety value: SAFE and repeat_s", "text": _OUT_SAFE},
@@ -622,7 +622,7 @@ DOCS: dict[str, dict[str, Any]] = {
         "port_notes": {
             "SAFE": "A true value makes IN a safety value: written at once, also at the plan start, repeated with `repeat_s`.",
             "repeat_s": "While SAFE is true: send the value again every this many seconds (at least 10, 0 = off), unless the entity already shows it.",
-            "deadband": "Compared with the value written last; it does not apply to `fallback`.",
+            "deadband": "Compared with the value written last; it does not apply to `fallback`. 0 and the range limits are always written.",
             "min_interval_s": "Newer values replace the pending one; the newest is written when the interval is over.",
             "cover": "Only for `cover.*` entities; see the cover modes.",
             "fallback": "A number written once when IN turns invalid (empty = hold the last value). Not before the first valid value.",

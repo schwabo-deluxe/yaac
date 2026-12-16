@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- `OUT_REAL`: 0 and the target's range limits (`min`/`max` attributes) are always written, even below `deadband`; before, a PID duty falling from 0.81 to 0 with `deadband` 1 never reached the actuator.
 - `LAMP`: an empty `LEARN` message output (no hand change learned) no longer marks the block as invalid (new `Block.status_ignore`).
 
 ### Added
