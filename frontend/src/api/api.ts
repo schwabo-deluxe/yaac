@@ -95,8 +95,12 @@ export interface YaacApi {
   deleteType(id: string): Promise<void>;
   deleteSnippet(id: string): Promise<void>;
   getPlan(id: string): Promise<PlanData>;
-  /** Saves with optimistic locking: ``rev`` must match the stored revision (0 for new plans). */
-  savePlan(plan: PlanData, rev: number): Promise<PlanSummary & { plan: PlanData }>;
+  /**
+   * Saves with optimistic locking: ``rev`` must match the stored revision (0 for new plans).
+   * ``renames`` (old block id -> new id, ``composeRenames``): blocks renamed since the stored version;
+   * their retained states and Home Assistant entities move to the new ids (nothing is lost).
+   */
+  savePlan(plan: PlanData, rev: number, renames?: Record<string, string>): Promise<PlanSummary & { plan: PlanData }>;
   deletePlan(id: string): Promise<void>;
   /** Revision history of a plan: archived versions (newest first, no plan data) and who made the current one. */
   planHistory(id: string): Promise<HistoryResult>;
@@ -265,8 +269,9 @@ export class HassApi implements YaacApi {
   async getPlan(id: string) {
     return (await this.ws<{ plan: PlanData }>({ type: "yaac/plans/get", plan_id: id })).plan;
   }
-  savePlan(plan: PlanData, rev: number) {
-    return this.ws<PlanSummary & { plan: PlanData }>({ type: "yaac/plans/save", plan, rev: rev || null });
+  savePlan(plan: PlanData, rev: number, renames?: Record<string, string>) {
+    const extra = renames && Object.keys(renames).length ? { renames } : {};
+    return this.ws<PlanSummary & { plan: PlanData }>({ type: "yaac/plans/save", plan, rev: rev || null, ...extra });
   }
   async deletePlan(id: string) {
     await this.ws({ type: "yaac/plans/delete", plan_id: id });

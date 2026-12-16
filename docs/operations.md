@@ -40,6 +40,12 @@ Parameters of `OUT_REAL` and `OUT_BOOL`:
 
 A `OUT_BOOL` on a `switch.*`, `valve.*` or `siren.*` entity with neither `fallback` nor `on_stop` gets a plan warning.
 
+## Renaming blocks
+
+Renaming a block id (properties, click the id) does not lose anything: with the next save the server moves the retained state of the block (timers, latches, the `THERMAL_ID` sample buffer ...) to the new id before the plan restarts, and the entities the block exposes (outputs, manual controls, central functions, selects, scenes) keep their entity id, history and dashboards, because their unique id is migrated in the entity registry. Wires, simulation signals and scenarios and the links of central blocks (also in other plans, which get a new revision) follow the id. Several renames in one edit are combined (`a` to `b` to `c` is `a` to `c`); undo before the save takes a rename back. Not carried over: events already in the event log and the debug recording keep the old id (a new recording starts with the restart), and open questions of `ASK` blocks are re-created under the new id.
+
+To rename without the editor, call the websocket command (admin) `yaac/plans/rename_blocks` with `plan_id`, the current `rev` (a changed plan answers `conflict`) and `renames`, a map of old id to new id; ids may contain letters, digits and `_`, must be unique, and a swap is allowed. The result is the saved plan; the history note reads `renamed: a→b`.
+
 ## Event log and HA logbook
 
 YAAC keeps a log of what it did: every write to an entity (old → new value and what triggered it: an entity change, a timer, the cycle, the plan start, manual mode, a force or an online change), writes blocked by the write protection, writes the target refused, manual mode and force changes, online changes, plan start/stop/error/last working version, saves and block errors. It keeps the last 2000 entries or 1 MB (entries as JSON), whichever limit is reached first, and counts the writes per plan and per entity (total and last hour). Both limits are integration options (**Event log: maximum entries**, 100–50 000, and **Event log: maximum size (MB)**, 0.1–20); a change applies at once (a smaller limit drops the oldest entries and saves the log), the plans keep running and the write counters are not affected. The log survives restarts: it is saved at most once a minute while new entries come in (no write per event, kind to SD cards) and when Home Assistant stops or YAAC is unloaded (`.storage/yaac.plans.events`).

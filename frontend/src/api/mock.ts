@@ -336,7 +336,11 @@ export class MockApi implements YaacApi {
     return structuredClone(this.find(id));
   }
 
-  async savePlan(plan: PlanData, rev: number, kind = "save", restoredFrom?: number) {
+  async savePlan(plan: PlanData, rev: number, _renames?: Record<string, string>) {
+    return this.storePlan(plan, rev);
+  }
+
+  private async storePlan(plan: PlanData, rev: number, kind = "save", restoredFrom?: number) {
     const types = new Set([...this.entries.map((e) => e.type), ...[...this.blockTypes.keys()].map(instanceType)]);
     const errors = plan.blocks.filter((b) => !types.has(b.type)).map((b) => `${b.id}: unknown type ${b.type}`);
     if (errors.length) throw new ApiError("invalid_plan", "invalid plan", errors);
@@ -416,7 +420,7 @@ export class MockApi implements YaacApi {
     const r = rev === undefined ? list.at(-1) : list.find((x) => x.rev === rev);
     if (!r) throw new ApiError("not_found", `plan ${id} has no revision ${rev}`);
     const plan = { ...structuredClone(r.plan), enabled: cur ? (enabled ?? cur.enabled) : false };
-    return this.savePlan(plan, cur ? cur.rev : 0, "restore", r.rev);
+    return this.storePlan(plan, cur ? cur.rev : 0, "restore", r.rev);
   }
 
   async deletedPlans(): Promise<DeletedPlan[]> {

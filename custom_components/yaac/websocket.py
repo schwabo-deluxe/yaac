@@ -143,6 +143,24 @@ def ws_get(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
 
 
+def _ride_renames(mgr: Manager, msg: dict) -> dict[str, str] | None:
+    """The renames that came with a save: only those that make sense (the old id was a block of
+    the stored plan, the new one is a block of the saved plan and the old one is gone or renamed
+    too); anything else is ignored, the save itself is not affected."""
+    raw = msg.get("renames")
+    state = mgr.plans.get(str(msg["plan"].get("id", "")))
+    if not raw or state is None:
+        return None
+    before = {str(b.get("id")) for b in state.data.get("blocks", []) if isinstance(b, dict)}
+    after = {str(b.get("id")) for b in msg["plan"].get("blocks", []) if isinstance(b, dict)}
+    ok = {
+        a: b
+        for a, b in raw.items()
+        if a != b and a in before and b in after and (a not in after or a in raw.values())
+    }
+    return ok or None
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "yaac/plans/save",
@@ -152,6 +170,9 @@ def ws_get(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
         vol.Optional("note"): vol.All(str, vol.Length(max=200)),
         #: confirm replacing a plan that has blocks by an empty one (refused otherwise)
         vol.Optional("allow_empty"): bool,
+        #: blocks renamed in this version (old id -> new id; ``plan`` already uses the new
+        #: ids): their retained states and Home Assistant entities move along
+        vol.Optional("renames"): {str: str},
     }
 )
 @websocket_api.require_admin
@@ -163,8 +184,35 @@ def ws_save(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
     base = history.history.last_rev(pid) if pid not in mgr.plans else 0
     with history.acting(conn.user, note=msg.get("note")):
         state = mgr.save(
-            msg["plan"], msg.get("rev"), base_rev=base, allow_empty=msg.get("allow_empty", False)
+            msg["plan"],
+            msg.get("rev"),
+            base_rev=base,
+            allow_empty=msg.get("allow_empty", False),
+            renames=_ride_renames(mgr, msg),
         )
+    conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "yaac/plans/rename_blocks",
+        vol.Required("plan_id"): str,
+        #: rev of the plan the client knows (conflict error when it changed)
+        vol.Required("rev"): vol.Any(int, None),
+        #: old block id -> new block id
+        vol.Required("renames"): {str: str},
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_rename_blocks(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Rename blocks without losing what is keyed by the id: wires, links, retained states and
+    the Home Assistant entities (same entity id, history and dashboards) follow. The plan
+    restarts once; other plans with central-block links to the renamed blocks are updated."""
+    pairs = ", ".join(f"{a}→{b}" for a, b in msg["renames"].items() if a != b)
+    note = f"renamed: {pairs}"[:200]
+    with _data(hass).history.acting(conn.user, note=note):
+        state = mgr.rename_blocks(msg["plan_id"], msg["rev"], msg["renames"])
     conn.send_result(msg["id"], {**state.summary(), "plan": state.data})
 
 
@@ -1608,6 +1656,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_list,
         ws_get,
         ws_save,
+        ws_rename_blocks,
         ws_delete,
         ws_history,
         ws_revision,

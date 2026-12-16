@@ -21,6 +21,8 @@ export class PlanModel {
   version = 0;
   /** Renames of linked reference inputs in other plans, written on the next save. */
   pendingRefRenames: RefRename[] = [];
+  /** Block id changes since the last save (undo adds the inverse), see ``composeRenames``. */
+  renameLog: { from: string; to: string }[] = [];
   private listeners = new Set<() => void>();
 
   constructor(
@@ -114,6 +116,20 @@ export interface Command {
   undo(m: PlanModel): void;
 }
 
+/**
+ * Net renames of a change log: ``{old id: new id}`` as the stored plan knew the blocks (a -> b -> c is
+ * a -> c, a -> b -> a is nothing). The server moves retained states and Home Assistant entities with it.
+ */
+export function composeRenames(log: { from: string; to: string }[]): Record<string, string> {
+  const net = new Map<string, string>(); // original id -> current id
+  for (const { from, to } of log) {
+    const origin = [...net].find(([, cur]) => cur === from)?.[0] ?? from;
+    if (origin === to) net.delete(origin);
+    else net.set(origin, to);
+  }
+  return Object.fromEntries(net);
+}
+
 /** Change a block id; its wires follow. */
 export class RenameBlock implements Command {
   label = t("Rename block");
@@ -127,6 +143,7 @@ export class RenameBlock implements Command {
     const blk = m.block(a);
     if (!blk) return;
     blk.id = b;
+    m.renameLog.push({ from: a, to: b });
     for (const w of m.plan.wires) {
       if (w.from[0] === a) w.from = [b, w.from[1]];
       if (w.to[0] === a) w.to = [b, w.to[1]];

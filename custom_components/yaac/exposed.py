@@ -42,6 +42,44 @@ def unique_id(key: str) -> str:
     return f"{DOMAIN}_{key}"
 
 
+def renamed_key(key: str, pairs: list[tuple[str, str]]) -> str:
+    """``key`` with the prefix of a renamed block replaced (``plan.old.`` -> ``plan.new.``)."""
+    for old, new in pairs:
+        if key.startswith(old):
+            return new + key[len(old) :]
+    return key
+
+
+@callback
+def async_rename_entities(
+    hass: HomeAssistant, entry: YaacConfigEntry, plan_id: str, renames: dict[str, str]
+) -> None:
+    """Blocks of ``plan_id`` got new ids: the entity registry entries of their exposed outputs,
+    hand controls, central functions, selects and scenes move to the new unique ids (entity id,
+    name, history and dashboards stay) and the live entities are re-keyed on the next sync.
+    Call before the plans-changed signal of the renamed plan."""
+    data = entry.runtime_data
+    pairs = [(f"{plan_id}.{old}.", f"{plan_id}.{new}.") for old, new in renames.items()]
+    data.key_renames = pairs
+    data.rename_gen += 1
+    ent_reg = er.async_get(hass)
+    moves: list[tuple[str, str]] = []  # entity id, new unique id
+    for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        key = ent.unique_id.removeprefix(f"{DOMAIN}_")
+        new_key = renamed_key(key, pairs)
+        if new_key != key and ent.unique_id.startswith(f"{DOMAIN}_"):
+            moves.append((ent.entity_id, unique_id(new_key)))
+    moving = {entity_id for entity_id, _ in moves}
+    for entity_id, new_uid in moves:  # step 1: out of the way (a swap would collide)
+        ent_reg.async_update_entity(entity_id, new_unique_id=f"{new_uid}.renaming")
+    for entity_id, new_uid in moves:
+        domain = entity_id.split(".", 1)[0]
+        clash = ent_reg.async_get_entity_id(domain, DOMAIN, new_uid)
+        if clash is not None and clash not in moving:  # an orphan of a block that was deleted
+            ent_reg.async_remove(clash)
+        ent_reg.async_update_entity(entity_id, new_unique_id=new_uid)
+
+
 def _service_device_args(entry: YaacConfigEntry) -> dict[str, Any]:
     return {
         "identifiers": {(DOMAIN, entry.entry_id)},
@@ -208,6 +246,7 @@ def setup_platform(
     """
     entities: dict[str, ExposedMixin] = {}
     data = entry.runtime_data
+    seen_gen = data.rename_gen
     per_plan = device_mode(entry) == EXPOSE_DEVICE_PLAN
 
     def info_for(e: dict[str, Any]) -> dict[str, Any]:
@@ -218,6 +257,14 @@ def setup_platform(
 
     @callback
     def sync() -> None:
+        nonlocal seen_gen
+        if seen_gen != data.rename_gen:  # blocks were renamed: their entities keep their identity
+            seen_gen = data.rename_gen
+            moved = {k: renamed_key(k, data.key_renames) for k in entities}
+            live = {k: entities.pop(k) for k, new in moved.items() if new != k}
+            for k, ent in live.items():
+                ent._attr_unique_id = unique_id(moved[k])
+                entities[moved[k]] = ent
         items = getattr(data.manager, source)()
         wanted = {e["key"] + suffix: info_for(e) for e in items if e["type"] in types}
         registry = er.async_get(hass)

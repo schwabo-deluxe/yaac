@@ -76,6 +76,7 @@ from .io import (
 )
 from .plan_checks import control_warnings
 from .ref_deps import PlanRefs, RefProblem, ref_problems
+from .rename import apply_renames, check_renames, remap_key, retarget
 from .runtime import EngineError, Runtime
 from .series import SeriesRequest, forecast_request, next_refresh
 from .trace import PlanMeta, RecBatch, RecTap
@@ -376,6 +377,9 @@ class Manager:
         self.dev_only = dev_only_test_entities
         self.on_change = on_change
         self.on_version = on_version
+        #: ``on_rename(plan_id, renames)`` before a plan with renamed blocks restarts: carry
+        #: over what is stored per block id outside the engine (HA entity unique ids, issues)
+        self.on_rename: Callable[[str, dict[str, str]], None] | None = None
         self.plans: dict[str, PlanState] = {}
         #: reusable block types by id
         self.types: dict[str, TypeDef] = {}
@@ -2661,6 +2665,7 @@ class Manager:
         base_rev: int = 0,
         kind: str = "save",
         allow_empty: bool = False,
+        renames: dict[str, str] | None = None,
     ) -> PlanState:
         """Validate and store a plan; ``rev`` must match the stored rev of an existing plan.
 
@@ -2669,6 +2674,10 @@ class Manager:
 
         New plans start disabled with rev ``base_rev + 1`` (a plan id used before goes on
         with its old numbering). Raises ValidationError or ConflictError.
+
+        ``renames`` (old block id -> new id): ``data`` already uses the new ids; the retained
+        states (and, via ``on_rename``, the Home Assistant entities) move to them, so a rename
+        loses nothing.
         """
         data = migrate(dict(data))
         plan = Plan.from_dict(data)
@@ -2699,7 +2708,11 @@ class Manager:
             return self._save_layout(old, plan, kind)
         stops = self._stop_values(old) if old is not None and not plan.enabled else []
         if old is not None:
+            if renames and self.on_rename is not None:
+                self.on_rename(plan.id, renames)
             self._stop_plan(old)  # (a save restarts the plan: the outputs keep their values)
+            if renames:
+                self._move_retained(plan.id, renames)
         state = PlanState(data=plan.to_dict(), plan=plan)
         self.plans[plan.id] = state
         self._version(old.data if old is not None else None, state.data, kind)
@@ -2709,7 +2722,40 @@ class Manager:
         if stops:  # saved as disabled: the plan stops for good
             self._write_stops(state, stops)
         self._changed(state)
+        if renames and old is not None:
+            self._retarget_others(plan.id, renames)
         return state
+
+    def _move_retained(self, plan_id: str, renames: dict[str, str]) -> None:
+        """Retained states of renamed blocks (and of their block type inner blocks) go to the
+        new ids, all at once (a swap works)."""
+        old = self.retained.get(plan_id)
+        if not old:
+            return
+        self._set_retained(plan_id, {remap_key(k, renames): v for k, v in old.items()})
+
+    def rename_blocks(self, plan_id: str, rev: int | None, renames: dict[str, str]) -> PlanState:
+        """Rename blocks of a plan without losing anything keyed by the id: wires, sim signals
+        and scenarios, central-block links (also those of other plans), retained states and
+        Home Assistant entities follow. ``rev`` must be the stored rev (ConflictError).
+        Raises ValidationError for unknown, empty, invalid or duplicate ids. The plan restarts
+        once (rev + 1); other plans with links to the renamed blocks get a new rev too."""
+        state = self.get(plan_id)
+        if rev is None or rev != int(state.data.get("rev", 0)):
+            raise ConflictError(plan_id)
+        clean = check_renames(state.data, renames)
+        if not clean:
+            return state
+        return self.save(apply_renames(state.data, clean), rev, renames=clean)
+
+    def _retarget_others(self, plan_id: str, renames: dict[str, str]) -> None:
+        """Other plans' central-block links to renamed blocks of ``plan_id`` follow (new rev)."""
+        for other in list(self.plans.values()):
+            if other.id == plan_id:
+                continue
+            data = retarget(other.data, plan_id, renames)
+            if data is not None:
+                self.save(data, int(other.data.get("rev", 0)), kind="rename")
 
     def _save_layout(self, state: PlanState, plan: Plan, kind: str) -> PlanState:
         """Store a plan that differs from the running one only in its layout (block positions,

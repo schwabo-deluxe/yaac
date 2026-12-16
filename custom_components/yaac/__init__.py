@@ -93,7 +93,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
     from .engine.manager import Manager
     from .engine.trace import TraceRecorder
     from .events import EventStore, log_limits
-    from .exposed import SIGNAL_PLANS_CHANGED, async_sync_devices
+    from .exposed import SIGNAL_PLANS_CHANGED, async_rename_entities, async_sync_devices
     from .ha_io import HassIO
     from .health import async_check_store, async_clear_store_issue, async_notify_plan_problems
     from .history import HistoryStore
@@ -199,6 +199,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: YaacConfigEntry) -> bool
         trace=trace,
     )
     entry.runtime_data = data
+
+    def renamed(plan_id: str, renames: dict[str, str]) -> None:
+        # (repair issues keyed by block id follow by themselves: ``async_sync_issues``)
+        async_rename_entities(hass, entry, plan_id, renames)
+
+    manager.on_rename = renamed
     integration = await async_get_integration(hass, DOMAIN)
     data.remote = RemoteStatus(
         hass, data, clock, lambda: entry.options, str(integration.version or "")

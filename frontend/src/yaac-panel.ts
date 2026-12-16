@@ -38,7 +38,7 @@ import "./widgets/yaac-debug-view";
 import "./widgets/yaac-blind-demo";
 import { blindsBlocks } from "./model/blind-demo-wiring";
 import { countMissingEntities } from "./model/params";
-import { blockIdError, catalogMap } from "./model/plan-model";
+import { blockIdError, catalogMap, composeRenames } from "./model/plan-model";
 import { parseWarnings, type PlanWarning } from "./model/warnings";
 import { applyRefRenames, DEFAULT_GROUP, linkedRefInputs, planTree, refMenu, refNames, sheetOf, sheetOn, sheetsOf, sheetTabActions, type RefMenuEntry, type RefRename } from "./model/sheets";
 import { isJump, jumpMenu, jumpNames } from "./model/jumps";
@@ -1183,7 +1183,8 @@ export class YaacPanel extends LitElement {
     if (this.typeEdit) return this.saveTypeSheet();
     try {
       const data = ed.model.toJSON();
-      const res = await this.api!.savePlan(data, data.rev);
+      const res = await this.api!.savePlan(data, data.rev, composeRenames(ed.model.renameLog));
+      ed.model.renameLog = [];
       ed.model.plan.rev = res.rev;
       ed.model.plan.enabled = res.enabled;
       adoptWebhookIds(ed.model.plan, res.plan); // ids the server made for webhooks without one

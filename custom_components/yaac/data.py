@@ -53,6 +53,10 @@ class YaacData:
     update_backup: UpdateBackup | None = None
     #: debug recording (``engine/trace.py``) and its file
     trace: TraceStore | None = None
+    #: entity key prefixes of renamed blocks, ``("plan.old.", "plan.new.")``; ``rename_gen``
+    #: counts the renames, so each platform re-keys its live entities once (``exposed.py``)
+    key_renames: list[tuple[str, str]] = field(default_factory=list)
+    rename_gen: int = 0
 
 
 type YaacConfigEntry = ConfigEntry[YaacData]
