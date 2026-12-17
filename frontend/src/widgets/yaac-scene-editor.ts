@@ -24,7 +24,9 @@ import {
   ctColor,
   curveText,
   isCurve,
+  isLanes,
   isLearned,
+  isLevel,
   lampsOf,
   learnedOf,
   levelFromState,
@@ -286,7 +288,7 @@ export class YaacSceneEditor extends LitElement {
     const lamp = lamps.find((l) => l.lamp === sel.lamp);
     const st = cellState(s, sel.lamp);
     const e = s.lamps[sel.lamp];
-    const lev = e && !isCurve(e) ? e : null;
+    const lev = isLevel(e) ? e : null;
     const cur = lamp?.entity ? levelFromState(this.states[lamp.entity]) : null;
     const setState = (state: CellState) => this.emit(setCellState(set, s.id, sel.lamp, state));
     const learnedLevel = learned[String(s.id)]?.[sel.lamp];
@@ -315,6 +317,7 @@ export class YaacSceneEditor extends LitElement {
         : nothing}
       ${lev && st === "level" ? this.renderLevel(set, s, sel.lamp, lev) : nothing}
       ${e && isCurve(e) ? this.renderCurve(set, s, sel.lamp, e.curve[0]?.ct) : nothing}
+      ${isLanes(e) ? html`<div class="muted">${t("This lamp has separate brightness and colour curves; edit them in the scene window (Scenes…).")}</div>` : nothing}
     </div>`;
   }
 

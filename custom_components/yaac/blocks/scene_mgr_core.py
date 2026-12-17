@@ -15,6 +15,17 @@ from its first to its last curve point (the end releases the lamps). It sends cl
 for the next change instead of polling. While it holds a lamp the automatic claim for that lamp is
 capped to the curve brightness.
 
+Automation lanes: instead of ``curve`` a lamp entry may be ``{"lanes": {"bri": [...], "colour":
+[...]}}``: the brightness and the colour each have their own points with their own times.
+``bri`` points are ``{t | at, bri}`` (0..100, ``"keep"``, or null on the first point), ``colour``
+points ``{t | at, ct | hs | rgb}``; 1..20 points per lane, at least one lane with two points.
+Without a ``bri`` lane the entry changes the colour only (as ``bri: "keep"``), without a
+``colour`` lane the lamp keeps its colour. A lane holds its first / last value outside its points;
+the entry is active from the earliest to the latest point of both lanes. A point may carry
+``shape`` for the segment to the next point of its lane: ``linear`` (default), ``hold`` (stays,
+then jumps), ``ease_in``, ``ease_out``, ``smooth``. The lanes are merged into one curve per window
+(``merge_lanes``), so claims, learning and clock points behave as with ``curve``.
+
 Start from the current level: the FIRST point of a curve may carry ``"bri": null`` (no colour). The
 first segment then fades from whatever the lamp shows when the window starts to the next point (one
 claim with the next point's level and a fade time of the segment length; the lamp does the fade).
@@ -92,6 +103,11 @@ PICK_AUTO, PICK_OFF = -1, 0
 HOLD_EXTRA_S = 3.0
 ANCHORS = ("clock", "sunset", "trigger")
 MIN_POINTS, MAX_POINTS = 2, 20
+#: automation lanes of a time lamp entry (``lanes``) and the shapes of a lane segment
+LANES = ("bri", "colour")
+SHAPES = ("linear", "hold", "ease_in", "ease_out", "smooth")
+#: linear pieces a shaped (non-linear) lane segment is cut into
+SHAPE_STEPS = 8
 #: a colour counts as changed after this step (ct in K, hs in degrees / percent, rgb per channel)
 COLOUR_STEP = {"ct": 20.0, "hs": 1.0, "rgb": 2.0}
 T_RANGE = {
@@ -217,6 +233,9 @@ def _check_time_scene(where: str, s: dict[str, Any], lamps: dict[str, Any]) -> l
             if entry_curve(ent) is None:
                 out.append(f"{here}: from / to need a duration > 0 (minutes)")
                 continue
+        if isinstance(ent, dict) and ent.get("lanes") is not None:
+            out += check_lanes(f"{here}.lanes", ent["lanes"], str(anchor))
+            continue
         pts = entry_curve(ent)
         if pts is None:
             out.append(f"{here}: needs a curve [{{t, bri, ct|hs|rgb}}] or from / to / duration")
@@ -268,6 +287,48 @@ def is_keep(pt: Any) -> bool:
     return isinstance(pt, dict) and pt.get("bri") == KEEP
 
 
+class _TimeCheck:
+    """The time of the points of one curve / lane, in order: ``t`` strictly ascending (minutes,
+    range by anchor) or ``at`` (HH:MM, ascending among the ``at`` points)."""
+
+    def __init__(self, anchor: str) -> None:
+        self.anchor = anchor
+        self.lo, self.hi = T_RANGE.get(anchor, T_RANGE["clock"])
+        self.prev: float | None = None
+        self.prev_at: float | None = None
+        self.day_off = 0
+
+    def point(self, here: str, pt: dict[str, Any]) -> list[str]:
+        out: list[str] = []
+        if pt.get("at") is not None:  # (a ``t`` next to it is only the editor's position: ignored)
+            a = at_minute(pt)
+            if self.anchor == "trigger":
+                out.append(f"{here}.at: not with anchor trigger (use t)")
+            elif a is None:
+                out.append(f"{here}.at must be a time HH:MM")
+            else:
+                a += self.day_off * 1440.0
+                if self.prev_at is not None and self.prev_at - a > AT_ROLL_MIN:
+                    self.day_off += 1  # after midnight: the next day (22:00, then 00:30)
+                    a += 1440.0
+                if self.prev_at is not None and a <= self.prev_at:
+                    out.append(f"{here}.at must be later than the clock point before (sorted)")
+                self.prev_at = a
+        else:
+            t = num(pt.get("t"))
+            if t is None or isinstance(pt.get("t"), bool):
+                out.append(f"{here}.t must be a number (minutes)")
+            else:
+                if not self.lo <= t <= self.hi:
+                    out.append(
+                        f"{here}.t must be {self.lo:g}..{self.hi:g} for anchor {self.anchor}"
+                    )
+                if self.prev is not None and t <= self.prev:
+                    out.append(f"{here}.t must be larger than the point before (sorted)")
+                self.prev = t
+        return out
+
+
 def check_curve(where: str, pts: list[Any], anchor: str = "clock") -> list[str]:
     """Messages about a curve: 2..20 points, ``t`` strictly ascending (minutes, range by anchor)
     or ``at`` (HH:MM, ascending among the ``at`` points), ``bri`` 0..100 or ``"keep"`` (with a
@@ -275,42 +336,69 @@ def check_curve(where: str, pts: list[Any], anchor: str = "clock") -> list[str]:
     if not MIN_POINTS <= len(pts) <= MAX_POINTS:
         return [f"{where}: {MIN_POINTS} to {MAX_POINTS} points"]
     out: list[str] = []
-    lo, hi = T_RANGE.get(anchor, T_RANGE["clock"])
-    prev: float | None = None
-    prev_at: float | None = None
-    day_off = 0
+    times = _TimeCheck(anchor)
     for i, pt in enumerate(pts, 1):
         here = f"{where}[{i}]"
         if not isinstance(pt, dict):
             out.append(f"{here} must be an object")
             continue
-        if pt.get("at") is not None:  # (a ``t`` next to it is only the editor's position: ignored)
-            a = at_minute(pt)
-            if anchor == "trigger":
-                out.append(f"{here}.at: not with anchor trigger (use t)")
-            elif a is None:
-                out.append(f"{here}.at must be a time HH:MM")
-            else:
-                a += day_off * 1440.0
-                if prev_at is not None and prev_at - a > AT_ROLL_MIN:
-                    day_off += 1  # after midnight: the next day (22:00, then 00:30)
-                    a += 1440.0
-                if prev_at is not None and a <= prev_at:
-                    out.append(f"{here}.at must be later than the clock point before (sorted)")
-                prev_at = a
-        else:
-            t = num(pt.get("t"))
-            if t is None or isinstance(pt.get("t"), bool):
-                out.append(f"{here}.t must be a number (minutes)")
-            else:
-                if not lo <= t <= hi:
-                    out.append(f"{here}.t must be {lo:g}..{hi:g} for anchor {anchor}")
-                if prev is not None and t <= prev:
-                    out.append(f"{here}.t must be larger than the point before (sorted)")
-                prev = t
+        out += times.point(here, pt)
         out += _check_level(here, pt, start_ok=i == 1, keep_ok=True)
         if i == 2 and is_keep(pt) and is_start_point(pts[0]):
             out.append(f"{here}: a colour-only point cannot follow a start-from-current point")
+    return out
+
+
+def check_lanes(where: str, raw: Any, anchor: str = "clock") -> list[str]:
+    """Messages about the automation lanes of a time lamp entry (see the module doc)."""
+    if not isinstance(raw, dict) or any(k not in LANES for k in raw):
+        return [f"{where} must be an object with {' and / or '.join(LANES)}"]
+    lanes = {k: v for k, v in raw.items() if v is not None}
+    out: list[str] = []
+    for name, pts in lanes.items():
+        if not isinstance(pts, list) or not 1 <= len(pts) <= MAX_POINTS:
+            out.append(f"{where}.{name}: 1 to {MAX_POINTS} points")
+            continue
+        times = _TimeCheck(anchor)
+        for i, pt in enumerate(pts, 1):
+            here = f"{where}.{name}[{i}]"
+            if not isinstance(pt, dict):
+                out.append(f"{here} must be an object")
+                continue
+            out += times.point(here, pt)
+            if pt.get("shape") is not None and pt["shape"] not in SHAPES:
+                out.append(f"{here}.shape: one of {', '.join(SHAPES)}")
+            cols = [k for k in core.COLOR_KEYS if pt.get(k) is not None]
+            if name == "bri":
+                if cols:
+                    out.append(f"{here}: a brightness point takes no colour (use the colour lane)")
+                elif is_keep(pt):
+                    pass
+                elif is_start_point(pt):
+                    if i > 1 or len(pts) < 2:
+                        out.append(f"{here}.bri: null only on the first of at least two points")
+                    elif is_keep(pts[1]):
+                        out.append(
+                            f"{where}.{name}[2]: a colour-only point cannot follow a "
+                            "start-from-current point"
+                        )
+                else:
+                    out += _check_level(here, {"bri": pt.get("bri")})
+            elif len(cols) != 1:
+                out.append(f"{here}: a colour point needs exactly one colour")
+            elif pt.get("bri") is not None:
+                out.append(f"{here}: a colour point takes no brightness (use the bri lane)")
+            else:
+                out += _check_level(here, {"bri": 50, cols[0]: pt[cols[0]]})
+    if out:
+        return out
+    if not any(len(pts) >= 2 for pts in lanes.values()):
+        return [f"{where}: at least one lane with 2 points"]
+    bri = lanes.get("bri")
+    if "colour" not in lanes and (bri is None or any(is_keep(p) for p in bri)):
+        out.append(
+            f"{where}: without a brightness (no bri lane, or bri keep) a colour lane is needed"
+        )
     return out
 
 
@@ -437,6 +525,34 @@ def _parse_point(p: dict[str, Any]) -> dict[str, Any]:
     return pt
 
 
+def parse_lanes(raw: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """Checked automation lanes as lane points: ``t`` (for an ``at`` point the minute of the day),
+    ``at`` (clock minute) and ``shape`` only when set; a ``bri`` point has ``bri`` (number, None =
+    start from current) or ``keep``, a ``colour`` point ``level`` (the colour)."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for name in LANES:
+        pts = raw.get(name)
+        if not pts:
+            continue
+        lane: list[dict[str, Any]] = []
+        for p in pts:
+            at = at_minute(p) if p.get("at") is not None else None
+            pt: dict[str, Any] = {"t": float(p["t"]) if at is None else at}
+            if at is not None:
+                pt["at"] = at
+            if p.get("shape") in SHAPES and p["shape"] != "linear":
+                pt["shape"] = p["shape"]
+            if name == "colour":
+                pt["level"] = {k: v for k, v in param_level({**p, "bri": 50}).items() if k != "bri"}
+            elif is_keep(p):
+                pt["keep"] = True
+            else:
+                pt["bri"] = None if is_start_point(p) else float(p["bri"])
+            lane.append(pt)
+        out[name] = lane
+    return out
+
+
 def parse_scenes(raw: Any) -> dict[int, Scene]:
     out: dict[int, Scene] = {}
     for s in raw if isinstance(raw, list) else []:
@@ -459,6 +575,12 @@ def parse_scenes(raw: Any) -> dict[int, Scene]:
                 days = cal.ALL_DAYS
             active = s.get("active") is not False
             for lamp, ent in s["lamps"].items():
+                if isinstance(ent, dict) and ent.get("lanes") is not None:
+                    if not check_lanes("", ent["lanes"], str(anchor)):
+                        lanes = parse_lanes(ent["lanes"])
+                        # (``curve``: the merge without a day, clock points at their own minute)
+                        lamps[str(lamp)] = {"lanes": lanes, "curve": merge_lanes(lanes, None, 0.0)}
+                    continue
                 pts = entry_curve(ent)
                 if pts is not None and not check_curve("", pts, str(anchor)):
                     lamps[str(lamp)] = {"curve": [_parse_point(p) for p in pts]}
@@ -492,7 +614,7 @@ def level_sig(entry: dict[str, Any]) -> str:
 
 def time_sig(entry: dict[str, Any]) -> str:
     """Version of a time lamp entry: a learned scale / colour is valid for this curve only."""
-    return json.dumps(entry["curve"], sort_keys=True)
+    return json.dumps(entry.get("lanes") or entry["curve"], sort_keys=True)
 
 
 def check_auto_map(raw: Any, scenes: dict[int, Scene]) -> list[str]:
@@ -615,6 +737,107 @@ def resolve_curve(pts: list[dict[str, Any]], day: date | None, base: float) -> l
     return out
 
 
+def shape_f(shape: str | None, f: float) -> float:
+    """Progress of a lane segment of ``shape`` at the linear progress ``f`` (0..1)."""
+    if shape == "ease_in":
+        return f * f
+    if shape == "ease_out":
+        return 1.0 - (1.0 - f) * (1.0 - f)
+    if shape == "smooth":
+        return f * f * (3.0 - 2.0 * f)
+    return f
+
+
+def _lane_seg(
+    pts: list[dict[str, Any]], t: float, side: int
+) -> tuple[dict[str, Any], dict[str, Any], float]:
+    """The segment (a, b) of a lane at ``t`` and the shaped progress in it. ``side`` -1 = just
+    before ``t`` (the value a ``hold`` segment still has at its end). Outside the points a == b."""
+    if t < pts[0]["t"] or (side < 0 and t <= pts[0]["t"]):
+        return pts[0], pts[0], 0.0
+    before = [j for j in range(len(pts)) if (pts[j]["t"] < t if side < 0 else pts[j]["t"] <= t)]
+    i = max(before)
+    if i >= len(pts) - 1:
+        return pts[-1], pts[-1], 0.0
+    a, b = pts[i], pts[i + 1]
+    if a.get("shape") == "hold":
+        return a, b, 0.0
+    f = (t - a["t"]) / (b["t"] - a["t"]) if b["t"] > a["t"] else 1.0
+    return a, b, shape_f(a.get("shape"), min(1.0, max(0.0, f)))
+
+
+def _lane_colour(pts: list[dict[str, Any]], t: float, side: int) -> dict[str, Any]:
+    a, b, f = _lane_seg(pts, t, side)
+    ca = colour_of_data(core.circuit_data(a["level"], 0.0, bri=100.0))
+    cb = colour_of_data(core.circuit_data(b["level"], 0.0, bri=100.0))
+    if f <= 0.0 or ca is None or cb is None or ca == cb:
+        return dict(a["level"])
+    if f >= 1.0:
+        return dict(b["level"])
+    return {_DATA_COLOUR[k]: v for k, v in blend(ca, cb, f).items()}
+
+
+def _lane_times(pts: list[dict[str, Any]]) -> tuple[set[float], set[float]]:
+    """(times a merged curve needs a point at, times of a jump) of one resolved lane."""
+    times, jumps = {p["t"] for p in pts}, set()
+    for a, b in zip(pts, pts[1:], strict=False):
+        if b["t"] <= a["t"] or a.get("bri", 0.0) is None:
+            continue
+        if a.get("shape") == "hold":
+            jumps.add(b["t"])
+        elif a.get("shape") in SHAPES and a["shape"] != "linear":
+            times |= {a["t"] + (b["t"] - a["t"]) * k / SHAPE_STEPS for k in range(1, SHAPE_STEPS)}
+    return times, jumps
+
+
+def merge_lanes(
+    lanes: dict[str, list[dict[str, Any]]], day: date | None, base: float
+) -> list[dict[str, Any]]:
+    """The automation lanes of a lamp as one curve (points ``{t, level, keep?, cur?}`` as
+    ``_parse_point`` gives them): clock points resolved for ``day``, a point at every lane point,
+    shaped segments cut into linear pieces, a ``hold`` jump as two points at the same minute."""
+    bri = resolve_curve(lanes["bri"], day, base) if lanes.get("bri") else None
+    col = resolve_curve(lanes["colour"], day, base) if lanes.get("colour") else None
+    times: set[float] = set()
+    jumps: set[float] = set()
+    for lane in (bri, col):
+        if lane:
+            got = _lane_times(lane)
+            times |= got[0]
+            jumps |= got[1]
+    cur = bri is not None and bri[0].get("bri", 0.0) is None and not bri[0].get("keep")
+    out: list[dict[str, Any]] = []
+    if cur:
+        assert bri is not None
+        t0, t1 = bri[0]["t"], bri[1]["t"]
+        times = {t for t in times if t >= t1}
+        jumps = {t for t in jumps if t > t1}
+        out.append({"t": t0, "level": {}, "cur": True})
+    for t in sorted(times):
+        for side in (-1, 1) if t in jumps else (0,):
+            pt: dict[str, Any] = {"t": t, "level": {}}
+            if bri is None:
+                pt["keep"] = True
+            else:
+                a, b, f = _lane_seg(bri, t, side)
+                if a.get("keep") or b.get("keep"):
+                    pt["keep"] = True
+                else:
+                    va = a["bri"] if a["bri"] is not None else b["bri"]
+                    pt["level"]["bri"] = round(va + (b["bri"] - va) * f, 2)
+            if col is not None:
+                pt["level"] |= _lane_colour(col, t, side)
+            out.append(pt)
+    return out
+
+
+def resolve_entry(ent: dict[str, Any], day: date | None, base: float) -> list[dict[str, Any]]:
+    """The curve of a time lamp entry for one window (``curve`` or the merged ``lanes``)."""
+    if ent.get("lanes"):
+        return merge_lanes(ent["lanes"], day, base)
+    return resolve_curve(ent["curve"], day, base)
+
+
 def _runs(
     sc: Scene, today: date, sunset_h: float, trig: dict[int, float]
 ) -> list[tuple[date | None, float]]:
@@ -652,9 +875,7 @@ def time_view(
         if sc.kind != "time" or not sc.active or not sc.lamps:
             continue
         for day, base in _runs(sc, today, sunset_h, trig or {}):
-            curves = {
-                lamp: resolve_curve(ent["curve"], day, base) for lamp, ent in sc.lamps.items()
-            }
+            curves = {lamp: resolve_entry(ent, day, base) for lamp, ent in sc.lamps.items()}
             tmin = min(c[0]["t"] for c in curves.values())
             tmax = max(c[-1]["t"] for c in curves.values())
             start, end = base + tmin * 60.0, base + tmax * 60.0

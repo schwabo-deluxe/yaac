@@ -1,10 +1,12 @@
 /**
- * Scene editor window of LIGHT_SCENE_MGR: a near full-screen dialog. Left the scene list (add, rename, duplicate, delete,
- * reorder, kind, priority, auto mapping per house mode), right the selected scene with one card per lamp (level,
- * colour wheel / white temperature / rgb, fades, "automation may override", colour cycle) or, for time scenes, a
- * graphical curve editor with colour per point over the clock or the sunset. A live preview shows the edited level at
- * the real lamp. All logic is in model/scenes.ts and model/scene-card.ts; this file only draws and wires.
- * Emits ``save`` with ``{scenes, auto_scene}`` (JSON texts, as the matrix editor writes them) and ``close``.
+ * Scene window of LIGHT_SCENE_MGR: a near full-screen dialog. Left the scenes, right the selected one: first "when does
+ * it run" in plain words (by hand / automatically / on a schedule / not used, who it wins over), then its lamps.
+ * A scheduled scene is an automation timeline: one shared time axis (clock, around sunset, after a start signal) and,
+ * per lamp, a brightness lane and a colour lane with their own points (click to add, drag, double-click to remove,
+ * shape per segment); the other scheduled scenes on the same lamp are drawn as ghosts, so overlaps and who wins are
+ * visible. A scene without a time axis shows one static level per lamp. A live preview shows the edited level at the
+ * real lamp. All logic is in model/scenes.ts, model/scene-card.ts and model/scene-lanes.ts; this file only draws and
+ * wires. Emits ``save`` with ``{scenes, auto_scene}`` (JSON texts, as the matrix editor writes them) and ``close``.
  */
 
 import { defineOnce } from "../define";
@@ -18,61 +20,87 @@ import {
   PreviewThrottle,
   T_RANGE,
   addCycleColour,
-  addPoint,
   anchorOf,
   cardOf,
   colourCss,
   colourOf,
-  curvePath,
-  drawBri,
   duplicateScene,
   favColours,
   hsToRgb,
   hsToWheel,
-  movePoint,
-  normalizeShort,
-  windowToSun,
   parseTimeText,
-  pointAt,
   patchCard,
-  pointLevel,
   previewLevel,
   removeCycleColour,
-  removePoint,
   rgbToHs,
   sameColour,
-  sceneSummary,
-  setAnchor,
   setCard,
   setCycleColour,
   setCyclePeriod,
-  setPointClock,
-  setPointColour,
-  setPointKeep,
   setSceneKey,
   setWindow,
   startCycle,
   timeText,
-  viewRange,
-  windowOf,
   wheelToHs,
+  windowOf,
+  windowToSun,
   type Anchor,
   type Card,
   type Colour,
   type PreviewLevel,
 } from "../model/scene-card";
 import {
+  addLaneLamp,
+  addLanePoint,
+  axisOf,
+  briArea,
+  briSegments,
+  colourStops,
+  drawBriOf,
+  fitRange,
+  gapMiddle,
+  ghosts,
+  lanesOf,
+  lanesSpan,
+  levelAt,
+  modesOf,
+  moveLanePoint,
+  panRange,
+  prioOf,
+  prioStep,
+  removeLamp,
+  removeLanePoint,
+  rivals,
+  sceneSpan,
+  setLaneBri,
+  setLaneClock,
+  setLaneColour,
+  setLaneOn,
+  setLaneShape,
+  setLanesAnchor,
+  setMode,
+  snap,
+  standing,
+  stepPrio,
+  ticks,
+  zoomRange,
+  type Ghost,
+  type LaneName,
+  type Range,
+  type Rival,
+} from "../model/scene-lanes";
+import {
   DEFAULT_PRIO,
   HOUSE_MODES,
   KEEP,
   KINDS,
+  SHAPES,
   addScene,
-  autoScenes,
   autoText,
   columns,
   ctColor,
-  isCurve,
   isLearned,
+  isLevel,
   lampsOf,
   learnedOf,
   levelFromState,
@@ -85,25 +113,42 @@ import {
   renameScene,
   rgbHex,
   scenesText,
-  setAuto,
   setCellState,
   setKind,
   setPrio,
-  swatch,
+  type BriPoint,
+  type ColPoint,
   type Kind,
   type LampInfo,
+  type Lanes,
   type Level,
   type Scene,
   type SceneSet,
+  type Shape,
 } from "../model/scenes";
 import type { PlanData, Value } from "../model/types";
 
-const KIND_LABEL: Record<string, () => string> = {
-  base: () => t("Base (no claim)"),
-  auto: () => t("Automatic"),
-  manual: () => t("Manual"),
-  time: () => t("Time"),
+/** "When does this scene run?": the kinds in plain words. */
+const WHEN: Record<string, { title: () => string; text: () => string }> = {
+  manual: {
+    title: () => t("By hand"),
+    text: () => t("You switch it on yourself: with the scene selector, a button or a scene in Home Assistant. It stays until you end it."),
+  },
+  auto: {
+    title: () => t("Automatically"),
+    text: () => t("Comes on by itself when someone is in the room and it is dark enough. Which scene that is depends on the house mode."),
+  },
+  time: {
+    title: () => t("On a schedule"),
+    text: () => t("Follows curves over time: by the clock, around sunset or after a start signal. Brightness and colour change slowly."),
+  },
+  base: {
+    title: () => t("Not used"),
+    text: () => t("Does nothing with the lamps. Use it to park a scene without deleting it."),
+  },
 };
+/** Order of the choices (the common ones first). */
+const WHEN_ORDER: readonly Kind[] = ["manual", "auto", "time", "base"];
 
 const HOUSE_LABEL: Record<string, () => string> = {
   present: () => t("Present"),
@@ -113,13 +158,57 @@ const HOUSE_LABEL: Record<string, () => string> = {
   vacation: () => t("Vacation"),
 };
 
+const ANCHOR_LABEL: Record<Anchor, () => string> = {
+  clock: () => t("By the clock"),
+  sunset: () => t("Around sunset"),
+  trigger: () => t("After a start signal"),
+};
+const ANCHOR_HELP: Record<Anchor, () => string> = {
+  clock: () => t("The curves run at fixed clock times, the same every day."),
+  sunset: () => t("The curves move with the sunset: 0 is the sunset, negative minutes are before it. A point can be pinned to a clock time."),
+  trigger: () => t("The curves start when the START input of the manager becomes true (for example the first motion in the morning), once per day."),
+};
+
+const SHAPE_LABEL: Record<Shape, () => string> = {
+  linear: () => t("Straight"),
+  hold: () => t("Hold, then jump"),
+  ease_in: () => t("Slow start"),
+  ease_out: () => t("Slow end"),
+  smooth: () => t("Smooth"),
+};
+
 type ColourMode = "none" | "ct" | "hs" | "rgb";
 const modeOf = (c: Colour | null): ColourMode => (!c ? "none" : "ct" in c ? "ct" : "hs" in c ? "hs" : "rgb");
 
-/** Plot box of the curve editor (SVG user units). */
-const PW = 640;
-const PH = 180;
-const PAD = { l: 34, r: 12, t: 10, b: 24 };
+/** Width of the lane headers (wide layout) and the lane heights in px. */
+const HEAD_W = 184;
+const BRI_H = 104;
+const COL_H = 44;
+const MINI_H = 30;
+const RULER_H = 26;
+const PAD_Y = 10;
+/** Below this timeline width the lane headers sit above their lanes. */
+const NARROW = 620;
+const DOUBLE_MS = 350;
+const DRAG_SLOP = 4;
+
+/** A small arrow that points right (folded) or down (open). */
+const chev = (open: boolean) => svg`<svg class="chev ${open ? "open" : ""}" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+
+interface Pick {
+  lamp: string;
+  lane: LaneName;
+  i: number;
+}
+
+/** Geometry of the timeline of one render. */
+interface Axis {
+  anchor: Anchor;
+  range: Range;
+  w: number;
+  X: (tt: number) => number;
+  unX: (px: number) => number;
+}
 
 export class YaacSceneWindow extends LitElement {
   @property() scenes = "";
@@ -140,31 +229,49 @@ export class YaacSceneWindow extends LitElement {
   @state() private bad = false;
   @state() private selId = 0;
   @state() private active = "";
-  @state() private pick: { lamp: string; i: number } | null = null;
+  @state() private pick: Pick | null = null;
   @state() private livePreview = false;
   @state() private plans: Record<string, PlanData | undefined> = {};
   @state() private favs: Record<string, ReturnType<typeof favColours>> = {};
   @state() private error = "";
   @state() private previewError = "";
+  /** The shown part of the time axis (null = the whole scene). */
+  @state() private view: Range | null = null;
+  @state() private tlW = 0;
+  /** Collapsed lamps (``lamp``) and lanes (``lamp/lane``) of the timeline; opened details of static lamps (``+lamp``). */
+  @state() private folded = new Set<string>();
+  /** Small screens: the scene list is folded while a scene is edited. */
+  @state() private showList = false;
+  @state() private setupOpen = true;
   private loadedFor = "";
   private opened = false;
   private throttles = new Map<string, PreviewThrottle>();
   private timer: ReturnType<typeof setInterval> | null = null;
-  private drag: { lamp: string; i: number; pid: number } | null = null;
+  /** The point under the pointer; it only moves once the pointer left ``DRAG_SLOP`` px (a click or double-click does not nudge it). */
+  private drag: (Pick & { pid: number; x: number; y: number; moved: boolean }) | null = null;
+  private pan: { pid: number; x: number; from: Range } | null = null;
+  private lastTap: { key: string; at: number } | null = null;
+  /** No point is added before this time: the click / double-click that ends a removing double-tap lands on the lane. */
+  private noAddUntil = 0;
+  private ro: ResizeObserver | null = null;
+  private observed: Element | null = null;
 
   static styles = css`
     :host { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
-      background: color-mix(in srgb, #000 40%, transparent); font: 14px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+      background: color-mix(in srgb, #000 40%, transparent); font: 14px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text);
+      --k-manual: var(--yaac-accent); --k-auto: var(--yaac-ok, #22c55e); --k-time: var(--yaac-real, #f59e0b); --k-base: var(--yaac-muted); }
+    * { box-sizing: border-box; }
     .win { display: flex; flex-direction: column; width: calc(100% - 24px); height: calc(100% - 24px - var(--yaac-sab, 0px)); border-radius: 14px;
       background: var(--yaac-surface); box-shadow: 0 24px 64px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); overflow: hidden; }
     header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--yaac-border); }
-    header h2 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; }
-    .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(250px, 320px) 1fr; }
-    .left { border-right: 1px solid var(--yaac-border); overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-    .right { overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+    header h2 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 280px) 1fr; }
+    .left { border-right: 1px solid var(--yaac-border); overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; background: var(--yaac-surface-2); }
+    .right { overflow: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
+    .right > * { flex: none; }
     footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px calc(10px + var(--yaac-sab, 0px)); border-top: 1px solid var(--yaac-border); }
     footer .grow { flex: 1; min-width: 0; }
-    input[type="text"], input[type="number"], select { box-sizing: border-box; height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
+    input[type="text"], input[type="number"], select { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
       background: var(--yaac-surface); color: var(--yaac-text); font: 13px var(--yaac-font, system-ui, sans-serif); min-width: 0; }
     input[type="number"] { width: 5.5em; }
     input[type="color"] { width: 42px; height: 30px; padding: 0; border: 1px solid var(--yaac-border); border-radius: 6px; background: none; }
@@ -173,31 +280,118 @@ export class YaacSceneWindow extends LitElement {
     input[type="range"].ct::-webkit-slider-thumb { appearance: none; width: 18px; height: 22px; border-radius: 6px; background: var(--yaac-surface); border: 2px solid var(--yaac-accent); }
     input[type="range"].ct::-moz-range-thumb { width: 14px; height: 18px; border-radius: 6px; background: var(--yaac-surface); border: 2px solid var(--yaac-accent); }
     button { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); cursor: pointer; font: inherit; font-size: 12px; }
+    button:hover:not(:disabled) { background: var(--yaac-surface-hover); }
     button:disabled { opacity: 0.45; cursor: default; }
-    button.on, button.primary { background: var(--yaac-accent); color: #fff; border-color: var(--yaac-accent); }
-    button.icon { padding: 0; width: 30px; }
-    .seg { display: inline-flex; }
+    button.on, button.primary, button.on:hover:not(:disabled), button.primary:hover:not(:disabled) { background: var(--yaac-accent); color: var(--yaac-accent-text, #fff); border-color: var(--yaac-accent); }
+    button.icon { padding: 0; width: 30px; flex: none; }
+    button.flat { border-color: transparent; background: none; }
+    button.danger { color: var(--yaac-error); }
+    :is(button, input, select, .when, .sitem, circle):focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
+    .seg { display: inline-flex; flex-wrap: nowrap; }
     .seg button { border-radius: 0; margin-left: -1px; }
     .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
     .seg button:last-child { border-radius: 0 6px 6px 0; }
     .muted { color: var(--yaac-muted); font-size: 12px; }
     .err { color: var(--yaac-error); font-size: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; }
-    .row > label { display: inline-flex; gap: 4px; align-items: center; color: var(--yaac-muted); }
+    .row > label, label.chk { display: inline-flex; gap: 4px; align-items: center; color: var(--yaac-muted); }
+    h3 { margin: 0; font-size: 13px; font-weight: 650; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--k); }
+    .k-manual { --k: var(--k-manual); } .k-auto { --k: var(--k-auto); } .k-time { --k: var(--k-time); } .k-base { --k: var(--k-base); }
+
+    /* scene list */
     .slist { display: flex; flex-direction: column; gap: 4px; }
-    .sitem { border: 1px solid var(--yaac-border); border-radius: 8px; padding: 6px 8px; cursor: pointer; background: var(--yaac-surface); }
+    .sitem { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; border: 1px solid var(--yaac-border); border-radius: 8px; padding: 7px 9px;
+      cursor: pointer; background: var(--yaac-surface); text-align: left; }
     .sitem.sel { border-color: var(--yaac-accent); box-shadow: 0 0 0 1px var(--yaac-accent); }
-    .sitem .t { display: flex; gap: 6px; align-items: center; }
-    .sitem .name { flex: 1; font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tag { font-size: 10px; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--yaac-accent) 22%, transparent); }
-    .sitem .sub { color: var(--yaac-muted); font-size: 11px; margin-top: 2px; }
-    .card { border: 1px solid var(--yaac-border); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--yaac-surface); }
-    .card.act { border-color: var(--yaac-accent); box-shadow: 0 0 0 1px var(--yaac-accent); }
-    .card h4 { margin: 0; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; align-items: start; }
+    .sitem .name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sitem .sub { grid-column: 2; color: var(--yaac-muted); font-size: 11px; line-height: 1.35; }
+    .listbar { display: none; }
+
+    /* scene setup */
+    .setup { display: flex; flex-direction: column; gap: 10px; }
+    .name { flex: 1 1 12em; font-size: 15px !important; font-weight: 600; height: 34px !important; }
+    .whens { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+    .when { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; height: auto; padding: 8px 10px; border-radius: 10px; background: var(--yaac-surface);
+      border: 1px solid var(--yaac-border); white-space: normal; }
+    .when b { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .when span { color: var(--yaac-muted); font-size: 11.5px; line-height: 1.35; }
+    .when.sel, .when.sel:hover:not(:disabled) { border-color: var(--k); box-shadow: 0 0 0 1px var(--k); background: color-mix(in srgb, var(--k) 9%, var(--yaac-surface)); }
+    .boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 8px; align-items: start; }
+    button.fold { display: inline-flex; gap: 6px; align-items: center; padding: 0 6px 0 2px; font-size: 13px; font-weight: 650; }
+    .summary { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12.5px; color: var(--yaac-muted); }
+    .chev { width: 10px; height: 10px; flex: none; transition: transform 0.12s; }
+    .chev.open { transform: rotate(90deg); }
+    @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+    .box { border: 1px solid var(--yaac-border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--yaac-surface); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { display: inline-flex; gap: 5px; align-items: center; height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--yaac-border); font-size: 12px; cursor: pointer; user-select: none; }
+    .chip:has(input:checked) { background: color-mix(in srgb, var(--k-auto) 18%, transparent); border-color: var(--k-auto); }
+    .chip input { margin: 0; }
+    .rank { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; line-height: 1.5; }
+    .rank b { font-weight: 600; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 18px; padding: 0 7px; border-radius: 9px; white-space: nowrap;
+      background: color-mix(in srgb, var(--k, var(--yaac-muted)) 16%, transparent); }
+    .tag.loses { background: color-mix(in srgb, var(--yaac-error) 16%, transparent); }
+    .tag.wins { background: color-mix(in srgb, var(--yaac-ok, #22c55e) 16%, transparent); }
+    .badge { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 10px; background: color-mix(in srgb, var(--yaac-accent) 25%, transparent); }
+
+    /* timeline */
+    .tl { display: flex; flex-direction: column; border: 1px solid var(--yaac-border); border-radius: 10px; overflow: hidden; background: var(--yaac-surface); }
+    .tlrow { display: flex; align-items: stretch; border-top: 1px solid var(--yaac-border); }
+    .tlrow.ruler { border-top: 0; position: sticky; top: -14px; z-index: 2; background: var(--yaac-surface-2); }
+    .lh { flex: none; width: 184px; padding: 4px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; border-right: 1px solid var(--yaac-border); background: var(--yaac-surface-2); min-width: 0; }
+    .lh .lname { flex: 1; min-width: 0; font-weight: 600; }
+    .lh .val { flex: 1 1 100%; color: var(--yaac-muted); font-size: 11px; }
+    .lh button { height: 24px; min-height: 0; }
+    .lh button.icon { width: 24px; }
+    .lampbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; border-top: 1px solid var(--yaac-border); background: color-mix(in srgb, var(--yaac-surface-2) 60%, var(--yaac-surface)); }
+    .lampbar:first-of-type { border-top: 0; }
+    .lampbar .title { font-weight: 650; font-size: 13px; }
+    .lampbar .grow { flex: 1; }
+    .lampbar button { height: 26px; min-height: 0; }
+    svg.lane { display: block; flex: 1; min-width: 0; touch-action: pan-y; user-select: none; background: var(--yaac-surface); }
+    svg.rule { cursor: grab; touch-action: none; background: var(--yaac-surface-2); }
+    .lane text, .rule text { fill: var(--yaac-muted); font-size: 10px; }
+    .grid { stroke: var(--yaac-grid, var(--yaac-border)); stroke-width: 1; opacity: 0.45; }
+    .grid.h { stroke-dasharray: 2 4; }
+    .zero { stroke: var(--k-time); stroke-width: 1.5; opacity: 0.7; }
+    .now { stroke: var(--yaac-error); stroke-width: 1; opacity: 0.7; }
+    .line { fill: none; stroke: var(--yaac-accent); stroke-width: 2; stroke-linejoin: round; }
+    .line.soft { stroke-dasharray: 5 4; opacity: 0.75; }
+    .area { fill: color-mix(in srgb, var(--yaac-accent) 14%, transparent); stroke: none; }
+    .hit { fill: none; stroke: transparent; stroke-width: 16; cursor: copy; pointer-events: stroke; }
+    .pt { cursor: grab; touch-action: none; }
+    .pt .knob { stroke: var(--yaac-surface); stroke-width: 2; fill: var(--yaac-accent); }
+    .pt .halo { fill: transparent; }
+    .pt.sel .knob { stroke: var(--yaac-text); stroke-width: 2.5; }
+    .pt.soft .knob { fill: var(--yaac-surface); stroke: var(--yaac-accent); stroke-dasharray: 3 2; }
+    .pt.clock .knob { stroke: var(--k-time); }
+    .ghost { fill: none; stroke: var(--yaac-muted); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.8; pointer-events: none; }
+    .gspan { fill: color-mix(in srgb, var(--yaac-muted) 7%, transparent); pointer-events: none; }
+    .gspan.over { fill: url(#hatch); }
+    .glabel { font-size: 10px; pointer-events: none; }
+    .glabel.over { fill: var(--yaac-error); }
+    .off { fill: var(--yaac-muted); font-size: 11px !important; font-style: italic; }
+    .strip { stroke: var(--yaac-border); stroke-width: 1; }
+    .insp { border-top: 1px solid var(--yaac-border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: color-mix(in srgb, var(--yaac-accent) 5%, var(--yaac-surface)); }
+    .insp .head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+    .insp .head b { font-size: 12.5px; }
+    .adds { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; border-top: 1px solid var(--yaac-border); }
+    .help { color: var(--yaac-muted); font-size: 11.5px; line-height: 1.4; }
+
+    /* static levels */
+    .statics { display: flex; flex-direction: column; border: 1px solid var(--yaac-border); border-radius: 10px; overflow: hidden; background: var(--yaac-surface); }
+    .srow { display: grid; grid-template-columns: minmax(130px, 190px) auto minmax(140px, 1fr) auto auto; gap: 6px 10px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--yaac-border); }
+    .srow:first-child { border-top: 0; }
+    .srow.act { background: color-mix(in srgb, var(--yaac-accent) 5%, transparent); }
+    .srow .lname { font-weight: 600; font-size: 13px; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+    .srow .lvl { display: flex; gap: 8px; align-items: center; min-width: 0; }
+    .srow .more { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 6px; }
     .sw { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--yaac-border); flex: none; }
     button.sw { padding: 0; height: 22px; width: 22px; }
     button.sw.cur { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
+    button.colbtn { display: inline-flex; gap: 6px; align-items: center; }
     .favs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .wheelrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
     .wheel { position: relative; width: var(--sz, 140px); height: var(--sz, 140px); border-radius: 50%; touch-action: none; cursor: crosshair; flex: none;
@@ -205,27 +399,31 @@ export class YaacSceneWindow extends LitElement {
     .wheel .mk { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
     .cyc { display: flex; flex-direction: column; gap: 6px; padding-left: 8px; border-left: 3px solid var(--yaac-border); }
     .cyc .item { display: flex; gap: 6px; align-items: flex-start; }
-    .plot { width: 100%; max-height: 260px; touch-action: none; user-select: none; background: var(--yaac-surface-2); border-radius: 8px; }
-    .plot .axis { stroke: var(--yaac-border); stroke-width: 1; }
-    .plot text { fill: var(--yaac-muted); font-size: 10px; }
-    .plot .line { fill: none; stroke: var(--yaac-accent); stroke-width: 2; }
-    .plot .pt { stroke: var(--yaac-text); stroke-width: 1.5; cursor: grab; }
-    .plot .pt.sel { stroke: var(--yaac-accent); stroke-width: 3; }
-    .auto { display: flex; flex-direction: column; gap: 4px; }
-    .auto label { display: flex; gap: 6px; align-items: center; justify-content: space-between; font-size: 12px; color: var(--yaac-muted); }
-    h3 { margin: 4px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--yaac-muted); }
-    .badge { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 10px; background: color-mix(in srgb, var(--yaac-accent) 25%, transparent); }
     .probs { max-height: 60px; overflow: auto; flex: 1 1 100%; }
+
     @media (max-width: 800px) {
       .win { width: 100%; height: 100%; border-radius: 0; }
       .main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-      .left { border-right: 0; border-bottom: 1px solid var(--yaac-border); max-height: 38vh; }
-      .cards { grid-template-columns: 1fr; }
+      .left { border-right: 0; border-bottom: 1px solid var(--yaac-border); max-height: 34vh; padding: 8px; }
+      .left.closed { max-height: none; overflow: visible; }
+      .left.closed .slist, .left.closed .addrow { display: none; }
+      .listbar { display: flex; align-items: center; gap: 8px; }
+      .listbar .cur { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .right { padding: 10px 10px 20px; }
+      .tlrow.ruler { top: -10px; }
+      .srow { grid-template-columns: 1fr auto; }
+      .srow .lvl { grid-column: 1 / -1; }
     }
+    .tl.narrow .tlrow { flex-direction: column; }
+    .tl.narrow .lh { width: auto; border-right: 0; border-bottom: 1px solid var(--yaac-border); flex-wrap: nowrap; }
+    .tl.narrow .lh .val { flex: 0 1 auto; }
     @media (pointer: coarse) {
       input[type="text"], input[type="number"], select { font-size: 16px; height: 40px; }
       button { min-height: 38px; }
+      .lh button, .lampbar button { min-height: 32px; height: 32px; }
+      .lh button.icon { width: 32px; }
       button.sw { min-height: 30px; width: 30px; height: 30px; }
+      .chip { height: 34px; }
     }
   `;
 
@@ -233,12 +431,16 @@ export class YaacSceneWindow extends LitElement {
     super.connectedCallback();
     this.timer = setInterval(() => this.throttles.get(this.active)?.refresh(), PREVIEW_REFRESH_MS);
     this.addEventListener("pointerdown", this.onBackdrop);
+    if (typeof ResizeObserver !== "undefined") this.ro = new ResizeObserver((es) => (this.tlW = Math.round(es[es.length - 1].contentRect.width)));
     void this.ensurePlans();
   }
 
   disconnectedCallback(): void {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
+    this.ro?.disconnect();
+    this.ro = null;
+    this.observed = null;
     this.removeEventListener("pointerdown", this.onBackdrop);
     this.releaseAll();
     super.disconnectedCallback();
@@ -253,13 +455,26 @@ export class YaacSceneWindow extends LitElement {
     this.opened = true;
     const set = parseSet(this.scenes, this.auto);
     this.bad = set === null;
-    this.draft = set ? normalizeShort(set) : null;
+    this.draft = set;
     this.selId = this.draft?.scenes[0]?.id ?? 0;
     this.livePreview = this.live && !!this.preview;
+    // small screens start with the lanes: "when it runs" is one line that opens on a tap
+    this.setupOpen = !(typeof matchMedia !== "undefined" && matchMedia("(max-width: 800px)").matches);
+    this.showList = !this.selId;
   }
 
   protected updated(): void {
     if (this.loadedFor !== this.targets) void this.ensurePlans();
+    const tl = this.renderRoot.querySelector(".tl");
+    if (tl !== this.observed) {
+      if (this.observed) this.ro?.unobserve(this.observed);
+      this.observed = tl;
+      if (tl) {
+        this.ro?.observe(tl);
+        const w = Math.round(tl.getBoundingClientRect().width) - 2;
+        if (w > 0 && w !== this.tlW) this.tlW = w;
+      }
+    }
   }
 
   private async ensurePlans(): Promise<void> {
@@ -302,6 +517,16 @@ export class YaacSceneWindow extends LitElement {
     if (lamp) this.show(lamp, level);
   }
 
+  private get set(): SceneSet {
+    return this.draft!;
+  }
+
+  private toggle(key: string): void {
+    const next = new Set(this.folded);
+    if (!next.delete(key)) next.add(key);
+    this.folded = next;
+  }
+
   // -- preview ---------------------------------------------------------------------------------------------
 
   /** Show ``level`` at ``lamp`` (null: release it); the previously previewed lamp is released. */
@@ -338,42 +563,59 @@ export class YaacSceneWindow extends LitElement {
     this.releaseAll();
     this.active = "";
     this.pick = null;
+    this.view = null;
     this.selId = id;
+    this.showList = false;
   }
 
-  // -- list ------------------------------------------------------------------------------------------------
+  private current(l: LampInfo): Level | null {
+    return l.entity ? levelFromState(this.states[l.entity]) : null;
+  }
+
+  // -- scene list ------------------------------------------------------------------------------------------
+
+  private whenLine(set: SceneSet, s: Scene, long = false): string {
+    if (long && s.kind === "time" && anchorOf(s) === "clock") return `${WHEN.time.title()} · ${this.whenLine(set, s)}`;
+    if (s.kind === "auto") {
+      const modes = modesOf(set, s.id).map((m) => HOUSE_LABEL[m]?.() ?? m);
+      return `${WHEN.auto.title()} · ${modes.length ? modes.join(", ") : t("no house mode yet")}`;
+    }
+    if (s.kind === "time") {
+      const anchor = anchorOf(s);
+      const span = sceneSpan(s);
+      const range = span ? `${timeText(span[0], anchor)} – ${timeText(span[1], anchor)}` : "";
+      return anchor === "clock" ? range || WHEN.time.title() : `${ANCHOR_LABEL[anchor]()}${range ? ` · ${range}` : ""}`;
+    }
+    return WHEN[s.kind]?.title() ?? s.kind;
+  }
+
+  private sceneName(s: Scene): string {
+    return s.name || t("Scene {n}", { n: s.id });
+  }
 
   private renderList(set: SceneSet) {
-    return html`<div class="row">
-        <button type="button" @click=${() => this.addNew(set)}>+ ${t("Scene")}</button>
-        <span class="muted">${t("{n} scenes, {m} lamps", { n: set.scenes.length, m: this.lamps().length })}</span>
+    const sel = set.scenes.find((s) => s.id === this.selId);
+    return html`<div class="listbar">
+        <span class="dot k-${sel?.kind ?? "base"}"></span><span class="cur">${sel ? this.sceneName(sel) : t("Scenes")}</span>
+        <button type="button" @click=${() => (this.showList = !this.showList)}>${this.showList ? t("Hide list") : t("All scenes ({n})", { n: set.scenes.length })}</button>
       </div>
-      <div class="slist">
-        ${set.scenes.map((s, i) => {
-          const sum = sceneSummary(s);
-          const prio = s.prio ?? DEFAULT_PRIO[s.kind];
-          return html`<div class="sitem ${s.id === this.selId ? "sel" : ""}" tabindex="0" @click=${() => this.selectScene(s.id)}
+      <div class="slist" role="listbox" aria-label=${t("Scenes")}>
+        ${set.scenes.map(
+          (s) => html`<div class="sitem k-${s.kind} ${s.id === this.selId ? "sel" : ""}" role="option" aria-selected=${s.id === this.selId} tabindex="0" @click=${() => this.selectScene(s.id)}
               @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.selectScene(s.id)}>
-            <div class="t"><span class="name">${s.name || `#${s.id}`}</span><span class="tag">${KIND_LABEL[s.kind]?.() ?? s.kind}</span></div>
-            <div class="sub">${t("{n} lamps", { n: sum.lamps })}${prio !== undefined ? ` · ${t("priority")} ${prio}` : ""}${sum.yields ? ` · ${t("{n} may be overridden", { n: sum.yields })}` : ""}</div>
-            ${s.id === this.selId
-              ? html`<div class="row" style="margin-top:6px" @click=${(e: Event) => e.stopPropagation()}>
-                  <button type="button" class="icon" title=${t("Move up")} aria-label=${t("Move up")} ?disabled=${i === 0} @click=${() => this.edit(moveScene(set, i, -1))}>↑</button>
-                  <button type="button" class="icon" title=${t("Move down")} aria-label=${t("Move down")} ?disabled=${i === set.scenes.length - 1} @click=${() => this.edit(moveScene(set, i, 1))}>↓</button>
-                  <button type="button" title=${t("Duplicate scene")} @click=${() => this.duplicate(set, s.id)}>${t("Duplicate")}</button>
-                  <button type="button" title=${t("Remove scene")} @click=${() => this.dropScene(set, s.id)}>${t("Delete")}</button>
-                </div>`
-              : nothing}
-          </div>`;
-        })}
+            <span class="dot"></span><span class="name">${this.sceneName(s)}</span>
+            <span class="sub">${this.whenLine(set, s)}${s.kind === "time" && s.active === false ? ` · ${t("switched off")}` : ""} · ${t("{n} lamps", { n: Object.keys(s.lamps).length })}</span>
+          </div>`,
+        )}
       </div>
-      ${this.renderAuto(set)}`;
+      <div class="row addrow"><button type="button" @click=${() => this.addNew(set)}>+ ${t("New scene")}</button></div>`;
   }
 
   private addNew(set: SceneSet): void {
     const next = addScene(set);
     this.edit(next);
     this.selectScene(next.scenes[next.scenes.length - 1].id);
+    this.setupOpen = true; // (a new scene starts with "when does it run")
   }
 
   private duplicate(set: SceneSet, id: number): void {
@@ -387,118 +629,590 @@ export class YaacSceneWindow extends LitElement {
     const next = removeScene(set, id);
     this.edit(next);
     this.selectScene(next.scenes[0]?.id ?? 0);
+    this.showList = true;
   }
 
-  private renderAuto(set: SceneSet) {
-    const autos = autoScenes(set);
-    return html`<div class="auto"><h3>${t("Automatic scene per house mode")}</h3>
-      ${HOUSE_MODES.map(
-        (m) => html`<label>${HOUSE_LABEL[m]()}
-          <select @change=${(e: Event) => this.edit(setAuto(set, m, Number((e.target as HTMLSelectElement).value)))}>
-            <option value="0" ?selected=${(set.auto_scene[m] ?? 0) === 0}>${t("none")}</option>
-            ${autos.map((a) => html`<option value=${a.id} ?selected=${set.auto_scene[m] === a.id}>${a.name || `#${a.id}`}</option>`)}
-          </select></label>`,
-      )}</div>`;
-  }
+  // -- scene setup -----------------------------------------------------------------------------------------
 
-  // -- selected scene --------------------------------------------------------------------------------------
-
-  private renderScene(set: SceneSet, s: Scene, lamps: LampInfo[], learned: ReturnType<typeof learnedOf>) {
-    const prio = s.prio ?? DEFAULT_PRIO[s.kind];
-    return html`
+  private renderSetup(set: SceneSet, s: Scene) {
+    const i = set.scenes.findIndex((x) => x.id === s.id);
+    return html`<div class="setup k-${s.kind}">
       <div class="row">
-        <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" style="min-width:10em;flex:1 1 10em" aria-label=${t("Scene name")} .value=${s.name ?? ""}
+        <input class="name" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label=${t("Scene name")} placeholder=${t("Scene name")} .value=${s.name ?? ""}
           @change=${(e: Event) => this.edit(renameScene(set, s.id, (e.target as HTMLInputElement).value))} />
-        <select aria-label=${t("Kind")} @change=${(e: Event) => { this.releaseAll(); this.edit(setKind(set, s.id, (e.target as HTMLSelectElement).value as Kind)); }}>
-          ${KINDS.map((k) => html`<option value=${k} ?selected=${s.kind === k}>${KIND_LABEL[k]()}</option>`)}
-        </select>
-        ${s.kind !== "base"
-          ? html`<label>${t("Priority")}<input type="number" step="1" .value=${prio === undefined ? "" : String(prio)} title=${t("Priority (empty: default of the kind)")}
-              @change=${(e: Event) => {
-                const v = (e.target as HTMLInputElement).value.trim();
-                this.edit(setPrio(set, s.id, v === "" ? null : Number(v)));
-              }} /></label>`
-          : nothing}
-        <span class="muted">#${s.id}</span>
+        <button type="button" class="icon" title=${t("Move up")} aria-label=${t("Move up")} ?disabled=${i === 0} @click=${() => this.edit(moveScene(set, i, -1))}>↑</button>
+        <button type="button" class="icon" title=${t("Move down")} aria-label=${t("Move down")} ?disabled=${i === set.scenes.length - 1} @click=${() => this.edit(moveScene(set, i, 1))}>↓</button>
+        <button type="button" title=${t("Duplicate scene")} @click=${() => this.duplicate(set, s.id)}>${t("Duplicate")}</button>
+        <button type="button" class="danger" title=${t("Remove scene")} @click=${() => this.dropScene(set, s.id)}>${t("Delete")}</button>
       </div>
-      ${s.kind === "time" ? this.renderTimeHead(set, s) : nothing}
-      ${s.kind === "base" ? html`<div class="muted">${t("A base scene sends no claims; its lamp entries are ignored.")}</div>` : nothing}
-      ${lamps.length === 0 ? html`<div class="muted">${t("No LAMP blocks among the targets yet; link them above.")}</div>` : nothing}
-      <div class="cards">${lamps.map((l) => this.renderCard(set, s, l, learned))}</div>`;
+      <div class="summary">
+        <button type="button" class="flat fold" id="when" aria-expanded=${this.setupOpen} @click=${() => (this.setupOpen = !this.setupOpen)}>${chev(this.setupOpen)} ${t("When does this scene run?")}</button>
+        ${this.setupOpen ? nothing : html`<span class="dot"></span><span>${this.whenLine(set, s, true)}</span>${this.renderRankLine(set, s)}`}
+      </div>
+      ${this.setupOpen ? this.renderWhen(set, s) : nothing}
+    </div>`;
   }
 
-  private renderTimeHead(set: SceneSet, s: Scene) {
+  private renderWhen(set: SceneSet, s: Scene) {
+    return html`
+      <div class="whens" role="radiogroup" aria-labelledby="when">
+        ${WHEN_ORDER.filter((k) => (KINDS as readonly string[]).includes(k)).map(
+          (k) => html`<button type="button" role="radio" aria-checked=${s.kind === k} class="when k-${k} ${s.kind === k ? "sel" : ""}" @click=${() => this.setWhen(set, s, k)}>
+            <b><span class="dot"></span>${WHEN[k].title()}</b><span>${WHEN[k].text()}</span>
+          </button>`,
+        )}
+      </div>
+      <div class="boxes">
+        ${s.kind === "auto" ? this.renderModes(set, s) : nothing}
+        ${s.kind === "time" ? this.renderSchedule(set, s) : nothing}
+        ${s.kind !== "base" ? this.renderRank(set, s) : nothing}
+      </div>`;
+  }
+
+  private setWhen(set: SceneSet, s: Scene, kind: Kind): void {
+    if (s.kind === kind) return;
+    this.releaseAll();
+    this.pick = null;
+    this.view = null;
+    this.edit(setKind(set, s.id, kind));
+  }
+
+  private renderModes(set: SceneSet, s: Scene) {
+    const mine = modesOf(set, s.id);
+    return html`<div class="box">
+      <h3>${t("In which house modes?")}</h3>
+      <div class="chips">
+        ${HOUSE_MODES.map((m) => {
+          const owner = set.scenes.find((x) => x.id === set.auto_scene[m] && x.id !== s.id);
+          return html`<label class="chip" title=${owner ? t("Now: {name}. Ticking it moves this house mode here.", { name: this.sceneName(owner) }) : ""}>
+            <input type="checkbox" .checked=${mine.includes(m)} @change=${(e: Event) => this.edit(setMode(set, s.id, m, (e.target as HTMLInputElement).checked))} />
+            ${HOUSE_LABEL[m]()}${owner ? html`<span class="muted">(${this.sceneName(owner)})</span>` : nothing}</label>`;
+        })}
+      </div>
+      <div class="help">${mine.length
+        ? t("Each house mode has one automatic scene. A mode shown with another scene's name belongs to that scene now.")
+        : t("Tick at least one house mode, else this scene never comes on.")}</div>
+    </div>`;
+  }
+
+  private renderSchedule(set: SceneSet, s: Scene) {
     const anchor = anchorOf(s);
-    return html`<div class="row">
-      <label>${t("Time axis")}
-        <select @change=${(e: Event) => this.edit(setAnchor(set, s.id, (e.target as HTMLSelectElement).value as Anchor))}>
-          ${ANCHORS.map((a) => html`<option value=${a} ?selected=${anchor === a}>${a === "clock" ? t("Clock time") : a === "sunset" ? t("Relative to sunset") : t("After a start trigger")}</option>`)}
-        </select></label>
-      ${anchor === "trigger"
-        ? html`<label title=${t("The curve starts at the first rising edge of the START input inside this window, once per day.")}>${t("Start window from")}
-            <input type="text" placeholder="00:00" style="width:5em" .value=${windowOf(s).from}
-              @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), from: (e.target as HTMLInputElement).value }))} /></label>
-          <label>${t("to")}
-            <input type="text" placeholder="24:00" style="width:5em" .value=${windowToSun(windowOf(s).to) ? "" : windowOf(s).to} ?disabled=${windowToSun(windowOf(s).to)}
-              @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), to: (e.target as HTMLInputElement).value }))} /></label>
-          <label title=${t("Wire the sunrise to the RISE input of the manager.")}><input type="checkbox" .checked=${windowToSun(windowOf(s).to)}
-            @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), to: (e.target as HTMLInputElement).checked ? "sunrise" : "" }))} /> ${t("until sunrise (RISE input)")}</label>`
-        : nothing}
-      <label>${t("Days")}<input type="text" placeholder="Mo-Fr" style="width:7em" .value=${typeof s.days === "string" ? s.days : ""}
-        @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "days", (e.target as HTMLInputElement).value.trim()))} /></label>
-      <label><input type="checkbox" .checked=${s.active !== false} @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "active", (e.target as HTMLInputElement).checked))} /> ${t("Active")}</label>
-    </div>`;
-  }
-
-  private renderCard(set: SceneSet, s: Scene, l: LampInfo, learned: ReturnType<typeof learnedOf>) {
-    const e = s.lamps[l.lamp];
-    const curve = s.kind === "time";
-    const card = cardOf(curve && isCurve(e) ? undefined : e);
-    const state = e ? (isCurve(e) ? "level" : card.state) : "none";
-    const cur = l.entity ? levelFromState(this.states[l.entity]) : null;
-    const col = swatch(e);
-    const setState = (st: "none" | "off" | "level") => {
-      if (curve) {
-        this.edit(setCellState(set, s.id, l.lamp, st === "level" ? "curve" : st), l.lamp, st === "off" ? { bri: 0 } : null);
-        this.pick = null;
-      } else {
-        const fresh = setCellState(set, s.id, l.lamp, st);
-        this.edit(fresh, l.lamp, previewLevel(fresh.scenes.find((x) => x.id === s.id)?.lamps[l.lamp]));
-      }
-    };
-    return html`<div class="card ${this.active === l.lamp ? "act" : ""}" @pointerdown=${() => this.activate(s, l.lamp)} @focusin=${() => this.activate(s, l.lamp)}>
-      <h4>${col ? html`<span class="sw" style="background:${col}"></span>` : nothing}${l.name}
-        ${l.known ? nothing : html`<span class="err">${t("This lamp is not among the targets")}</span>`}
-        ${isLearned(learned, s.id, l.lamp) ? html`<span class="badge" title=${levelText(learned[String(s.id)]?.[l.lamp] as Level)}>${t("learned")}</span>` : nothing}
-        ${isLearned(learned, s.id, l.lamp) && this.clearLearned
-          ? html`<button type="button" @click=${() => void this.clearLearned!(s.id, l.lamp)}>${t("Reset learned")}</button>` : nothing}</h4>
+    const w = windowOf(s);
+    return html`<div class="box">
       <div class="row">
-        <span class="seg">
-          <button type="button" class=${state === "none" ? "on" : ""} @click=${() => setState("none")}>${t("Not in scene")}</button>
-          <button type="button" class=${state === "off" ? "on" : ""} @click=${() => setState("off")}>${t("Off")}</button>
-          <button type="button" class=${state === "level" ? "on" : ""} @click=${() => setState("level")}>${curve ? t("Curve") : t("Level")}</button>
+        <h3>${t("Time axis")}</h3>
+        <span class="seg" role="radiogroup" aria-label=${t("Time axis")}>
+          ${ANCHORS.map((a) => html`<button type="button" role="radio" aria-checked=${anchor === a} class=${anchor === a ? "on" : ""} @click=${() => this.setAxis(set, s, a)}>${ANCHOR_LABEL[a]()}</button>`)}
         </span>
-        ${s.kind === "base" ? nothing : html`<button type="button" ?disabled=${!cur} title=${cur ? t("Take the lamp's current brightness and colour") : t("The lamp's state is not available (no entity or unavailable)")}
-          @click=${() => cur && this.likeNow(set, s, l.lamp, cur)}>${t("Like now")}</button>`}
       </div>
-      ${state === "off" ? html`<div class="muted">${t("The scene switches the lamp off.")}</div>` : nothing}
-      ${state === "none" ? html`<div class="muted">${t("The lamp is not touched by this scene.")}</div>` : nothing}
-      ${curve && e && isCurve(e) ? this.renderCurve(set, s, l, cur) : nothing}
-      ${!curve && state === "level" ? this.renderLevel(set, s, l, card) : nothing}
-      ${!curve && (state === "off" || state === "level") && s.kind === "manual"
-        ? html`<div class="row"><label title=${t("An automatic scene (for example motion) of any manager wins over this lamp while it is active; afterwards this level returns.")}>
-            <input type="checkbox" .checked=${card.yield} @change=${(ev: Event) => this.setCardOf(set, s, l.lamp, patchCard(card, { yield: (ev.target as HTMLInputElement).checked }))} /> ${t("Automation may override")}</label></div>`
+      <div class="help">${ANCHOR_HELP[anchor]()}</div>
+      <div class="row">
+        ${anchor === "trigger"
+          ? html`<label title=${t("The curve starts at the first rising edge of the START input inside this window, once per day.")}>${t("Start window from")}
+              <input type="text" placeholder="00:00" style="width:5em" .value=${w.from} @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...w, from: (e.target as HTMLInputElement).value }))} /></label>
+            <label>${t("to")}
+              <input type="text" placeholder="24:00" style="width:5em" .value=${windowToSun(w.to) ? "" : w.to} ?disabled=${windowToSun(w.to)}
+                @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...w, to: (e.target as HTMLInputElement).value }))} /></label>
+            <label title=${t("Wire the sunrise to the RISE input of the manager.")}><input type="checkbox" .checked=${windowToSun(w.to)}
+              @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...w, to: (e.target as HTMLInputElement).checked ? "sunrise" : "" }))} /> ${t("until sunrise (RISE input)")}</label>`
+          : nothing}
+        <label title=${t("Weekdays the scene runs on, for example Mo-Fr or Sa,So; empty = every day.")}>${t("Days")}<input type="text" placeholder=${t("every day")} style="width:7em" .value=${typeof s.days === "string" ? s.days : ""}
+          @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "days", (e.target as HTMLInputElement).value.trim()))} /></label>
+        <label><input type="checkbox" .checked=${s.active !== false} @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "active", (e.target as HTMLInputElement).checked))} /> ${t("Schedule switched on")}</label>
+      </div>
+    </div>`;
+  }
+
+  private setAxis(set: SceneSet, s: Scene, anchor: Anchor): void {
+    this.view = null;
+    this.pick = null;
+    this.edit(setLanesAnchor(set, s.id, anchor));
+  }
+
+  /** "If several scenes want the same lamp": who this scene wins over and loses to, stronger / weaker instead of a number. */
+  private renderRank(set: SceneSet, s: Scene) {
+    const std = DEFAULT_PRIO[s.kind];
+    return html`<div class="box">
+      <div class="row">
+        <h3 style="flex:1 1 14em">${t("If several scenes want the same lamp")}</h3>
+        <button type="button" ?disabled=${prioStep(set, s.id, -1) === null} title=${t("Move this scene below the next weaker one")} @click=${() => this.edit(stepPrio(set, s.id, -1))}>▼ ${t("Weaker")}</button>
+        <button type="button" ?disabled=${prioStep(set, s.id, 1) === null} title=${t("Move this scene above the next stronger one")} @click=${() => this.edit(stepPrio(set, s.id, 1))}>▲ ${t("Stronger")}</button>
+        <button type="button" ?disabled=${s.prio === undefined} title=${t("Back to the usual strength: by hand beats automatic, automatic beats a schedule")} @click=${() => this.edit(setPrio(set, s.id, null))}>${t("Standard")}</button>
+      </div>
+      <div class="rank">${this.renderRankLine(set, s)}</div>
+      <div class="help">${t("Usual order: by hand beats automatic, automatic beats a schedule.")}
+        <span title=${t("Priority (empty: default of the kind)")}>${t("Strength {n}", { n: prioOf(s) })}${std !== undefined && s.prio !== undefined && s.prio !== std ? ` (${t("standard {n}", { n: std })})` : ""}</span></div>
+    </div>`;
+  }
+
+  private renderRankLine(set: SceneSet, s: Scene) {
+    if (s.kind === "base") return nothing;
+    const st = standing(set, s.id);
+    const names = (list: Scene[]) => list.map((x) => this.sceneName(x)).join(", ");
+    if (!st.wins.length && !st.loses.length && !st.tie.length) return html`<span class="muted">${t("No other scene uses the lamps of this scene.")}</span>`;
+    return html`${st.wins.length ? html`<span><b>${t("Wins over:")}</b> ${names(st.wins)}</span>` : nothing}
+      ${st.loses.length ? html`<span><b>${t("Loses to:")}</b> ${names(st.loses)}</span>` : nothing}
+      ${st.tie.length ? html`<span><b>${t("Equal to:")}</b> ${names(st.tie)} <span class="muted">(${t("the one started last wins")})</span></span>` : nothing}`;
+  }
+
+  private renderRivals(list: Rival[]) {
+    return list.map(
+      (r) => html`<span class="tag k-${r.scene.kind} ${r.relation}" title=${r.relation === "wins"
+        ? t("This scene wins over {name} on this lamp.", { name: this.sceneName(r.scene) })
+        : r.relation === "loses"
+          ? t("{name} wins on this lamp while it is active.", { name: this.sceneName(r.scene) })
+          : t("Equal to {name}: the one started last wins.", { name: this.sceneName(r.scene) })}>
+        ${r.relation === "wins" ? "▲" : r.relation === "loses" ? "▼" : "="} ${this.sceneName(r.scene)}</span>`,
+    );
+  }
+
+  // -- timeline (scheduled scenes) -------------------------------------------------------------------------
+
+  private axis(s: Scene): Axis {
+    const anchor = anchorOf(s);
+    const range = this.view ?? fitRange(s);
+    const narrow = this.tlW > 0 && this.tlW < NARROW;
+    const w = Math.max(120, (this.tlW || 900) - (narrow ? 0 : HEAD_W));
+    const span = range[1] - range[0];
+    return { anchor, range, w, X: (tt) => ((tt - range[0]) / span) * w, unX: (px) => range[0] + (px / w) * span };
+  }
+
+  private tickLabel(v: number, anchor: Anchor): string {
+    if (v === 0 && anchor === "sunset") return t("Sunset");
+    if (v === 0 && anchor === "trigger") return t("Start signal");
+    return timeText(v, anchor);
+  }
+
+  /** The ticks of the axis that lie on it (a clock or trigger axis has no minutes before 0). */
+  private axTicks(ax: Axis): number[] {
+    const [lo, hi] = T_RANGE[ax.anchor];
+    return ticks(ax.range, Math.max(3, Math.floor(ax.w / 80))).filter((v) => v >= lo && v <= hi);
+  }
+
+  private renderGrid(ax: Axis, h: number) {
+    const now = new Date();
+    const nowT = now.getHours() * 60 + now.getMinutes();
+    return svg`${this.axTicks(ax).map((v) => svg`<line class="grid" x1=${ax.X(v)} x2=${ax.X(v)} y1="0" y2=${h}></line>`)}
+      ${ax.anchor !== "clock" ? svg`<line class="zero" x1=${ax.X(0)} x2=${ax.X(0)} y1="0" y2=${h}></line>` : svg`<line class="now" x1=${ax.X(nowT)} x2=${ax.X(nowT)} y1="0" y2=${h}></line>`}`;
+  }
+
+  private renderRuler(s: Scene, ax: Axis) {
+    const zoom = (f: number) => (this.view = zoomRange(ax.range, f, (ax.range[0] + ax.range[1]) / 2, ax.anchor));
+    return html`<div class="tlrow ruler">
+      <div class="lh">
+        <button type="button" class="icon" title=${t("Zoom out")} aria-label=${t("Zoom out")} @click=${() => zoom(1.6)}>−</button>
+        <button type="button" class="icon" title=${t("Zoom in")} aria-label=${t("Zoom in")} @click=${() => zoom(1 / 1.6)}>+</button>
+        <button type="button" ?disabled=${this.view === null} title=${t("Show the whole scene")} @click=${() => (this.view = null)}>${t("Fit")}</button>
+        <span class="muted">${ANCHOR_LABEL[ax.anchor]()}</span>
+      </div>
+      <svg class="lane rule" width=${ax.w} height=${RULER_H} viewBox="0 0 ${ax.w} ${RULER_H}" role="img" aria-label=${t("Time axis; drag to move, Ctrl + wheel to zoom")}
+        @pointerdown=${(e: PointerEvent) => {
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+          this.pan = { pid: e.pointerId, x: e.clientX, from: ax.range };
+        }}
+        @pointermove=${(e: PointerEvent) => {
+          if (!this.pan || this.pan.pid !== e.pointerId) return;
+          const span = this.pan.from[1] - this.pan.from[0];
+          this.view = panRange(this.pan.from, (-(e.clientX - this.pan.x) / ax.w) * span, ax.anchor);
+        }}
+        @pointerup=${() => (this.pan = null)} @pointercancel=${() => (this.pan = null)}>
+        ${this.renderGrid(ax, RULER_H)}
+        ${this.axTicks(ax).map((v) => svg`<text x=${ax.X(v) + 4} y="17">${this.tickLabel(v, ax.anchor)}</text>`)}
+      </svg>
+    </div>`;
+  }
+
+  private onWheel(e: WheelEvent, s: Scene): void {
+    const ax = this.axis(s);
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const px = e.clientX - box.left - (box.width - ax.w);
+      this.view = zoomRange(ax.range, e.deltaY > 0 ? 1.2 : 1 / 1.2, ax.unX(px), ax.anchor);
+    } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      e.preventDefault();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      this.view = panRange(ax.range, (d / ax.w) * (ax.range[1] - ax.range[0]), ax.anchor);
+    }
+  }
+
+  private renderTimeline(set: SceneSet, s: Scene, lamps: LampInfo[], learned: ReturnType<typeof learnedOf>) {
+    const ax = this.axis(s);
+    const inScene = lamps.filter((l) => lanesOf(s.lamps[l.lamp], ax.anchor));
+    const rest = lamps.filter((l) => !inScene.includes(l));
+    return html`<div class="tl ${this.tlW > 0 && this.tlW < NARROW ? "narrow" : ""}" @wheel=${(e: WheelEvent) => this.onWheel(e, s)}>
+        ${this.renderRuler(s, ax)}
+        ${inScene.map((l, k) => this.renderLamp(set, s, l, k, ax, learned))}
+        ${inScene.length === 0 ? html`<div class="adds muted">${t("No lamp follows this schedule yet. Add one below.")}</div>` : nothing}
+        ${rest.length
+          ? html`<div class="adds"><span class="muted">${t("Add a lamp:")}</span>
+              ${rest.map((l) => html`<button type="button" @click=${() => { this.edit(addLaneLamp(set, s.id, l.lamp)); this.view = null; }}>+ ${l.name}</button>`)}</div>`
+          : nothing}
+      </div>
+      <div class="help">${t("Click a line to add a point, drag a point to move it, double-click it to remove it. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.")}</div>`;
+  }
+
+  private renderLamp(set: SceneSet, s: Scene, l: LampInfo, k: number, ax: Axis, learned: ReturnType<typeof learnedOf>) {
+    const lanes = lanesOf(s.lamps[l.lamp], ax.anchor)!;
+    const closed = this.folded.has(l.lamp);
+    const gh = ghosts(set, s.id, l.lamp);
+    const others = rivals(set, s.id, l.lamp);
+    return html`<div class="lampbar" @pointerdown=${() => this.activate(l.lamp)}>
+        <button type="button" class="icon flat" aria-expanded=${!closed} title=${closed ? t("Show the lanes") : t("Hide the lanes")} aria-label=${closed ? t("Show the lanes") : t("Hide the lanes")}
+          @click=${() => this.toggle(l.lamp)}>${chev(!closed)}</button>
+        <span class="title">${l.name}</span>
+        ${l.known ? nothing : html`<span class="err">${t("This lamp is not among the targets")}</span>`}
+        ${this.renderRivals(others)}
+        ${isLearned(learned, s.id, l.lamp) ? html`<span class="badge" title=${levelText(learned[String(s.id)]?.[l.lamp] as Level)}>${t("learned")}</span>` : nothing}
+        ${isLearned(learned, s.id, l.lamp) && this.clearLearned ? html`<button type="button" @click=${() => void this.clearLearned!(s.id, l.lamp)}>${t("Reset learned")}</button>` : nothing}
+        <span class="grow"></span>
+        <button type="button" class="flat danger" title=${t("The lamp is not touched by this scene.")} @click=${() => { this.pick = null; this.edit(removeLamp(set, s.id, l.lamp), l.lamp, null); }}>${t("Remove from scene")}</button>
+      </div>
+      ${closed
+        ? html`<div class="tlrow"><div class="lh"><span class="muted">${this.lampSummary(lanes, ax.anchor)}</span></div>${this.renderMini(lanes, k, ax)}</div>`
+        : html`${this.renderLane(set, s, l, k, "bri", lanes, gh, ax)}${this.renderLane(set, s, l, k, "colour", lanes, gh, ax)}`}`;
+  }
+
+  private lampSummary(lanes: Lanes, anchor: Anchor): string {
+    const span = lanesSpan(lanes, axisOf(anchor));
+    return span ? `${timeText(span[0], anchor)} – ${timeText(span[1], anchor)}` : "";
+  }
+
+  /** A folded lamp: its colour as a band, its brightness as a line on it. */
+  private renderMini(lanes: Lanes, k: number, ax: Axis) {
+    const tOf = axisOf(ax.anchor);
+    const [from, to] = lanesSpan(lanes, tOf) ?? ax.range;
+    const Y = (b: number) => MINI_H - 4 - (b / 100) * (MINI_H - 8);
+    const stops = colourStops(lanes.colour ?? [], tOf, from, to);
+    return svg`<svg class="lane" width=${ax.w} height=${MINI_H} viewBox="0 0 ${ax.w} ${MINI_H}" aria-hidden="true">
+      <defs><linearGradient id="m${k}" gradientUnits="userSpaceOnUse" x1=${ax.X(from)} x2=${ax.X(to)} y1="0" y2="0">${stops.map((st) => svg`<stop offset=${st.offset} stop-color=${st.css}></stop>`)}</linearGradient></defs>
+      ${this.renderGrid(ax, MINI_H)}
+      <rect class="strip" x=${ax.X(from)} y="3" width=${Math.max(1, ax.X(to) - ax.X(from))} height=${MINI_H - 6} rx="4" fill=${stops.length ? `url(#m${k})` : "var(--yaac-surface-2)"} opacity="0.55"></rect>
+      ${briSegments(lanes.bri ?? [], tOf, ax.X, Y, from, to).map((sg) => svg`<path class="line ${sg.soft ? "soft" : ""}" d=${sg.d}></path>`)}
+    </svg>`;
+  }
+
+  private laneValue(lanes: Lanes, lane: LaneName, lamp: string, ax: Axis): string {
+    const pts = lane === "bri" ? lanes.bri : lanes.colour;
+    if (!pts?.length) return lane === "bri" ? t("keeps its brightness") : t("keeps its colour");
+    const p = this.pick && this.pick.lamp === lamp && this.pick.lane === lane ? pts[this.pick.i] : undefined;
+    if (!p) return pts.length === 1 ? t("1 point") : t("{n} points", { n: pts.length });
+    const when = this.tickLabel(Math.round(axisOf(ax.anchor)(p)), ax.anchor);
+    if (lane === "colour") return `${when} · ${this.colourText(colourOf(p as ColPoint))}`;
+    const b = (p as BriPoint).bri;
+    return `${when} · ${b === KEEP ? t("keeps its brightness") : b === null ? t("from the current level") : `${b} %`}`;
+  }
+
+  private colourText(c: Colour | null): string {
+    if (!c) return "";
+    return "ct" in c ? `${Math.round(c.ct)} K` : "hs" in c ? `${Math.round(c.hs[0])}° / ${Math.round(c.hs[1])} %` : rgbHex(c.rgb);
+  }
+
+  private renderLane(set: SceneSet, s: Scene, l: LampInfo, k: number, lane: LaneName, lanes: Lanes, gh: Ghost[], ax: Axis) {
+    const key = `${l.lamp}/${lane}`;
+    const closed = this.folded.has(key);
+    const pts = (lane === "bri" ? lanes.bri : lanes.colour) ?? [];
+    const on = pts.length > 0;
+    const label = lane === "bri" ? t("Brightness") : t("Colour");
+    const tOf = axisOf(ax.anchor);
+    const canOff = lane === "bri" ? true : (lanes.bri?.length ?? 0) >= 2;
+    const picked = this.pick && this.pick.lamp === l.lamp && this.pick.lane === lane && pts[this.pick.i] ? this.pick.i : -1;
+    return html`<div class="tlrow" @pointerdown=${() => this.activate(l.lamp)}>
+        <div class="lh">
+          <button type="button" class="icon flat" aria-expanded=${!closed} title=${closed ? t("Open the lane") : t("Fold the lane")} aria-label=${closed ? t("Open the lane") : t("Fold the lane")}
+            @click=${() => this.toggle(key)}>${chev(!closed)}</button>
+          <span class="lname">${label}</span>
+          <label class="chk" title=${lane === "bri"
+            ? t("Off: this scene changes only the colour; the lamp keeps its brightness and is never switched on.")
+            : t("Off: this scene changes only the brightness; the lamp keeps its colour.")}>
+            <input type="checkbox" .checked=${on} ?disabled=${on && !canOff} aria-label=${t("{lane} is set by this scene", { lane: label })}
+              @change=${(e: Event) => { this.pick = null; this.edit(setLaneOn(set, s.id, l.lamp, lane, (e.target as HTMLInputElement).checked)); }} /></label>
+          <button type="button" class="icon" ?disabled=${!on} title=${t("Add a point")} aria-label=${t("Add a point")}
+            @click=${() => this.addAt(s, l, lane, gapMiddle(pts, tOf, lanesSpan(lanes, tOf) ?? ax.range))}>+</button>
+          <span class="val">${this.laneValue(lanes, lane, l.lamp, ax)}</span>
+        </div>
+        ${closed ? this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, true) : this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, false)}
+      </div>
+      ${picked >= 0 && !closed ? this.renderInspector(set, s, l, lane, picked, lanes, ax.anchor) : nothing}`;
+  }
+
+  private local(ev: MouseEvent, el: Element): { x: number; y: number } {
+    const b = (el.closest("svg") as SVGSVGElement).getBoundingClientRect();
+    return { x: ev.clientX - b.left, y: ev.clientY - b.top };
+  }
+
+  private renderLaneSvg(s: Scene, l: LampInfo, k: number, lane: LaneName, lanes: Lanes, gh: Ghost[], ax: Axis, mini: boolean) {
+    const tOf = axisOf(ax.anchor);
+    const [from, to] = lanesSpan(lanes, tOf) ?? ax.range;
+    const h = mini ? MINI_H : lane === "bri" ? BRI_H : COL_H;
+    const pad = mini ? 4 : PAD_Y;
+    const Y = (b: number) => h - pad - (b / 100) * (h - 2 * pad);
+    const unY = (py: number) => ((h - pad - py) / (h - 2 * pad)) * 100;
+    const coarse = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+    const r = coarse ? 8 : 6;
+    const add = (ev: MouseEvent) => {
+      if (Date.now() < this.noAddUntil) return;
+      const p = this.local(ev, ev.currentTarget as Element);
+      this.addAt(s, l, lane, snap(ax.unX(p.x), ev.altKey ? 1 : 5), lane === "bri" ? unY(p.y) : undefined);
+    };
+    const sel = (i: number) => this.pick !== null && this.pick.lamp === l.lamp && this.pick.lane === lane && this.pick.i === i;
+    const point = (p: BriPoint | ColPoint, i: number, cx: number, cy: number, fill: string, soft: boolean) => svg`<g class="pt ${sel(i) ? "sel" : ""} ${soft ? "soft" : ""} ${p.at !== undefined && ax.anchor === "sunset" ? "clock" : ""}"
+        tabindex="0" role="slider" aria-label=${t("Point {n} of {lane}, {lamp}", { n: i + 1, lane: lane === "bri" ? t("Brightness") : t("Colour"), lamp: l.name })}
+        aria-valuetext=${`${this.tickLabel(Math.round(tOf(p)), ax.anchor)}${lane === "bri" && typeof (p as BriPoint).bri === "number" ? `, ${(p as BriPoint).bri} %` : ""}`}
+        @dblclick=${(ev: Event) => ev.stopPropagation()} @click=${(ev: Event) => ev.stopPropagation()}
+        @keydown=${(ev: KeyboardEvent) => this.onPointKey(ev, s, l, lane, i)}
+        @pointerdown=${(ev: PointerEvent) => this.onPointDown(ev, s, l, lane, i)}
+        @pointermove=${(ev: PointerEvent) => this.onPointMove(ev, s, l, lane, i, ax, unY)}
+        @pointerup=${() => (this.drag = null)} @pointercancel=${() => (this.drag = null)}>
+        <circle class="halo" cx=${cx} cy=${cy} r=${r + 8}></circle><circle class="knob" cx=${cx} cy=${cy} r=${r} style=${fill ? `fill:${fill}` : ""}></circle></g>`;
+    const ghostsSvg = mini ? nothing : gh.map((g, gi) => {
+      const x0 = ax.X(g.span[0]);
+      const x1 = ax.X(g.span[1]);
+      const over = g.relation === "loses";
+      const text = `${this.sceneName(g.scene)}${g.approx ? " ≈" : ""} · ${over ? t("wins here") : g.relation === "tie" ? t("equal") : t("loses here")}`;
+      return svg`<rect class="gspan ${over ? "over" : ""}" x=${x0} y="0" width=${Math.max(1, x1 - x0)} height=${h}><title>${text}</title></rect>
+        ${lane === "bri"
+          ? svg`${briSegments(g.lanes.bri ?? [], g.tOf, ax.X, Y, g.span[0], g.span[1]).map((sg) => svg`<path class="ghost" d=${sg.d}></path>`)}
+              <text class="glabel ${over ? "over" : ""}" x=${Math.max(4, x0 + 4)} y=${11 + gi * 11}>${text}</text>`
+          : svg`<defs><linearGradient id="g${k}_${gi}" gradientUnits="userSpaceOnUse" x1=${x0} x2=${x1} y1="0" y2="0">${colourStops(g.lanes.colour ?? [], g.tOf, g.span[0], g.span[1]).map((st) => svg`<stop offset=${st.offset} stop-color=${st.css}></stop>`)}</linearGradient></defs>
+              ${g.lanes.colour?.length ? svg`<rect x=${x0} y=${h - 6 - gi * 5} width=${Math.max(1, x1 - x0)} height="4" rx="2" fill="url(#g${k}_${gi})" opacity="0.8"></rect>` : nothing}`}`;
+    });
+    const frame = (body: unknown) => svg`<svg class="lane" width=${ax.w} height=${h} viewBox="0 0 ${ax.w} ${h}" role="group" aria-label=${t("{lane} of {lamp} over the time axis", { lane: lane === "bri" ? t("Brightness") : t("Colour"), lamp: l.name })}
+        @dblclick=${mini ? undefined : add}>
+        <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="color-mix(in srgb, var(--yaac-error) 7%, transparent)"></rect><line x1="0" y1="0" x2="0" y2="7" stroke="var(--yaac-error)" stroke-width="1.5" opacity="0.28"></line></pattern></defs>
+        ${this.renderGrid(ax, h)}${ghostsSvg}${body}</svg>`;
+    if (lane === "bri") {
+      const pts = lanes.bri ?? [];
+      if (!pts.length) return frame(svg`<text class="off" x="10" y=${h / 2 + 4}>${t("The lamp keeps its brightness: this scene changes only the colour.")}</text>`);
+      const segs = briSegments(pts, tOf, ax.X, Y, from, to);
+      return frame(svg`
+        ${mini ? nothing : [0, 50, 100].map((b) => svg`<line class="grid h" x1="0" x2=${ax.w} y1=${Y(b)} y2=${Y(b)}></line><text x="3" y=${Y(b) + (b === 100 ? 10 : -2)}>${b} %</text>`)}
+        <path class="area" d=${briArea(pts, tOf, ax.X, Y, from, to)}></path>
+        ${segs.map((sg) => svg`<path class="line ${sg.soft ? "soft" : ""}" d=${sg.d}></path>`)}
+        ${mini ? nothing : segs.map((sg) => svg`<path class="hit" d=${sg.d} @click=${add}><title>${t("Click to add a point")}</title></path>`)}
+        ${mini ? nothing : pts.map((p, i) => point(p, i, ax.X(tOf(p)), Y(drawBriOf(pts, i)), "", typeof p.bri !== "number"))}`);
+    }
+    const pts = lanes.colour ?? [];
+    if (!pts.length) return frame(svg`<text class="off" x="10" y=${h / 2 + 4}>${t("The lamp keeps its colour: this scene changes only the brightness.")}</text>`);
+    const stops = colourStops(pts, tOf, from, to);
+    const top = mini ? 5 : 9;
+    const bh = mini ? MINI_H - 10 : COL_H - 22;
+    return frame(svg`
+      <defs><linearGradient id="c${k}" gradientUnits="userSpaceOnUse" x1=${ax.X(from)} x2=${ax.X(to)} y1="0" y2="0">${stops.map((st) => svg`<stop offset=${st.offset} stop-color=${st.css}></stop>`)}</linearGradient></defs>
+      <rect class="strip" x=${ax.X(from)} y=${top} width=${Math.max(1, ax.X(to) - ax.X(from))} height=${bh} rx="6" fill="url(#c${k})" style="cursor:copy" @click=${mini ? undefined : add}><title>${t("Click to add a point")}</title></rect>
+      ${mini ? nothing : pts.map((p, i) => point(p, i, ax.X(tOf(p)), top + bh / 2, colourCss(colourOf(p), ctColor), false))}`);
+  }
+
+  private addAt(s: Scene, l: LampInfo, lane: LaneName, tt: number, bri?: number): void {
+    const r = addLanePoint(this.set, s.id, l.lamp, lane, tt, bri);
+    if (!r) return;
+    this.pick = { lamp: l.lamp, lane, i: r.index };
+    this.edit(r.set, l.lamp, this.pointPreview(r.set, s.id, l, lane, r.index));
+  }
+
+  /** What the lamp shows at the time of a point (brightness and colour of both lanes there). */
+  private pointPreview(set: SceneSet, id: number, l: LampInfo, lane: LaneName, i: number): PreviewLevel | null {
+    const s = set.scenes.find((x) => x.id === id);
+    const lanes = s ? lanesOf(s.lamps[l.lamp], anchorOf(s)) : null;
+    const p = (lane === "bri" ? lanes?.bri : lanes?.colour)?.[i];
+    if (!s || !lanes || !p) return null;
+    const tOf = axisOf(anchorOf(s));
+    return levelAt(lanes, tOf(p), tOf, this.current(l)?.bri || 50);
+  }
+
+  private onPointDown(ev: PointerEvent, s: Scene, l: LampInfo, lane: LaneName, i: number): void {
+    ev.stopPropagation();
+    const key = `${l.lamp}/${lane}/${i}`;
+    const now = Date.now();
+    if (this.lastTap && this.lastTap.key === key && now - this.lastTap.at < DOUBLE_MS) {
+      this.lastTap = null;
+      this.noAddUntil = now + DOUBLE_MS + 150;
+      this.removePoint(s, l, lane, i);
+      return;
+    }
+    this.lastTap = { key, at: now };
+    (ev.currentTarget as Element).setPointerCapture(ev.pointerId);
+    this.drag = { lamp: l.lamp, lane, i, pid: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+    this.pick = { lamp: l.lamp, lane, i };
+    this.show(l.lamp, this.pointPreview(this.set, s.id, l, lane, i));
+  }
+
+  private onPointMove(ev: PointerEvent, s: Scene, l: LampInfo, lane: LaneName, i: number, ax: Axis, unY: (py: number) => number): void {
+    const d = this.drag;
+    if (!d || d.pid !== ev.pointerId || d.i !== i || d.lane !== lane || d.lamp !== l.lamp) return;
+    if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < DRAG_SLOP) return;
+    d.moved = true;
+    this.lastTap = null;
+    const p = this.local(ev, ev.currentTarget as Element);
+    const next = moveLanePoint(this.set, s.id, l.lamp, lane, i, snap(ax.unX(p.x), ev.altKey ? 1 : 5), lane === "bri" ? unY(p.y) : null);
+    if (next !== this.set) this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i));
+  }
+
+  private onPointKey(ev: KeyboardEvent, s: Scene, l: LampInfo, lane: LaneName, i: number): void {
+    const lanes = lanesOf(s.lamps[l.lamp], anchorOf(s));
+    const p = (lane === "bri" ? lanes?.bri : lanes?.colour)?.[i];
+    if (!p) return;
+    const tt = axisOf(anchorOf(s))(p);
+    const big = ev.shiftKey;
+    let next: SceneSet | null = null;
+    if (ev.key === "Delete" || ev.key === "Backspace") {
+      ev.preventDefault();
+      return this.removePoint(s, l, lane, i);
+    }
+    if (ev.key === "ArrowLeft") next = moveLanePoint(this.set, s.id, l.lamp, lane, i, tt - (big ? 1 : 5));
+    else if (ev.key === "ArrowRight") next = moveLanePoint(this.set, s.id, l.lamp, lane, i, tt + (big ? 1 : 5));
+    else if (lane === "bri" && typeof (p as BriPoint).bri === "number" && (ev.key === "ArrowUp" || ev.key === "ArrowDown"))
+      next = moveLanePoint(this.set, s.id, l.lamp, lane, i, null, ((p as BriPoint).bri as number) + (ev.key === "ArrowUp" ? 1 : -1) * (big ? 10 : 1));
+    else if (ev.key === "Enter" || ev.key === " ") this.pick = { lamp: l.lamp, lane, i };
+    if (!next) return;
+    ev.preventDefault();
+    this.pick = { lamp: l.lamp, lane, i };
+    this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i));
+  }
+
+  private removePoint(s: Scene, l: LampInfo, lane: LaneName, i: number): void {
+    const next = removeLanePoint(this.set, s.id, l.lamp, lane, i);
+    if (next === this.set) return;
+    this.pick = null;
+    this.drag = null;
+    this.edit(next, l.lamp, null);
+  }
+
+  private renderInspector(set: SceneSet, s: Scene, l: LampInfo, lane: LaneName, i: number, lanes: Lanes, anchor: Anchor) {
+    const pts = (lane === "bri" ? lanes.bri : lanes.colour) ?? [];
+    const p = pts[i];
+    const tOf = axisOf(anchor);
+    const [lo, hi] = T_RANGE[anchor];
+    const pos = Math.round(tOf(p));
+    const apply = (next: SceneSet) => this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i));
+    const cur = this.current(l);
+    const bp = p as BriPoint;
+    const kind = lane !== "bri" ? "" : bp.bri === KEEP ? "keep" : bp.bri === null ? "cur" : "num";
+    const canRemove = removeLanePoint(set, s.id, l.lamp, lane, i) !== set;
+    return html`<div class="insp">
+      <div class="head">
+        <b>${lane === "bri" ? t("Brightness point") : t("Colour point")} ${i + 1}/${pts.length}</b>
+        <label class="chk">${anchor === "clock" ? t("Time") : anchor === "trigger" ? t("Minutes after the start") : t("Minutes from sunset")}
+          <input type="text" style="width:6.5em" ?disabled=${p.at !== undefined && anchor !== "clock"} .value=${timeText(pos, anchor)} title=${`${timeText(lo, anchor)} .. ${timeText(hi, anchor)}`}
+            @change=${(ev: Event) => {
+              const v = parseTimeText((ev.target as HTMLInputElement).value, anchor);
+              if (v !== null) apply(moveLanePoint(set, s.id, l.lamp, lane, i, v));
+              else (ev.target as HTMLInputElement).value = timeText(pos, anchor);
+            }} /></label>
+        ${anchor === "sunset"
+          ? html`<label class="chk" title=${t("The point is at this clock time every day, whatever the sunset is.")}><input type="checkbox" .checked=${p.at !== undefined}
+              @change=${(ev: Event) => apply(setLaneClock(set, s.id, l.lamp, lane, i, (ev.target as HTMLInputElement).checked ? "22:00" : null))} /> ${t("Fixed clock time")}</label>
+            ${p.at !== undefined
+              ? html`<input type="text" style="width:5em" aria-label=${t("Clock time")} .value=${p.at} @change=${(ev: Event) => apply(setLaneClock(set, s.id, l.lamp, lane, i, (ev.target as HTMLInputElement).value))} />`
+              : nothing}`
+          : nothing}
+        ${i < pts.length - 1
+          ? html`<label class="chk" title=${t("How the value moves from this point to the next one of this lane")}>${t("Then")}
+              <select @change=${(ev: Event) => apply(setLaneShape(set, s.id, l.lamp, lane, i, (ev.target as HTMLSelectElement).value as Shape))}>
+                ${SHAPES.map((sh) => html`<option value=${sh} ?selected=${(p.shape ?? "linear") === sh}>${SHAPE_LABEL[sh]()}</option>`)}
+              </select></label>`
+          : nothing}
+        <span style="flex:1"></span>
+        <button type="button" ?disabled=${!cur || (lane === "colour" && !colourOf(cur))} title=${cur ? t("Take the lamp's current brightness and colour") : t("The lamp's state is not available (no entity or unavailable)")}
+          @click=${() => {
+            if (!cur) return;
+            const c = colourOf(cur);
+            apply(lane === "bri" ? setLaneBri(set, s.id, l.lamp, i, cur.bri) : c ? setLaneColour(set, s.id, l.lamp, i, c) : set);
+          }}>${t("Like now")}</button>
+        <button type="button" class="danger" ?disabled=${!canRemove} @click=${() => this.removePoint(s, l, lane, i)}>${t("Remove point")}</button>
+        <button type="button" class="icon flat" title=${t("Close")} aria-label=${t("Close")} @click=${() => (this.pick = null)}>✕</button>
+      </div>
+      ${lane === "bri"
+        ? html`<div class="row">
+            <span class="seg">
+              <button type="button" class=${kind === "num" ? "on" : ""} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, typeof bp.bri === "number" ? bp.bri : drawBriOf(lanes.bri ?? [], i)))}>${t("Brightness")}</button>
+              <button type="button" class=${kind === "keep" ? "on" : ""} ?disabled=${i === 1 && lanes.bri?.[0].bri === null}
+                title=${t("Only the colour changes; the lamp keeps its brightness and is not switched on.")} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, KEEP))}>${t("Keep brightness")}</button>
+              ${i === 0
+                ? html`<button type="button" class=${kind === "cur" ? "on" : ""} ?disabled=${pts.length < 2 || lanes.bri?.[1]?.bri === KEEP}
+                    title=${t("The first segment fades from whatever the lamp shows when the scene starts.")} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, null))}>${t("Start from the current level")}</button>`
+                : nothing}
+            </span>
+            ${kind === "num"
+              ? html`<input type="range" min="0" max="100" .value=${String(bp.bri)} aria-label=${t("Brightness")} @input=${(ev: Event) => apply(setLaneBri(set, s.id, l.lamp, i, Number((ev.target as HTMLInputElement).value)))} />
+                  <input type="number" min="0" max="100" step="1" .value=${String(bp.bri)} aria-label=${t("Brightness")} @change=${(ev: Event) => apply(setLaneBri(set, s.id, l.lamp, i, Number((ev.target as HTMLInputElement).value)))} /> %`
+              : nothing}
+          </div>`
+        : this.renderColour(colourOf(p as ColPoint), (c) => c && apply(setLaneColour(set, s.id, l.lamp, i, c)), false, this.favs[l.entity] ?? [], 120)}
+    </div>`;
+  }
+
+  // -- static levels (by hand / automatic) -----------------------------------------------------------------
+
+  private renderStatics(set: SceneSet, s: Scene, lamps: LampInfo[], learned: ReturnType<typeof learnedOf>) {
+    return html`<div class="statics">${lamps.map((l) => this.renderStatic(set, s, l, learned))}</div>
+      <div class="help">${s.kind === "base"
+        ? t("A base scene sends no claims; its lamp entries are ignored.")
+        : t("This scene has no time axis: each lamp gets one level. A lamp that is not in the scene is left as it is.")}</div>`;
+  }
+
+  private renderStatic(set: SceneSet, s: Scene, l: LampInfo, learned: ReturnType<typeof learnedOf>) {
+    const e = s.lamps[l.lamp];
+    const card = cardOf(e);
+    const cur = this.current(l);
+    const open = this.folded.has(`+${l.lamp}`);
+    const put = (patch: Partial<Card>) => this.setCardOf(set, s, l.lamp, patchCard(card, patch));
+    const setState = (st: "none" | "off" | "level") => {
+      const fresh = setCellState(set, s.id, l.lamp, st);
+      this.edit(fresh, l.lamp, previewLevel(fresh.scenes.find((x) => x.id === s.id)?.lamps[l.lamp]));
+    };
+    const css1 = card.colour ? colourCss(card.colour, ctColor) : "";
+    return html`<div class="srow ${this.active === l.lamp ? "act" : ""}" @pointerdown=${() => this.activate(l.lamp)} @focusin=${() => this.activate(l.lamp)}>
+      <span class="lname">${l.name}
+        ${l.known ? nothing : html`<span class="err">${t("This lamp is not among the targets")}</span>`}
+        ${e ? this.renderRivals(rivals(set, s.id, l.lamp)) : nothing}
+        ${isLearned(learned, s.id, l.lamp) ? html`<span class="badge" title=${levelText(learned[String(s.id)]?.[l.lamp] as Level)}>${t("learned")}</span>` : nothing}</span>
+      <span class="seg">
+        <button type="button" class=${card.state === "none" ? "on" : ""} title=${t("The lamp is not touched by this scene.")} @click=${() => setState("none")}>${t("Not in scene")}</button>
+        <button type="button" class=${card.state === "off" ? "on" : ""} title=${t("The scene switches the lamp off.")} @click=${() => setState("off")}>${t("Off")}</button>
+        <button type="button" class=${card.state === "level" ? "on" : ""} @click=${() => setState("level")}>${t("On")}</button>
+      </span>
+      <span class="lvl">
+        ${card.state === "level"
+          ? html`<input type="range" min="1" max="100" .value=${String(card.bri)} aria-label=${t("Brightness")} @input=${(ev: Event) => put({ bri: Number((ev.target as HTMLInputElement).value) })} />
+              <input type="number" min="1" max="100" step="1" .value=${String(card.bri)} aria-label=${t("Brightness")} @change=${(ev: Event) => put({ bri: Math.max(1, Number((ev.target as HTMLInputElement).value)) })} /> %`
+          : html`<span class="muted">${card.state === "off" ? t("The scene switches the lamp off.") : t("The lamp is not touched by this scene.")}</span>`}
+      </span>
+      ${card.state === "level"
+        ? html`<button type="button" class="colbtn" aria-expanded=${open} title=${t("Colour, fades and more")} @click=${() => this.toggle(`+${l.lamp}`)}>
+            ${card.cycle
+              ? card.cycle.slice(0, 4).map((c) => html`<span class="sw" style="background:${colourCss(c.colour, ctColor)}"></span>`)
+              : html`<span class="sw" style="background:${css1 || "var(--yaac-surface-2)"}"></span>`}
+            ${card.cycle ? t("Colour cycle") : card.colour ? this.colourText(card.colour) : t("Lamp colour")} ${open ? "▴" : "▾"}</button>`
+        : card.state === "off" && s.kind === "manual"
+          ? html`<button type="button" aria-expanded=${open} @click=${() => this.toggle(`+${l.lamp}`)}>${t("More")} ${open ? "▴" : "▾"}</button>`
+          : html`<span></span>`}
+      ${s.kind === "base" ? html`<span></span>` : html`<button type="button" ?disabled=${!cur} title=${cur ? t("Take the lamp's current brightness and colour") : t("The lamp's state is not available (no entity or unavailable)")}
+        @click=${() => cur && this.likeNow(set, s, l.lamp, cur)}>${t("Like now")}</button>`}
+      ${isLearned(learned, s.id, l.lamp) && this.clearLearned
+        ? html`<div class="more"><div class="row"><span class="muted">${t("Learned from a change at the lamp")}: ${levelText(learned[String(s.id)]?.[l.lamp] as Level)}</span>
+            <button type="button" @click=${() => void this.clearLearned!(s.id, l.lamp)}>${t("Reset learned")}</button></div></div>`
+        : nothing}
+      ${open && card.state !== "none"
+        ? html`<div class="more">
+            ${card.state === "level" ? this.renderLevel(set, s, l, card) : nothing}
+            ${s.kind === "manual"
+              ? html`<div class="row"><label title=${t("An automatic scene (for example motion) of any manager wins over this lamp while it is active; afterwards this level returns.")}>
+                  <input type="checkbox" .checked=${card.yield} @change=${(ev: Event) => put({ yield: (ev.target as HTMLInputElement).checked })} /> ${t("Automation may override")}</label></div>`
+              : nothing}
+          </div>`
         : nothing}
     </div>`;
   }
 
-  /** The card of a lamp was touched: it is the one that is previewed. */
-  private activate(s: Scene, lamp: string): void {
+  /** A lamp was touched: it is the one that is previewed. */
+  private activate(lamp: string): void {
     if (this.active === lamp) return;
-    const e = s.lamps[lamp];
+    const s = this.draft?.scenes.find((x) => x.id === this.selId);
     this.active = lamp;
-    if (s.kind === "time") this.show(lamp, this.pick?.lamp === lamp ? pointLevel(isCurve(e) ? e.curve[this.pick.i] : undefined) : null);
-    else this.show(lamp, previewLevel(e));
+    if (!s) return;
+    if (s.kind === "time") this.show(lamp, null);
+    else this.show(lamp, previewLevel(s.lamps[lamp]));
   }
 
   private setCardOf(set: SceneSet, s: Scene, lamp: string, card: Card): void {
@@ -506,25 +1220,13 @@ export class YaacSceneWindow extends LitElement {
   }
 
   private likeNow(set: SceneSet, s: Scene, lamp: string, cur: Level): void {
-    if (s.kind === "time") {
-      const e = s.lamps[lamp];
-      if (!isCurve(e) || !this.pick || this.pick.lamp !== lamp) return;
-      const p = e.curve[this.pick.i];
-      if (!p) return;
-      let next = movePoint(set, s.id, lamp, this.pick.i, null, p.bri === null ? null : cur.bri);
-      next = setPointColour(next, s.id, lamp, this.pick.i, colourOf(cur));
-      this.edit(next, lamp, pointLevel(pointAt(next, s.id, lamp, this.pick.i)));
-      return;
-    }
-    const old = cardOf(s.lamps[lamp]);
+    const e = s.lamps[lamp];
+    const old = cardOf(isLevel(e) ? e : undefined);
     const card = patchCard(old, { state: cur.bri === 0 ? "off" : "level", bri: cur.bri || old.bri, colour: cur.bri === 0 ? old.colour : colourOf(cur) });
     this.setCardOf(set, s, lamp, card);
   }
 
-  // -- level card ------------------------------------------------------------------------------------------
-
   private renderLevel(set: SceneSet, s: Scene, l: LampInfo, card: Card) {
-    const num = (e: Event) => Number((e.target as HTMLInputElement).value);
     const put = (patch: Partial<Card>) => this.setCardOf(set, s, l.lamp, patchCard(card, patch));
     const fade = (key: "up_s" | "down_s", label: string) => html`<label>${label}
       <input type="number" min="0" step="any" placeholder=${t("lamp default")} .value=${card[key] === undefined ? "" : String(card[key])}
@@ -534,12 +1236,7 @@ export class YaacSceneWindow extends LitElement {
         }} /> s</label>`;
     const favs = this.favs[l.entity] ?? [];
     return html`
-      <div class="row"><label style="flex:1 1 100%">${t("Brightness")}
-        <input type="range" min="0" max="100" .value=${String(card.bri)} @input=${(e: Event) => put({ bri: num(e) })} />
-        <input type="number" min="1" max="100" step="1" .value=${String(card.bri)} @change=${(e: Event) => put({ bri: Math.max(1, num(e)) })} /> %</label></div>
-      ${card.cycle
-        ? nothing
-        : this.renderColour(card.colour, (c) => put({ colour: c }), true, favs)}
+      ${card.cycle ? nothing : this.renderColour(card.colour, (c) => put({ colour: c }), true, favs)}
       <div class="row"><label><input type="checkbox" .checked=${!!card.cycle}
         @change=${(e: Event) => this.setCardOf(set, s, l.lamp, (e.target as HTMLInputElement).checked ? startCycle(card) : patchCard(card, { cycle: null }))} /> ${t("Colour cycle")}</label></div>
       ${card.cycle ? this.renderCycle(card, put, favs) : nothing}
@@ -587,9 +1284,9 @@ export class YaacSceneWindow extends LitElement {
         <button type="button" class=${mode === "rgb" ? "on" : ""} @click=${() => to("rgb")}>RGB</button>
       </span>
       ${colour && "ct" in colour
-        ? html`<div class="row"><input type="range" class="ct" min="1500" max="6500" step="50" style="--ct0:${ctColor(1500)};--ct1:${ctColor(6500)}" .value=${String(colour.ct)}
+        ? html`<div class="row"><input type="range" class="ct" min="1500" max="6500" step="50" style="--ct0:${ctColor(1500)};--ct1:${ctColor(6500)}" .value=${String(colour.ct)} aria-label=${t("White")}
               @input=${(e: Event) => change({ ct: Number((e.target as HTMLInputElement).value) })} />
-            <input type="number" min="1000" max="20000" step="50" .value=${String(colour.ct)} @change=${(e: Event) => change({ ct: Number((e.target as HTMLInputElement).value) })} /> K</div>`
+            <input type="number" min="1000" max="20000" step="50" .value=${String(colour.ct)} aria-label=${t("White")} @change=${(e: Event) => change({ ct: Number((e.target as HTMLInputElement).value) })} /> K</div>`
         : nothing}
       ${colour && "hs" in colour ? this.renderWheel(colour.hs, (hs) => change({ hs }), size) : nothing}
       ${colour && "rgb" in colour
@@ -626,115 +1323,6 @@ export class YaacSceneWindow extends LitElement {
     </div>`;
   }
 
-  // -- time curve ------------------------------------------------------------------------------------------
-
-  private renderCurve(set: SceneSet, s: Scene, l: LampInfo, cur: Level | null) {
-    const e = s.lamps[l.lamp];
-    if (!isCurve(e)) return nothing;
-    const anchor = anchorOf(s);
-    const [x0, x1] = viewRange(e.curve, anchor);
-    const iw = PW - PAD.l - PAD.r;
-    const ih = PH - PAD.t - PAD.b;
-    const X = (tt: number) => PAD.l + ((tt - x0) / (x1 - x0)) * iw;
-    const Y = (b: number) => PAD.t + ih - (b / 100) * ih;
-    const unX = (px: number) => x0 + ((px - PAD.l) / iw) * (x1 - x0);
-    const step = (x1 - x0) > 720 ? 180 : (x1 - x0) > 240 ? 60 : (x1 - x0) > 90 ? 30 : 10;
-    const ticks: number[] = [];
-    for (let v = Math.ceil(x0 / step) * step; v <= x1; v += step) ticks.push(v);
-    const sel = this.pick?.lamp === l.lamp ? this.pick.i : -1;
-    const local = (ev: PointerEvent) => {
-      const svgEl = (ev.currentTarget as Element).closest("svg") as SVGSVGElement;
-      const b = svgEl.getBoundingClientRect();
-      return { x: ((ev.clientX - b.left) / b.width) * PW, y: ((ev.clientY - b.top) / b.height) * PH };
-    };
-    const moveTo = (i: number, ev: PointerEvent) => {
-      const p = local(ev);
-      const next = movePoint(set, s.id, l.lamp, i, unX(p.x), 100 - ((p.y - PAD.t) / ih) * 100);
-      this.edit(next, l.lamp, pointLevel(pointAt(next, s.id, l.lamp, i)));
-    };
-    const bg = (ev: MouseEvent) => {
-      const svgEl = ev.currentTarget as SVGSVGElement;
-      const b = svgEl.getBoundingClientRect();
-      const px = ((ev.clientX - b.left) / b.width) * PW;
-      const py = ((ev.clientY - b.top) / b.height) * PH;
-      const r = addPoint(set, s.id, l.lamp, unX(px), 100 - ((py - PAD.t) / ih) * 100);
-      if (r) {
-        this.pick = { lamp: l.lamp, i: r.index };
-        this.edit(r.set, l.lamp, pointLevel(pointAt(r.set, s.id, l.lamp, r.index)));
-      }
-    };
-    const p = sel >= 0 ? e.curve[sel] : undefined;
-    return html`
-      <svg class="plot" viewBox="0 0 ${PW} ${PH}" @dblclick=${bg} role="img" aria-label=${t("Curve of the lamp over the time axis")}>
-        ${[0, 50, 100].map((b) => svg`<line class="axis" x1=${PAD.l} x2=${PW - PAD.r} y1=${Y(b)} y2=${Y(b)}></line><text x=${PAD.l - 4} y=${Y(b) + 3} text-anchor="end">${b}</text>`)}
-        ${ticks.map((v) => svg`<line class="axis" x1=${X(v)} x2=${X(v)} y1=${PAD.t} y2=${PH - PAD.b}></line><text x=${X(v)} y=${PH - 8} text-anchor="middle">${timeText(v, anchor)}</text>`)}
-        <path class="line" transform="translate(${PAD.l} ${PAD.t})" d=${curvePath(e.curve, x0, x1, iw, ih)}></path>
-        ${e.curve.map((q, i) => svg`<circle class="pt ${i === sel ? "sel" : ""}" cx=${X(q.t)} cy=${Y(drawBri(e.curve, i))} r="9"
-          fill=${q.bri === null ? "none" : colourCss(colourOf(q), ctColor) === "transparent" ? "var(--yaac-surface)" : colourCss(colourOf(q), ctColor)}
-          stroke-dasharray=${q.bri === null ? "3 2" : ""}
-          @dblclick=${(ev: Event) => ev.stopPropagation()}
-          @pointerdown=${(ev: PointerEvent) => {
-            ev.stopPropagation();
-            (ev.currentTarget as Element).setPointerCapture(ev.pointerId);
-            this.drag = { lamp: l.lamp, i, pid: ev.pointerId };
-            this.pick = { lamp: l.lamp, i };
-            this.active = l.lamp;
-            this.show(l.lamp, pointLevel(q));
-          }}
-          @pointermove=${(ev: PointerEvent) => { if (this.drag && this.drag.pid === ev.pointerId && this.drag.i === i) moveTo(i, ev); }}
-          @pointerup=${() => (this.drag = null)}></circle>`)}
-      </svg>
-      <div class="muted">${t("Drag a point; double-click the plot to add one.")}</div>
-      ${p ? this.renderPoint(set, s, l, sel, anchor, cur) : html`<div class="muted">${t("Select a point to edit its time, brightness and colour.")}</div>`}`;
-  }
-
-  private renderPoint(set: SceneSet, s: Scene, l: LampInfo, i: number, anchor: Anchor, _cur: Level | null) {
-    const e = s.lamps[l.lamp];
-    if (!isCurve(e)) return nothing;
-    const p = e.curve[i];
-    const [lo, hi] = T_RANGE[anchor];
-    const favs = this.favs[l.entity] ?? [];
-    const lev = (n: SceneSet, k: number) => pointLevel(pointAt(n, s.id, l.lamp, k));
-    return html`<div style="display:flex;flex-direction:column;gap:8px">
-      <div class="row">
-        <label>${anchor === "clock" ? t("Time") : anchor === "trigger" ? t("Minutes after the start") : t("Minutes from sunset")}
-          <input type="text" style="width:7em" ?disabled=${p.at !== undefined && anchor !== "clock"} .value=${timeText(p.t, anchor)} title=${`${timeText(lo, anchor)} .. ${timeText(hi, anchor)}`}
-            @change=${(ev: Event) => {
-              const v = parseTimeText((ev.target as HTMLInputElement).value, anchor);
-              if (v !== null) { const n = movePoint(set, s.id, l.lamp, i, v, null); this.edit(n, l.lamp, lev(n, i)); }
-              else (ev.target as HTMLInputElement).value = timeText(p.t, anchor);
-            }} /></label>
-        ${anchor === "sunset"
-          ? html`<label title=${t("The point is at this clock time every day, whatever the sunset is.")}><input type="checkbox" .checked=${p.at !== undefined}
-              @change=${(ev: Event) => { const n = setPointClock(set, s.id, l.lamp, i, (ev.target as HTMLInputElement).checked ? "22:00" : null); this.edit(n, l.lamp, lev(n, i)); }} /> ${t("Clock time")}</label>
-            ${p.at !== undefined
-              ? html`<input type="text" style="width:5em" aria-label=${t("Clock time")} .value=${p.at}
-                  @change=${(ev: Event) => { const n = setPointClock(set, s.id, l.lamp, i, (ev.target as HTMLInputElement).value); this.edit(n, l.lamp, lev(n, i)); }} />`
-              : nothing}`
-          : nothing}
-        <label>${t("Brightness")}<input type="number" min="0" max="100" step="1" ?disabled=${typeof p.bri !== "number"} .value=${typeof p.bri === "number" ? String(p.bri) : ""}
-          @change=${(ev: Event) => { const n = movePoint(set, s.id, l.lamp, i, null, Number((ev.target as HTMLInputElement).value)); this.edit(n, l.lamp, lev(n, i)); }} /> %</label>
-        ${i === 0
-          ? html`<label><input type="checkbox" .checked=${p.bri === null} @change=${(ev: Event) => {
-              const on = (ev.target as HTMLInputElement).checked;
-              const e2 = structuredClone(set);
-              const pt = (e2.scenes.find((x) => x.id === s.id)!.lamps[l.lamp] as { curve: { bri: number | null; ct?: number; hs?: unknown; rgb?: unknown }[] }).curve[0];
-              if (on) { pt.bri = null; delete pt.ct; delete pt.hs; delete pt.rgb; } else if (pt.bri === null) pt.bri = 50;
-              this.edit(e2, l.lamp, lev(e2, 0));
-            }} /> ${t("Start from the current level")}</label>`
-          : nothing}
-        ${p.bri !== null
-          ? html`<label title=${t("Only the colour changes; the lamp keeps its brightness and is not switched on.")}><input type="checkbox" .checked=${p.bri === KEEP}
-              @change=${(ev: Event) => { const n = setPointKeep(set, s.id, l.lamp, i, (ev.target as HTMLInputElement).checked); this.edit(n, l.lamp, lev(n, i)); }} /> ${t("Keep brightness")}</label>`
-          : nothing}
-        <button type="button" ?disabled=${e.curve.length <= 2} @click=${() => { this.pick = null; this.edit(removePoint(set, s.id, l.lamp, i), l.lamp, null); }}>${t("Remove point")}</button>
-      </div>
-      ${p.bri === null
-        ? nothing
-        : this.renderColour(colourOf(p), (c) => { const n = setPointColour(set, s.id, l.lamp, i, c); this.edit(n, l.lamp, lev(n, i)); }, true, favs, 120)}
-    </div>`;
-  }
-
   // -- main ------------------------------------------------------------------------------------------------
 
   private save(set: SceneSet): void {
@@ -749,10 +1337,10 @@ export class YaacSceneWindow extends LitElement {
 
   render() {
     const set = this.draft;
-    return html`<div class="win" role="dialog" aria-label=${t("Scene editor")} @pointerdown=${(e: Event) => e.stopPropagation()}
+    return html`<div class="win" role="dialog" aria-modal="true" aria-label=${t("Scenes")} @pointerdown=${(e: Event) => e.stopPropagation()}
         @keydown=${(e: KeyboardEvent) => e.key === "Escape" && this.close()}>
       <header>
-        <h2>${t("Scene editor")}</h2>
+        <h2>${t("Scenes")}</h2>
         <button type="button" class="icon" aria-label=${t("Close")} @click=${() => this.close()}>✕</button>
       </header>
       ${set ? this.renderMain(set) : html`<div class="right"><div class="err">${t("The scenes are not a valid list; fix them in the field below.")}</div></div>`}
@@ -770,9 +1358,13 @@ export class YaacSceneWindow extends LitElement {
     </div>`;
   }
 
+  /** The problems with the scene's name instead of its position in the list. */
   private renderProblems(set: SceneSet) {
-    const p = problems(set);
-    return p.length ? html`<div class="err probs">${p.map((x) => html`<div>${x}</div>`)}</div>` : nothing;
+    const p = problems(set).map((x) => x.replace(/^(.*?) (\d+)(?=[:\s/])/, (m, _w, n) => {
+      const s = set.scenes[Number(n) - 1];
+      return m.startsWith(t("Scene {n}", { n })) && s ? `„${this.sceneName(s)}“` : m;
+    }));
+    return p.length ? html`<div class="err probs" role="alert">${p.map((x) => html`<div>${x}</div>`)}</div>` : nothing;
   }
 
   private renderMain(set: SceneSet) {
@@ -780,10 +1372,14 @@ export class YaacSceneWindow extends LitElement {
     const lamps = this.lamps();
     const learned = learnedOf(this.status);
     return html`<div class="main">
-      <div class="left">${this.renderList(set)}</div>
+      <div class="left ${this.showList || !sel ? "" : "closed"}">${this.renderList(set)}</div>
       <div class="right">
         ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
-        ${sel ? this.renderScene(set, sel, lamps, learned) : html`<div class="muted">${t("Add a scene to start.")}</div>`}
+        ${sel
+          ? html`${this.renderSetup(set, sel)}
+              ${lamps.length === 0 ? html`<div class="muted">${t("No LAMP blocks among the targets yet; link them above.")}</div>` : nothing}
+              ${lamps.length === 0 ? nothing : sel.kind === "time" ? this.renderTimeline(set, sel, lamps, learned) : this.renderStatics(set, sel, lamps, learned)}`
+          : html`<div class="muted">${t("Add a scene to start.")}</div>`}
       </div>
     </div>`;
   }

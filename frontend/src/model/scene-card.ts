@@ -12,6 +12,7 @@ import {
   SUNSET_EST,
   hhmm,
   isCurve,
+  isLevel,
   nextId,
   resolvedT,
   rgbHex,
@@ -127,7 +128,7 @@ export interface Card {
 }
 
 export function cardOf(e: Entry | undefined): Card {
-  if (!e || isCurve(e)) return { state: "none", bri: 60, colour: null, yield: false, cycle: null };
+  if (!isLevel(e)) return { state: "none", bri: 60, colour: null, yield: false, cycle: null };
   const card: Card = { state: e.bri === 0 ? "off" : "level", bri: e.bri, colour: colourOf(e), yield: e.yield === true, cycle: null };
   if (e.up_s !== undefined) card.up_s = e.up_s;
   if (e.down_s !== undefined) card.down_s = e.down_s;
@@ -144,7 +145,7 @@ export function cardOf(e: Entry | undefined): Card {
 /** The entry of a card (none = no entry); keys the card does not know are taken from ``old``. */
 export function entryOfCard(card: Card, old?: Entry): Level | null {
   if (card.state === "none") return null;
-  const keep = old && !isCurve(old) ? old : ({} as Level);
+  const keep = isLevel(old) ? old : ({} as Level);
   const extra: Level = { ...keep };
   for (const k of ["bri", "ct", "hs", "rgb", "up_s", "down_s", "yield", "cycle", "period_s"]) delete extra[k];
   const lev: Level = { ...extra, bri: card.state === "off" ? 0 : Math.round(clamp(card.bri, 0, 100)) };
@@ -234,7 +235,7 @@ export function setSceneKey(set: SceneSet, id: number, key: "days" | "active", v
 /** Number of lamps of a scene and how many of them automation may override (manual scenes). */
 export function sceneSummary(s: Scene): { lamps: number; yields: number } {
   const entries = Object.values(s.lamps);
-  return { lamps: entries.length, yields: entries.filter((e) => !isCurve(e) && e.yield === true).length };
+  return { lamps: entries.length, yields: entries.filter((e) => isLevel(e) && e.yield === true).length };
 }
 
 // -- time curves ---------------------------------------------------------------------------------------------
@@ -542,7 +543,7 @@ export function previewLevel(e: Entry | Card | undefined | null): PreviewLevel |
     if (c) Object.assign(lev, clone(c));
     return lev;
   }
-  if (isCurve(e)) return null;
+  if (!isLevel(e)) return null;
   const lev: PreviewLevel = { bri: e.bri };
   const c = colourOf((e.cycle?.[0] as Parameters<typeof colourOf>[0]) ?? e);
   if (c) Object.assign(lev, clone(c));

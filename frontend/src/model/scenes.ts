@@ -62,7 +62,39 @@ export interface CurveEntry {
   curve: CurvePoint[];
 }
 
-export type Entry = Level | CurveEntry;
+/** Shape of a lane segment (from a point to the next one of its lane); absent = linear. */
+export const SHAPES = ["linear", "hold", "ease_in", "ease_out", "smooth"] as const;
+export type Shape = (typeof SHAPES)[number];
+
+/** A point of the brightness lane: ``bri`` as a curve point (number, "keep", or null on the first point). */
+export interface BriPoint {
+  t: number;
+  at?: string;
+  bri: number | "keep" | null;
+  shape?: Shape;
+}
+
+/** A point of the colour lane: exactly one colour. */
+export interface ColPoint {
+  t: number;
+  at?: string;
+  ct?: number;
+  hs?: [number, number];
+  rgb?: [number, number, number];
+  shape?: Shape;
+}
+
+/** Automation lanes of a lamp in a time scene: brightness and colour with their own points and times. */
+export interface Lanes {
+  bri?: BriPoint[];
+  colour?: ColPoint[];
+}
+
+export interface LanesEntry {
+  lanes: Lanes;
+}
+
+export type Entry = Level | CurveEntry | LanesEntry;
 
 export interface Scene {
   id: number;
@@ -94,6 +126,12 @@ export function hhmm(v: unknown): number | null {
 const clone = <T>(v: T): T => structuredClone(v);
 
 export const isCurve = (e: Entry | undefined): e is CurveEntry => !!e && Array.isArray((e as CurveEntry).curve);
+
+/** A time entry with automation lanes (``{lanes: {bri, colour}}``). */
+export const isLanes = (e: Entry | undefined): e is LanesEntry => !!e && !isCurve(e) && obj((e as LanesEntry).lanes);
+
+/** A plain level entry (manual / auto scenes; also the short form of a time entry, which has no type of its own). */
+export const isLevel = (e: Entry | undefined): e is Level => !!e && !isCurve(e) && !isLanes(e);
 
 /** Short form of a time entry (``from`` / ``to`` / ``duration`` / ``start``) as the block accepts it. */
 export const isShort = (e: unknown): boolean => obj(e) && !Array.isArray(e.curve) && obj(e.from);
@@ -184,7 +222,7 @@ export function autoText(set: SceneSet): string {
 export function cellState(scene: Scene, lamp: string): CellState {
   const e = scene.lamps[lamp];
   if (!e) return "none";
-  if (isCurve(e) || isShort(e)) return "curve";
+  if (!isLevel(e) || isShort(e)) return "curve";
   return e.bri === 0 ? "off" : "level";
 }
 
@@ -214,17 +252,17 @@ export function setCellState(set: SceneSet, id: number, lamp: string, state: Cel
     if (state === "none") {
       delete s.lamps[lamp];
     } else if (state === "off") {
-      const down = cur && !isCurve(cur) ? cur.down_s : undefined;
+      const down = isLevel(cur) ? cur.down_s : undefined;
       const off: Level = down === undefined ? { bri: 0 } : { bri: 0, down_s: down };
-      if (cur && !isCurve(cur) && cur.yield === true) off.yield = true;
+      if (isLevel(cur) && cur.yield === true) off.yield = true;
       s.lamps[lamp] = off;
     } else if (s.kind === "time" || state === "curve") {
-      s.lamps[lamp] = isCurve(cur) || isShort(cur) ? cur : { curve: clone(DEFAULT_CURVE) };
-    } else if (cur && !isCurve(cur) && cur.bri > 0) {
+      s.lamps[lamp] = cur && (!isLevel(cur) || isShort(cur)) ? cur : { curve: clone(DEFAULT_CURVE) };
+    } else if (isLevel(cur) && cur.bri > 0) {
       s.lamps[lamp] = cur;
     } else {
       const keep: Level = { ...clone(DEFAULT_LEVEL) };
-      if (cur && !isCurve(cur)) {
+      if (isLevel(cur)) {
         if (cur.up_s !== undefined) keep.up_s = cur.up_s;
         if (cur.down_s !== undefined) keep.down_s = cur.down_s;
         if (cur.yield === true) keep.yield = true;
@@ -241,7 +279,7 @@ export function nextCellState(state: CellState): CellState {
 
 const level = (s: Scene, lamp: string): Level | null => {
   const e = s.lamps[lamp];
-  return e && !isCurve(e) ? e : null;
+  return isLevel(e) ? e : null;
 };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -255,7 +293,7 @@ export function setBrightness(set: SceneSet, id: number, lamp: string, bri: numb
 
 export function colorModeOf(e: Entry | undefined): ColorMode {
   if (!e) return "none";
-  const src = isCurve(e) ? (e.curve[0] ?? ({} as CurvePoint)) : e;
+  const src = isCurve(e) ? (e.curve[0] ?? ({} as CurvePoint)) : isLanes(e) ? (e.lanes.colour?.[0] ?? ({} as ColPoint)) : e;
   return src.ct !== undefined ? "ct" : src.hs !== undefined ? "hs" : src.rgb !== undefined ? "rgb" : "none";
 }
 
@@ -475,7 +513,7 @@ export function setKind(set: SceneSet, id: number, kind: Kind): SceneSet {
     s.kind = kind;
     if (kind === "time" && was !== "time") {
       for (const [lamp, e] of Object.entries(s.lamps)) {
-        if (isCurve(e)) continue;
+        if (!isLevel(e)) continue;
         const { bri, ct, hs } = e;
         const p: CurvePoint = { t: 0, bri };
         if (ct !== undefined) p.ct = ct;
@@ -484,15 +522,19 @@ export function setKind(set: SceneSet, id: number, kind: Kind): SceneSet {
       }
     } else if (kind !== "time" && was === "time") {
       for (const [lamp, e] of Object.entries(s.lamps)) {
-        if (!isCurve(e)) continue;
-        const first = e.curve[0] ?? { t: 0, bri: 60 };
+        if (isLevel(e)) continue;
+        // (lanes: the first brightness and the first colour; a curve: its first point)
+        const first: CurvePoint = isLanes(e)
+          ? { t: 0, bri: e.lanes.bri?.find((p) => typeof p.bri === "number")?.bri ?? 50, ...(e.lanes.colour?.[0] ?? {}) }
+          : (e.curve[0] ?? { t: 0, bri: 60 });
         const l: Level = { bri: typeof first.bri === "number" ? first.bri : 50 };
         if (first.ct !== undefined) l.ct = first.ct;
         else if (first.hs !== undefined) l.hs = first.hs;
+        else if (first.rgb !== undefined) l.rgb = first.rgb;
         s.lamps[lamp] = l;
       }
     }
-    if (kind !== "manual") for (const e of Object.values(s.lamps)) if (!isCurve(e)) delete e.yield;
+    if (kind !== "manual") for (const e of Object.values(s.lamps)) if (isLevel(e)) delete e.yield;
   });
   if (kind !== "auto") for (const k of Object.keys(next.auto_scene)) if (next.auto_scene[k] === id) next.auto_scene[k] = 0;
   return next;
@@ -534,6 +576,7 @@ export function problems(set: SceneSet): string[] {
       const w = `${where} / ${lamp}`;
       const anchor = s.anchor === "sunset" || s.anchor === "trigger" ? s.anchor : "clock";
       if (isCurve(e)) out.push(...curveProblems(w, e.curve, anchor));
+      else if (isLanes(e)) out.push(...lanesProblems(w, e.lanes, anchor));
       else if (isShort(e)) out.push(...shortProblems(w, e, anchor));
       else {
         out.push(...levelProblems(w, e));
@@ -631,6 +674,63 @@ export function curveProblems(where: string, pts: CurvePoint[], anchor: "clock" 
   return [...new Set(out)];
 }
 
+/** Checks of automation lanes as the block: 1..20 points per lane, one lane with 2, rising times, valid values and shapes. */
+export function lanesProblems(where: string, lanes: Lanes, anchor: "clock" | "sunset" | "trigger" = "clock"): string[] {
+  const out: string[] = [];
+  const [lo, hi] = anchor === "sunset" ? [-1440, 1440] : [0, 2880];
+  if (!obj(lanes) || Object.keys(lanes).some((k) => k !== "bri" && k !== "colour")) return [t("{where}: the lanes must be brightness and / or colour", { where })];
+  const bri: BriPoint[] | null = (lanes as Lanes).bri ?? null;
+  const col: ColPoint[] | null = (lanes as Lanes).colour ?? null;
+  for (const [name, pts] of [["bri", bri], ["colour", col]] as const) {
+    if (pts === null) continue;
+    if (!Array.isArray(pts) || pts.length < 1 || pts.length > MAX_CURVE_POINTS) {
+      out.push(t("{where}: a lane needs 1..20 points", { where }));
+      continue;
+    }
+    let prevT: number | null = null;
+    let prevAt = -1;
+    let dayOff = 0;
+    pts.forEach((p: BriPoint | ColPoint, i: number) => {
+      if (!obj(p)) return void out.push(t("{where}: a lane needs 1..20 points", { where }));
+      if (p.at !== undefined) {
+        let m = hhmm(p.at);
+        if (anchor === "trigger") out.push(t("{where}: clock times are not possible when the scene is started by a trigger", { where }));
+        else if (m === null) out.push(t("{where}: a clock time must be HH:MM", { where }));
+        else {
+          m += dayOff * 1440;
+          if (prevAt >= 0 && prevAt - m > 720) {
+            dayOff += 1; // (after midnight: the next day, as the block)
+            m += 1440;
+          }
+          if (m <= prevAt) out.push(t("{where}: clock times must rise", { where }));
+          prevAt = m;
+        }
+      } else if (!fin(p.t) || p.t < lo || p.t > hi) out.push(t("{where}: curve minutes must be {lo}..{hi}", { where, lo, hi }));
+      else {
+        if (prevT !== null && p.t <= prevT) out.push(t("{where}: curve minutes must rise", { where }));
+        prevT = p.t;
+      }
+      if (p.shape !== undefined && !(SHAPES as readonly unknown[]).includes(p.shape)) out.push(t("{where}: unknown curve shape", { where }));
+      const cp = p as ColPoint;
+      const cols = (["ct", "hs", "rgb"] as const).filter((k) => cp[k] !== undefined).length;
+      if (name === "bri") {
+        const b = (p as BriPoint).bri;
+        if (cols) out.push(t("{where}: a brightness point has no colour", { where }));
+        else if (b === KEEP) return;
+        else if (b === null) {
+          if (i > 0 || pts.length < 2) out.push(t("{where}: only the first point can start from the current level", { where }));
+          else if ((pts[1] as BriPoint).bri === KEEP) out.push(t("{where}: a colour-only point cannot follow a start-from-current point", { where }));
+        } else if (!briOk(b)) out.push(t("{where}: brightness must be 0..100", { where }));
+      } else if (cols !== 1 || (p as { bri?: unknown }).bri !== undefined) out.push(t("{where}: a colour point needs exactly one colour", { where }));
+      else out.push(...levelProblems(where, { bri: 50, ct: cp.ct, hs: cp.hs, rgb: cp.rgb }));
+    });
+  }
+  if (out.length) return [...new Set(out)];
+  if (!(bri && bri.length >= 2) && !(col && col.length >= 2)) return [t("{where}: one lane needs at least 2 points", { where })];
+  if (!col && (!bri || bri.some((p) => p.bri === KEEP))) out.push(t("{where}: without a brightness the lamp needs a colour lane", { where }));
+  return out;
+}
+
 // -- lamps ---------------------------------------------------------------------------------------------------
 
 /** A LAMP block as a column of the matrix. */
@@ -712,6 +812,7 @@ export function clearLearnedMsg(plan: string, block: string, scene?: number, lam
 export function levelText(e: Entry | undefined): string {
   if (!e) return "";
   if (isCurve(e)) return t("Curve, {n} points", { n: e.curve.length });
+  if (isLanes(e)) return t("Curve, {n} points", { n: (e.lanes.bri?.length ?? 0) + (e.lanes.colour?.length ?? 0) });
   if (isShort(e)) return t("Curve, {n} points", { n: 2 });
   const base = `${Math.round(e.bri)} %`;
   if (e.ct !== undefined) return `${base} · ${Math.round(e.ct)} K`;
@@ -727,7 +828,7 @@ export function rgbHex(rgb: readonly number[]): string {
 /** Colour of the swatch of a level (CSS colour; ct as a warm to cold white, hs by hue), null without colour. */
 export function swatch(e: Entry | undefined): string | null {
   if (!e) return null;
-  const l = isCurve(e) ? ({ ...(e.curve[0] ?? { bri: 0 }) } as Level) : e;
+  const l = isCurve(e) ? ({ ...(e.curve[0] ?? { bri: 0 }) } as Level) : isLanes(e) ? ({ bri: 50, ...(e.lanes.colour?.[0] ?? {}) } as Level) : e;
   if (l.rgb) return rgbHex(l.rgb);
   if (l.hs) return `hsl(${Math.round(l.hs[0])} ${Math.round(l.hs[1])}% 50%)`;
   if (l.ct !== undefined) return ctColor(l.ct);
@@ -766,7 +867,7 @@ export function applyState(set: SceneSet, id: number, lamp: string, lev: Level):
   return update(set, id, (s) => {
     const cur = s.lamps[lamp];
     const fades: Partial<Level> = {};
-    if (cur && !isCurve(cur)) {
+    if (isLevel(cur)) {
       if (cur.up_s !== undefined) fades.up_s = cur.up_s;
       if (cur.down_s !== undefined) fades.down_s = cur.down_s;
       if (cur.yield === true) fades.yield = true;
