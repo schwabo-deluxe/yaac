@@ -22,7 +22,7 @@ let ae = class {
     return this.cssText;
   }
 };
-const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Le = (t, ...e) => {
+const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Fe = (t, ...e) => {
   const n = t.length === 1 ? t[0] : e.reduce((i, s, a) => i + ((r) => {
     if (r._$cssResult$ === !0) return r.cssText;
     if (typeof r == "number") return r;
@@ -45,7 +45,7 @@ const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Le = (t,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: me, defineProperty: ge, getOwnPropertyDescriptor: pe, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", U = b.reactiveElementPolyfillSupport, $ = (t, e) => t, x = { toAttribute(t, e) {
+const { is: me, defineProperty: ge, getOwnPropertyDescriptor: pe, getOwnPropertyNames: fe, getOwnPropertySymbols: be, getPrototypeOf: we } = Object, b = globalThis, J = b.trustedTypes, ke = J ? J.emptyScript : "", Z = b.reactiveElementPolyfillSupport, T = (t, e) => t, x = { toAttribute(t, e) {
   switch (e) {
     case Boolean:
       t = t ? ke : null;
@@ -103,13 +103,13 @@ let A = class extends HTMLElement {
     return this.elementProperties.get(e) ?? Y;
   }
   static _$Ei() {
-    if (this.hasOwnProperty($("elementProperties"))) return;
+    if (this.hasOwnProperty(T("elementProperties"))) return;
     const e = we(this);
     e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
   }
   static finalize() {
-    if (this.hasOwnProperty($("finalized"))) return;
-    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty($("properties"))) {
+    if (this.hasOwnProperty(T("finalized"))) return;
+    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(T("properties"))) {
       const n = this.properties, i = [...fe(n), ...be(n)];
       for (const s of i) this.createProperty(s, n[s]);
     }
@@ -278,38 +278,38 @@ let A = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[$("elementProperties")] = /* @__PURE__ */ new Map(), A[$("finalized")] = /* @__PURE__ */ new Map(), U == null || U({ ReactiveElement: A }), (b.reactiveElementVersions ?? (b.reactiveElementVersions = [])).push("2.1.2");
+A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[T("elementProperties")] = /* @__PURE__ */ new Map(), A[T("finalized")] = /* @__PURE__ */ new Map(), Z == null || Z({ ReactiveElement: A }), (b.reactiveElementVersions ?? (b.reactiveElementVersions = [])).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const _ = globalThis, Q = (t) => t, L = _.trustedTypes, q = L ? L.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, y = document, T = () => y.createComment(""), N = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, Se = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", M = `[ 	
-\f\r]`, P = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${M}(?:([^\\s"'>=/]+)(${M}*=${M}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (t) => (e, ...n) => ({ _$litType$: t, strings: e, values: n }), Ue = he(1), Me = he(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
+const $ = globalThis, Q = (t) => t, F = $.trustedTypes, q = F ? F.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, y = document, D = () => y.createComment(""), _ = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, Se = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", U = `[ 	
+\f\r]`, B = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${U}(?:([^\\s"'>=/]+)(${U}*=${U}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (t) => (e, ...n) => ({ _$litType$: t, strings: e, values: n }), Ze = he(1), Ue = he(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
 function de(t, e) {
   if (!I(t) || !t.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return q !== void 0 ? q.createHTML(e) : e;
 }
 const ye = (t, e) => {
   const n = t.length - 1, i = [];
-  let s, a = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", r = P;
+  let s, a = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", r = B;
   for (let d = 0; d < n; d++) {
     const l = t[d];
     let h, c, u = -1, g = 0;
-    for (; g < l.length && (r.lastIndex = g, c = r.exec(l), c !== null); ) g = r.lastIndex, r === P ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? P, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, h = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = P : (r = k, s = void 0);
+    for (; g < l.length && (r.lastIndex = g, c = r.exec(l), c !== null); ) g = r.lastIndex, r === B ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (le.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? B, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, h = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = B : (r = k, s = void 0);
     const p = r === k && t[d + 1].startsWith("/>") ? " " : "";
-    a += r === P ? l + ve : u >= 0 ? (i.push(h), l.slice(0, u) + re + l.slice(u) + f + p) : l + f + (u === -2 ? d : p);
+    a += r === B ? l + ve : u >= 0 ? (i.push(h), l.slice(0, u) + re + l.slice(u) + f + p) : l + f + (u === -2 ? d : p);
   }
   return [de(t, a + (t[n] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
 };
-class D {
+class N {
   constructor({ strings: e, _$litType$: n }, i) {
     let s;
     this.parts = [];
     let a = 0, r = 0;
     const d = e.length - 1, l = this.parts, [h, c] = ye(e, n);
-    if (this.el = D.createElement(h, i), v.currentNode = this.el.content, n === 2 || n === 3) {
+    if (this.el = N.createElement(h, i), v.currentNode = this.el.content, n === 2 || n === 3) {
       const u = this.el.content.firstChild;
       u.replaceWith(...u.childNodes);
     }
@@ -317,14 +317,14 @@ class D {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const u of s.getAttributeNames()) if (u.endsWith(re)) {
           const g = c[r++], p = s.getAttribute(u).split(f), C = /([.?@])?(.*)/.exec(g);
-          l.push({ type: 1, index: a, name: C[2], strings: p, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Be : F }), s.removeAttribute(u);
+          l.push({ type: 1, index: a, name: C[2], strings: p, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Pe : L }), s.removeAttribute(u);
         } else u.startsWith(f) && (l.push({ type: 6, index: a }), s.removeAttribute(u));
         if (le.test(s.tagName)) {
           const u = s.textContent.split(f), g = u.length - 1;
           if (g > 0) {
-            s.textContent = L ? L.emptyScript : "";
-            for (let p = 0; p < g; p++) s.append(u[p], T()), v.nextNode(), l.push({ type: 2, index: ++a });
-            s.append(u[g], T());
+            s.textContent = F ? F.emptyScript : "";
+            for (let p = 0; p < g; p++) s.append(u[p], D()), v.nextNode(), l.push({ type: 2, index: ++a });
+            s.append(u[g], D());
           }
         }
       } else if (s.nodeType === 8) if (s.data === oe) l.push({ type: 2, index: a });
@@ -344,7 +344,7 @@ function E(t, e, n = t, i) {
   var r, d;
   if (e === z) return e;
   let s = i !== void 0 ? (r = n._$Co) == null ? void 0 : r[i] : n._$Cl;
-  const a = N(e) ? void 0 : e._$litDirective$;
+  const a = _(e) ? void 0 : e._$litDirective$;
   return (s == null ? void 0 : s.constructor) !== a && ((d = s == null ? void 0 : s._$AO) == null || d.call(s, !1), a === void 0 ? s = void 0 : (s = new a(t), s._$AT(t, n, i)), i !== void 0 ? (n._$Co ?? (n._$Co = []))[i] = s : n._$Cl = s), s !== void 0 && (e = E(t, s._$AS(t, e.values), s, i)), e;
 }
 class Ae {
@@ -364,7 +364,7 @@ class Ae {
     for (; l !== void 0; ) {
       if (r === l.index) {
         let h;
-        l.type === 2 ? h = new B(a, a.nextSibling, this, e) : l.type === 1 ? h = new l.ctor(a, l.name, l.strings, this, e) : l.type === 6 && (h = new Pe(a, this, e)), this._$AV.push(h), l = i[++d];
+        l.type === 2 ? h = new P(a, a.nextSibling, this, e) : l.type === 1 ? h = new l.ctor(a, l.name, l.strings, this, e) : l.type === 6 && (h = new Be(a, this, e)), this._$AV.push(h), l = i[++d];
       }
       r !== (l == null ? void 0 : l.index) && (a = v.nextNode(), r++);
     }
@@ -375,7 +375,7 @@ class Ae {
     for (const i of this._$AV) i !== void 0 && (i.strings !== void 0 ? (i._$AI(e, i, n), n += i.strings.length - 2) : i._$AI(e[n])), n++;
   }
 }
-class B {
+class P {
   get _$AU() {
     var e;
     return ((e = this._$AM) == null ? void 0 : e._$AU) ?? this._$Cv;
@@ -395,7 +395,7 @@ class B {
     return this._$AB;
   }
   _$AI(e, n = this) {
-    e = E(this, e, n), N(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== z && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Se(e) ? this.k(e) : this._(e);
+    e = E(this, e, n), _(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== z && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : Se(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -404,11 +404,11 @@ class B {
     this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
   }
   _(e) {
-    this._$AH !== m && N(this._$AH) ? this._$AA.nextSibling.data = e : this.T(y.createTextNode(e)), this._$AH = e;
+    this._$AH !== m && _(this._$AH) ? this._$AA.nextSibling.data = e : this.T(y.createTextNode(e)), this._$AH = e;
   }
   $(e) {
     var a;
-    const { values: n, _$litType$: i } = e, s = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = D.createElement(de(i.h, i.h[0]), this.options)), i);
+    const { values: n, _$litType$: i } = e, s = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = N.createElement(de(i.h, i.h[0]), this.options)), i);
     if (((a = this._$AH) == null ? void 0 : a._$AD) === s) this._$AH.p(n);
     else {
       const r = new Ae(s, this), d = r.u(this.options);
@@ -417,13 +417,13 @@ class B {
   }
   _$AC(e) {
     let n = ie.get(e.strings);
-    return n === void 0 && ie.set(e.strings, n = new D(e)), n;
+    return n === void 0 && ie.set(e.strings, n = new N(e)), n;
   }
   k(e) {
     I(this._$AH) || (this._$AH = [], this._$AR());
     const n = this._$AH;
     let i, s = 0;
-    for (const a of e) s === n.length ? n.push(i = new B(this.O(T()), this.O(T()), this, this.options)) : i = n[s], i._$AI(a), s++;
+    for (const a of e) s === n.length ? n.push(i = new P(this.O(D()), this.O(D()), this, this.options)) : i = n[s], i._$AI(a), s++;
     s < n.length && (this._$AR(i && i._$AB.nextSibling, s), n.length = s);
   }
   _$AR(e = this._$AA.nextSibling, n) {
@@ -438,7 +438,7 @@ class B {
     this._$AM === void 0 && (this._$Cv = e, (n = this._$AP) == null || n.call(this, e));
   }
 }
-class F {
+class L {
   get tagName() {
     return this.element.tagName;
   }
@@ -451,11 +451,11 @@ class F {
   _$AI(e, n = this, i, s) {
     const a = this.strings;
     let r = !1;
-    if (a === void 0) e = E(this, e, n, 0), r = !N(e) || e !== this._$AH && e !== z, r && (this._$AH = e);
+    if (a === void 0) e = E(this, e, n, 0), r = !_(e) || e !== this._$AH && e !== z, r && (this._$AH = e);
     else {
       const d = e;
       let l, h;
-      for (e = a[0], l = 0; l < a.length - 1; l++) h = E(this, d[i + l], n, l), h === z && (h = this._$AH[l]), r || (r = !N(h) || h !== this._$AH[l]), h === m ? e = m : e !== m && (e += (h ?? "") + a[l + 1]), this._$AH[l] = h;
+      for (e = a[0], l = 0; l < a.length - 1; l++) h = E(this, d[i + l], n, l), h === z && (h = this._$AH[l]), r || (r = !_(h) || h !== this._$AH[l]), h === m ? e = m : e !== m && (e += (h ?? "") + a[l + 1]), this._$AH[l] = h;
     }
     r && !s && this.j(e);
   }
@@ -463,7 +463,7 @@ class F {
     e === m ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class ze extends F {
+class ze extends L {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -471,7 +471,7 @@ class ze extends F {
     this.element[this.name] = e === m ? void 0 : e;
   }
 }
-class Ee extends F {
+class Ee extends L {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -479,7 +479,7 @@ class Ee extends F {
     this.element.toggleAttribute(this.name, !!e && e !== m);
   }
 }
-class Be extends F {
+class Pe extends L {
   constructor(e, n, i, s, a) {
     super(e, n, i, s, a), this.type = 5;
   }
@@ -493,7 +493,7 @@ class Be extends F {
     typeof this._$AH == "function" ? this._$AH.call(((n = this.options) == null ? void 0 : n.host) ?? this.element, e) : this._$AH.handleEvent(e);
   }
 }
-class Pe {
+class Be {
   constructor(e, n, i) {
     this.element = e, this.type = 6, this._$AN = void 0, this._$AM = n, this.options = i;
   }
@@ -504,14 +504,14 @@ class Pe {
     E(this, e);
   }
 }
-const Oe = { I: B }, O = _.litHtmlPolyfillSupport;
-O == null || O(D, B), (_.litHtmlVersions ?? (_.litHtmlVersions = [])).push("3.3.3");
-const $e = (t, e, n) => {
+const Me = { I: P }, M = $.litHtmlPolyfillSupport;
+M == null || M(N, P), ($.litHtmlVersions ?? ($.litHtmlVersions = [])).push("3.3.3");
+const Te = (t, e, n) => {
   const i = (n == null ? void 0 : n.renderBefore) ?? e;
   let s = i._$litPart$;
   if (s === void 0) {
     const a = (n == null ? void 0 : n.renderBefore) ?? null;
-    i._$litPart$ = s = new B(e.insertBefore(T(), a), a, void 0, n ?? {});
+    i._$litPart$ = s = new P(e.insertBefore(D(), a), a, void 0, n ?? {});
   }
   return s._$AI(t), s;
 };
@@ -532,7 +532,7 @@ class R extends A {
   }
   update(e) {
     const n = this.render();
-    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = $e(n, this.renderRoot, this.renderOptions);
+    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = Te(n, this.renderRoot, this.renderOptions);
   }
   connectedCallback() {
     var e;
@@ -548,15 +548,15 @@ class R extends A {
 }
 var se;
 R._$litElement$ = !0, R.finalized = !0, (se = S.litElementHydrateSupport) == null || se.call(S, { LitElement: R });
-const Z = S.litElementPolyfillSupport;
-Z == null || Z({ LitElement: R });
+const O = S.litElementPolyfillSupport;
+O == null || O({ LitElement: R });
 (S.litElementVersions ?? (S.litElementVersions = [])).push("4.2.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const _e = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged: V }, Te = (t = _e, e, n) => {
+const $e = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged: V }, De = (t = $e, e, n) => {
   const { kind: i, metadata: s } = n;
   let a = globalThis.litPropertyMetadata.get(s);
   if (a === void 0 && globalThis.litPropertyMetadata.set(s, a = /* @__PURE__ */ new Map()), i === "setter" && ((t = Object.create(t)).wrapped = !0), a.set(n.name, t), i === "accessor") {
@@ -577,8 +577,8 @@ const _e = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged:
   }
   throw Error("Unsupported decorator location: " + i);
 };
-function Ne(t) {
-  return (e, n) => typeof n == "object" ? Te(t, e, n) : ((i, s, a) => {
+function _e(t) {
+  return (e, n) => typeof n == "object" ? De(t, e, n) : ((i, s, a) => {
     const r = s.hasOwnProperty(a);
     return s.constructor.createProperty(a, i), r ? Object.getOwnPropertyDescriptor(s, a) : void 0;
   })(t, e, n);
@@ -588,13 +588,13 @@ function Ne(t) {
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-function Ze(t) {
-  return Ne({ ...t, state: !0, attribute: !1 });
+function Oe(t) {
+  return _e({ ...t, state: !0, attribute: !1 });
 }
 function We(t, e, n = customElements) {
   return n.get(t) ? !1 : (n.define(t, e), !0);
 }
-const De = {
+const Ne = {
   "Compute load, last minute": "Rechenlast, letzte Minute",
   "This plan": "Dieser Plan",
   "Not running": "Läuft nicht",
@@ -635,7 +635,7 @@ const De = {
   "At most {n} points": "Höchstens {n} Stützpunkte",
   "Each x value only once": "Jeden x-Wert nur einmal",
   "Point {n}": "Stützpunkt {n}",
-  "Remove point": "Stützpunkt entfernen",
+  "Remove point": "Punkt entfernen",
   Point: "Stützpunkt",
   Snap: "Einrasten",
   "Fix the points to see the curve.": "Stützpunkte korrigieren, um die Kennlinie zu sehen.",
@@ -1921,11 +1921,7 @@ const De = {
   "Clock time": "Uhrzeit",
   "Relative to sunset": "Relativ zum Sonnenuntergang",
   "After a start trigger": "Nach einem Start-Auslöser",
-  "The curve starts at the first rising edge of the START input inside this window, once per day.": "Die Kurve startet bei der ersten steigenden Flanke des Eingangs START in diesem Fenster, einmal pro Tag.",
-  "Start window from": "Startfenster von",
   to: "bis",
-  "until sunrise (RISE input)": "bis Sonnenaufgang (Eingang RISE)",
-  "Wire the sunrise to the RISE input of the manager.": "Den Sonnenaufgang an den Eingang RISE des Managers verdrahten.",
   "x: minutes from sunset (negative = before), y: brightness in %. Linear between the points.": "x: Minuten ab Sonnenuntergang (negativ = davor), y: Helligkeit in %. Linear zwischen den Punkten.",
   "x: minutes after midnight (clock time), y: brightness in %. Linear between the points.": "x: Minuten nach Mitternacht (Uhrzeit), y: Helligkeit in %. Linear zwischen den Punkten.",
   "{where}: the duration must be > 0 minutes": "{where}: die Dauer muss > 0 Minuten sein",
@@ -1943,11 +1939,8 @@ const De = {
   "{where}: a colour-only point cannot follow a start-from-current point": '{where}: ein Nur-Farbe-Punkt darf nicht auf einen Punkt "vom aktuellen Wert starten" folgen',
   Days: "Tage",
   "Take the lamp's current brightness and colour": "Aktuelle Helligkeit und Farbe der Lampe übernehmen",
-  "Like now": "Wie jetzt",
-  "Colour cycle": "Farbwechsel",
   "Remove colour": "Farbe entfernen",
   "Seconds per colour": "Sekunden je Farbe",
-  "Lamp colour": "Lampenfarbe",
   "Colour wheel": "Farbrad",
   "Recent colours of this lamp": "Zuletzt benutzte Farben dieser Lampe",
   Recent: "Zuletzt",
@@ -1960,7 +1953,142 @@ const De = {
   "The lamp shows the level you are editing, until you close this window": "Die Lampe zeigt den Wert, den du bearbeitest, bis du das Fenster schließt",
   "Live preview": "Live-Vorschau",
   "Preview failed: the lamp is not running": "Vorschau fehlgeschlagen: die Lampe läuft nicht",
-  "Add a scene to start.": "Füge eine Szene hinzu, um zu beginnen."
+  "Add a scene to start.": "Füge eine Szene hinzu, um zu beginnen.",
+  "{where}: the lanes must be brightness and / or colour": "{where}: die Spuren müssen Helligkeit und / oder Farbe sein",
+  "{where}: a lane needs 1..20 points": "{where}: eine Spur braucht 1..20 Punkte",
+  "{where}: unknown curve shape": "{where}: unbekannte Kurvenform",
+  "{where}: a brightness point has no colour": "{where}: ein Helligkeitspunkt hat keine Farbe",
+  "{where}: a colour point needs exactly one colour": "{where}: ein Farbpunkt braucht genau eine Farbe",
+  "{where}: one lane needs at least 2 points": "{where}: eine Spur braucht mindestens 2 Punkte",
+  "{where}: without a brightness the lamp needs a colour lane": "{where}: ohne Helligkeit braucht die Lampe eine Farbspur",
+  "This lamp has separate brightness and colour curves; edit them in the scene window (Scenes…).": "Diese Lampe hat getrennte Kurven für Helligkeit und Farbe; bearbeite sie im Szenenfenster (Szenen …).",
+  "By hand": "Von Hand",
+  "You switch it on yourself: with the scene selector, a button or a scene in Home Assistant. It stays until you end it.": "Du schaltest sie selbst ein: über die Szenenauswahl, einen Taster oder eine Szene in Home Assistant. Sie bleibt, bis du sie beendest.",
+  Automatically: "Automatisch",
+  "Comes on by itself when someone is in the room and it is dark enough. Which scene that is depends on the house mode.": "Geht von selbst an, wenn jemand im Raum ist und es dunkel genug ist. Welche Szene das ist, hängt vom Hausmodus ab.",
+  "On a schedule": "Nach Zeitplan",
+  "Not used": "Nicht verwendet",
+  "Does nothing with the lamps. Use it to park a scene without deleting it.": "Macht nichts mit den Lampen. So lässt sich eine Szene parken, ohne sie zu löschen.",
+  "By the clock": "Nach der Uhr",
+  "Around sunset": "Um den Sonnenuntergang",
+  "The curves run at fixed clock times, the same every day.": "Die Kurven laufen zu festen Uhrzeiten, jeden Tag gleich.",
+  "The curves move with the sunset: 0 is the sunset, negative minutes are before it. A point can be pinned to a clock time.": "Die Kurven wandern mit dem Sonnenuntergang: 0 ist der Sonnenuntergang, negative Minuten liegen davor. Ein Punkt kann an eine Uhrzeit geheftet werden.",
+  Smooth: "Weich",
+  "no house mode yet": "noch kein Hausmodus",
+  "Hide list": "Liste ausblenden",
+  "All scenes ({n})": "Alle Szenen ({n})",
+  "switched off": "ausgeschaltet",
+  "New scene": "Neue Szene",
+  "When does this scene run?": "Wann läuft diese Szene?",
+  "In which house modes?": "In welchen Hausmodi?",
+  "Now: {name}. Ticking it moves this house mode here.": "Jetzt: {name}. Ein Haken holt diesen Hausmodus hierher.",
+  "Each house mode has one automatic scene. A mode shown with another scene's name belongs to that scene now.": "Jeder Hausmodus hat eine automatische Szene. Ein Modus mit dem Namen einer anderen Szene gehört im Moment zu dieser.",
+  "Tick at least one house mode, else this scene never comes on.": "Hake mindestens einen Hausmodus an, sonst geht diese Szene nie an.",
+  "Weekdays the scene runs on, for example Mo-Fr or Sa,So; empty = every day.": "Wochentage, an denen die Szene läuft, zum Beispiel Mo-Fr oder Sa,So; leer = jeden Tag.",
+  "every day": "jeden Tag",
+  "Schedule switched on": "Zeitplan eingeschaltet",
+  "If several scenes want the same lamp": "Wenn mehrere Szenen dieselbe Lampe wollen",
+  "Move this scene below the next weaker one": "Diese Szene unter die nächstschwächere setzen",
+  Weaker: "Schwächer",
+  "Move this scene above the next stronger one": "Diese Szene über die nächststärkere setzen",
+  Stronger: "Stärker",
+  "Back to the usual strength: by hand beats automatic, automatic beats a schedule": "Zurück zur üblichen Stärke: von Hand schlägt Automatik, Automatik schlägt Zeitplan",
+  Standard: "Standard",
+  "Usual order: by hand beats automatic, automatic beats a schedule.": "Übliche Reihenfolge: von Hand schlägt Automatik, Automatik schlägt Zeitplan.",
+  "No other scene uses the lamps of this scene.": "Keine andere Szene nutzt die Lampen dieser Szene.",
+  "Wins over:": "Gewinnt gegen:",
+  "Loses to:": "Verliert gegen:",
+  "This scene wins over {name} on this lamp.": "Diese Szene gewinnt an dieser Lampe gegen {name}.",
+  "{name} wins on this lamp while it is active.": "{name} gewinnt an dieser Lampe, solange sie aktiv ist.",
+  "Show the whole scene": "Ganze Szene zeigen",
+  "Time axis; drag to move, Ctrl + wheel to zoom": "Zeitachse; ziehen zum Verschieben, Strg + Mausrad zum Zoomen",
+  "No lamp follows this schedule yet. Add one below.": "Noch folgt keine Lampe diesem Zeitplan. Füge unten eine hinzu.",
+  "Add a lamp:": "Lampe hinzufügen:",
+  "Show the lanes": "Spuren zeigen",
+  "Hide the lanes": "Spuren ausblenden",
+  "Remove from scene": "Aus Szene entfernen",
+  "keeps its brightness": "behält ihre Helligkeit",
+  "keeps its colour": "behält ihre Farbe",
+  "{n} points": "{n} Punkte",
+  "from the current level": "vom aktuellen Wert",
+  "Open the lane": "Spur aufklappen",
+  "Fold the lane": "Spur einklappen",
+  "Off: this scene changes only the colour; the lamp keeps its brightness and is never switched on.": "Aus: diese Szene ändert nur die Farbe; die Lampe behält ihre Helligkeit und wird nie eingeschaltet.",
+  "Off: this scene changes only the brightness; the lamp keeps its colour.": "Aus: diese Szene ändert nur die Helligkeit; die Lampe behält ihre Farbe.",
+  "{lane} is set by this scene": "{lane} wird von dieser Szene gesetzt",
+  "Point {n} of {lane}, {lamp}": "Punkt {n} von {lane}, {lamp}",
+  "wins here": "gewinnt hier",
+  "loses here": "verliert hier",
+  "{lane} of {lamp} over the time axis": "{lane} von {lamp} über der Zeitachse",
+  "The lamp keeps its brightness: this scene changes only the colour.": "Die Lampe behält ihre Helligkeit: diese Szene ändert nur die Farbe.",
+  "Click to add a point": "Klick fügt einen Punkt hinzu",
+  "The lamp keeps its colour: this scene changes only the brightness.": "Die Lampe behält ihre Farbe: diese Szene ändert nur die Helligkeit.",
+  "Brightness point": "Helligkeitspunkt",
+  "Colour point": "Farbpunkt",
+  "Fixed clock time": "Feste Uhrzeit",
+  "The first segment fades from whatever the lamp shows when the scene starts.": "Das erste Stück blendet von dem aus, was die Lampe beim Start der Szene zeigt.",
+  "This scene has no time axis: each lamp gets one level. A lamp that is not in the scene is left as it is.": "Diese Szene hat keine Zeitachse: jede Lampe bekommt einen Wert. Eine Lampe, die nicht in der Szene ist, bleibt wie sie ist.",
+  "Colour, fades and more": "Farbe, Überblenden und mehr",
+  "1 point": "1 Punkt",
+  "After a trigger (e.g. motion)": "Nach einem Auslöser (z. B. Bewegung)",
+  "The curves start once a day when the trigger comes, for example the first motion in the morning. The trigger is whatever is connected to the START input of the block.": "Die Kurven starten einmal am Tag, wenn der Auslöser kommt, zum Beispiel bei der ersten Bewegung am Morgen. Der Auslöser ist das, was am Baustein an den Eingang START angeschlossen ist.",
+  "Follows curves over time: by the clock, around sunset or after a trigger. Brightness and colour change slowly.": "Folgt Kurven über die Zeit: nach der Uhr, um den Sonnenuntergang oder nach einem Auslöser. Helligkeit und Farbe ändern sich langsam.",
+  Trigger: "Auslöser",
+  "The curve starts at the first trigger (START input of the block) inside this time window, once per day.": "Die Kurve startet beim ersten Auslöser (Eingang START am Baustein) in diesem Zeitfenster, einmal pro Tag.",
+  "Trigger counts from": "Auslöser zählt von",
+  "Connect the sunrise to the RISE input of the block.": "Den Sonnenaufgang an den Eingang RISE des Bausteins anschließen.",
+  "until sunrise (needs the RISE input of the block)": "bis Sonnenaufgang (braucht den Eingang RISE am Baustein)",
+  "Same strength as:": "Gleich stark wie:",
+  "the one that came on last wins": "es gilt die zuletzt eingeschaltete",
+  "Same strength as {name}: the one that came on last wins.": "Gleich stark wie {name}: Es gilt die Szene, die zuletzt eingeschaltet wurde.",
+  "same strength": "gleich stark",
+  "Cycle through colours": "Farben wechseln im Kreis",
+  "Use the lamp's current state": "Aktuellen Lampenzustand übernehmen",
+  "1 lamp": "1 Lampe",
+  "Add a point after the last one": "Punkt nach dem letzten hinzufügen",
+  "The lamp is switched off at this point.": "Die Lampe wird an diesem Punkt ausgeschaltet.",
+  Decrease: "Verringern",
+  Increase: "Erhöhen",
+  Turquoise: "Türkis",
+  Yellow: "Gelb",
+  Orange: "Orange",
+  Purple: "Violett",
+  Pink: "Rosa",
+  "Tap a line to add a point, drag a point to move it. To delete a point, tap it and press Remove point. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.": "Tippe auf eine Linie, um einen Punkt hinzuzufügen, ziehe einen Punkt, um ihn zu verschieben. Zum Löschen den Punkt antippen und „Punkt entfernen“ drücken. Jede Spur hat eigene Punkte, Helligkeit und Farbe können sich also zu verschiedenen Zeiten ändern. Grau gestrichelt: andere Zeitpläne an derselben Lampe; in einer schraffierten Fläche gewinnt ein stärkerer.",
+  "Orange red": "Orangerot",
+  "Yellow green": "Gelbgrün",
+  "Light blue": "Hellblau",
+  Magenta: "Magenta",
+  Evenly: "Gleichmäßig",
+  "Jump right away": "Sofort springen",
+  "Start slowly": "Langsam anfangen",
+  "End slowly": "Langsam enden",
+  "Point added": "Punkt hinzugefügt",
+  "There is already a point at {time}. Pick another time.": "Zu {time} gibt es schon einen Punkt. Wähle eine andere Zeit.",
+  "{time} is outside the time axis ({from} .. {to}).": "{time} liegt außerhalb der Zeitachse ({from} .. {to}).",
+  "Moved to {time}; the points are in order again.": "Auf {time} verschoben; die Punkte sind wieder in Reihenfolge.",
+  "Glides from {a} % to {b} % over {d}.": "Gleitet in {d} von {a} % auf {b} %.",
+  "Stays at {a} % for {d}, then jumps to {b} %.": "Bleibt {d} lang bei {a} % und springt dann auf {b} %.",
+  "The colour glides over {d}.": "Die Farbe gleitet über {d}.",
+  "The colour stays for {d}, then jumps to the next one.": "Die Farbe bleibt {d} lang und springt dann zur nächsten.",
+  "Transition to the next point": "Übergang zum nächsten Punkt",
+  "The value changes slowly from this point to the next one.": "Der Wert ändert sich langsam von diesem Punkt zum nächsten.",
+  "The value stays as it is and jumps to the next one when that point is reached.": "Der Wert bleibt, wie er ist, und springt am nächsten Punkt auf dessen Wert.",
+  Glide: "Gleitend",
+  "How the glide is shaped": "Wie der Verlauf geformt ist",
+  Shape: "Verlauf",
+  "That is not a time. Type it like 22:00 or 2200.": "Das ist keine Uhrzeit. Schreibe sie z. B. 22:00 oder 2200.",
+  "That is not a number of minutes. Type it like -30 or 90.": "Das ist keine Minutenzahl. Schreibe sie z. B. -30 oder 90.",
+  "Don't change colour": "Farbe nicht ändern",
+  "This scene leaves the colour of the lamp as it is.": "Diese Szene lässt die Farbe der Lampe, wie sie ist.",
+  "This scene no longer sets a colour.": "Diese Szene setzt keine Farbe mehr.",
+  "Colour unchanged": "Farbe unverändert",
+  "There is no weaker scene to go below.": "Es gibt keine schwächere Szene, unter die sie rutschen könnte.",
+  "There is no stronger scene to go above.": "Es gibt keine stärkere Szene, über die sie steigen könnte.",
+  "Strength {n} (the higher number wins)": "Stärke {n} (die höhere Zahl gewinnt)",
+  "usual: {n}": "üblich: {n}",
+  "never at the same time": "nie zur selben Zeit",
+  "Click a line to add a point (or click beside the last point to add one there), drag a point to move it, double-click it or press Remove point to delete it. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.": "Klick auf eine Linie fügt einen Punkt hinzu (ein Klick neben den letzten Punkt hängt dort einen an), Ziehen verschiebt ihn, Doppelklick oder „Punkt entfernen“ löscht ihn. Jede Spur hat eigene Punkte, Helligkeit und Farbe können sich also zu verschiedenen Zeiten ändern. Grau gestrichelt: andere Zeitpläne an derselben Lampe; in einer schraffierten Fläche gewinnt ein stärkerer."
 };
 let w = "en";
 function Ke(t) {
@@ -1971,7 +2099,7 @@ function Ve() {
   return w;
 }
 function o(t, e) {
-  const n = w === "de" ? De[t] ?? t : t;
+  const n = w === "de" ? Ne[t] ?? t : t;
   return e ? n.replace(/\{(\w+)\}/g, (i, s) => s in e ? String(e[s]) : i) : n;
 }
 function Ie() {
@@ -2172,19 +2300,19 @@ function Je(t) {
 export {
   m as A,
   z as E,
-  Le as a,
-  Ue as b,
+  Fe as a,
+  Ze as b,
   Ve as c,
   We as d,
   Je as e,
   Ge as f,
   je as g,
   R as i,
-  Oe as j,
+  Me as j,
   Ie as l,
-  Ne as n,
-  Ze as r,
+  _e as n,
+  Oe as r,
   Ke as s,
   o as t,
-  Me as w
+  Ue as w
 };
