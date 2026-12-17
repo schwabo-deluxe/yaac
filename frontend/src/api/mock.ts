@@ -281,6 +281,9 @@ export class MockApi implements YaacApi {
     Object.assign(ev, { summary: event.summary, description: event.description ?? "", start: event.start, end: event.end, all_day: event.start.length === 10 });
   }
 
+  async lampPreview(_plan: string, _block: string, _level: unknown) {
+    /* no lamps in the mock */
+  }
   async sceneClearLearned(_plan: string, _block: string, _scene?: number, _lamp?: string) {
     // nothing runs in the mock
   }

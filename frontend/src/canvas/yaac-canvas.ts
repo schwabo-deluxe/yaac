@@ -131,6 +131,10 @@ export class YaacCanvas extends LitElement {
     .block .id { font-size: 9px; opacity: 0.8; }
     .block .sub { text-anchor: middle; font-size: 9.5px; }
     .block .glyph { color: var(--yaac-text); }
+    .block .scn-btn { cursor: pointer; }
+    .block .scn-btn rect { fill: color-mix(in srgb, #fff 30%, transparent); stroke: color-mix(in srgb, #fff 60%, transparent); }
+    .block .scn-btn path { stroke: #fff; stroke-width: 1.3; stroke-linecap: round; }
+    .block .scn-btn:hover rect { fill: color-mix(in srgb, #fff 55%, transparent); }
     .block .vbtn { cursor: pointer; }
     .block .vbtn rect { fill: var(--yaac-surface-2); stroke: var(--yaac-border); }
     .block .vbtn path { stroke: var(--yaac-muted); stroke-width: 1.4; stroke-linecap: round; }
@@ -430,7 +434,9 @@ export class YaacCanvas extends LitElement {
     let constPort: string | null = null;
     let count: number | null = null;
     let jump = false;
+    let scenes = false;
     for (const el of e.composedPath()) {
+      if (el instanceof SVGGElement && el.dataset.scenes) scenes = true;
       if (el instanceof SVGGElement && el.dataset.inputs) count = Number(el.dataset.inputs);
       if (el instanceof SVGGElement && el.dataset.const) constPort = el.dataset.const;
       if (el instanceof SVGGElement && el.dataset.refjump) jump = true;
@@ -447,6 +453,7 @@ export class YaacCanvas extends LitElement {
       if (el instanceof SVGGElement && el.dataset.id) {
         if (constPort) return { kind: "const", id: el.dataset.id, port: constPort };
         if (jump) return { kind: "refjump", id: el.dataset.id };
+        if (scenes) return { kind: "scenes", id: el.dataset.id };
         if (count !== null) return { kind: "inputs", id: el.dataset.id, n: count };
         return port ? { kind: "port", id: el.dataset.id, ...port } : { kind: "block", id: el.dataset.id };
       }
@@ -503,6 +510,12 @@ export class YaacCanvas extends LitElement {
     if (target.kind === "collapse" && e.button === 0 && !this.live) {
       this.pointerId = null;
       this.editor.toggleCollapse(target.id);
+      return;
+    }
+    if (target.kind === "scenes" && e.button === 0) {
+      this.pointerId = null;
+      this.endPress();
+      this.dispatchEvent(new CustomEvent("yaac-edit-scenes", { detail: { id: target.id }, bubbles: true, composed: true }));
       return;
     }
     if (target.kind === "refjump" && e.button === 0) {
@@ -698,7 +711,7 @@ export class YaacCanvas extends LitElement {
     const ed = this.editor;
     if (!ed) return false;
     let tg = target;
-    if (tg.kind === "const" || tg.kind === "inputs" || tg.kind === "refjump" || tg.kind === "frameresize") tg = { kind: "block", id: tg.id };
+    if (tg.kind === "const" || tg.kind === "inputs" || tg.kind === "refjump" || tg.kind === "scenes" || tg.kind === "frameresize") tg = { kind: "block", id: tg.id };
     const jump = tg.kind === "block" && isJump(ed.model.block(tg.id)?.type ?? "");
     const mt =
       tg.kind === "block" ? { kind: "block" as const, selected: ed.selection.has(tg.id), jump, blinds: ed.model.block(tg.id)?.type === "BLINDS" }

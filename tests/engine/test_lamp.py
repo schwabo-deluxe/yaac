@@ -658,3 +658,61 @@ def test_unclaimed_lamp_without_out_is_not_invalid() -> None:
     bus(r)
     assert out(r, "OUT") is None  # nobody drives the lamp: nothing to write
     assert r.rt.status["l"] == "ok"
+
+
+# -- editor preview -----------------------------------------------------------------------
+def preview(r: Rig, level: dict[str, Any] | None, ttl: float = 60.0) -> None:
+    blk = r.rt.blocks["l"]
+    assert blk.set_preview(level, ttl)  # type: ignore[attr-defined]
+    r.rt.set_hidden("l", "_ha", {"preview": r.clock.now()})
+
+
+def test_preview_beats_claims_expires_and_the_claim_comes_back() -> None:
+    r = rig()
+    r.clock.advance(20)
+    bus(r, claim(bri=60, ct=2700, down_s=5))
+    assert out(r)["brightness_pct"] == 60
+    preview(r, {"bri": 90, "hs": [200, 80]})
+    assert out(r)["brightness_pct"] == 90 and out(r, "OWNER") == "preview"
+    assert out(r, "WHY") == "Preview in the scene editor"
+    r.clock.advance(61)  # no refresh: expired, the claim is back
+    bus(r, claim(bri=60, ct=2700, down_s=5))
+    assert out(r) == data(60, color_temp_kelvin=2700, transition=5)
+    assert out(r, "OWNER") == "p/m:1"
+
+
+def test_preview_cancel_returns_to_base_and_is_not_retained() -> None:
+    r = rig()
+    r.clock.advance(20)
+    preview(r, {"bri": 80})
+    assert out(r)["brightness_pct"] == 80
+    assert "preview" not in str(r.rt.blocks["l"].get_state())  # type: ignore[attr-defined]
+    preview(r, None)
+    bus(r)
+    assert out(r)["brightness_pct"] == 40  # the base before the preview
+
+
+def test_preview_is_no_hand_change_and_not_learned() -> None:
+    r = rig()
+    r.clock.advance(20)
+    bus(r, claim(bri=60))
+    preview(r, {"bri": 90})
+    r.set(st=light(90))  # the lamp shows the preview
+    for _ in range(30):
+        r.clock.advance(2)
+        preview(r, {"bri": 90})
+    assert out(r, "HAND") is False and out(r, "LEARN") is None
+
+
+def test_central_lock_beats_the_preview() -> None:
+    r = rig()
+    bus(r, claim(bri=60))
+    before = out(r)
+    bus(r, claim(bri=60), lock=True)
+    preview(r, {"bri": 100})
+    assert out(r) == before
+
+
+def test_malformed_preview_is_refused() -> None:
+    r = rig()
+    assert r.rt.blocks["l"].set_preview({"ct": 2700}) is False  # type: ignore[attr-defined]

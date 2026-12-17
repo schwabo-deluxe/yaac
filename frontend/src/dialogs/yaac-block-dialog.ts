@@ -25,6 +25,8 @@ import "../widgets/yaac-blinds-editor";
 import "../widgets/yaac-calendar-editor";
 import "../widgets/yaac-central-targets";
 import "../widgets/yaac-scene-editor";
+import "../widgets/yaac-scene-window";
+import type { PreviewLevel } from "../model/scene-card";
 import { LIGHT_SCENE_MGR } from "../model/scenes";
 import { centralDomain, type CentralCandidate } from "../model/central";
 import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
@@ -169,6 +171,12 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) planLoad?: (id: string) => Promise<PlanData>;
   /** LIGHT_SCENE_MGR, online: drops learned levels of the running block (scene / lamp narrow it down). */
   @property({ attribute: false }) sceneClearLearned?: (scene?: number, lamp?: string) => Promise<void>;
+  /** LIGHT_SCENE_MGR scene editor window: live preview at a running LAMP, registry entry of a light, plan runs live, open the window at once (from the canvas button). */
+  @property({ attribute: false }) scenePreview?: (plan: string, block: string, level: PreviewLevel | null) => Promise<void>;
+  @property({ attribute: false }) regGet?: (entity: string) => Promise<unknown>;
+  @property({ type: Boolean }) liveMode = false;
+  @property({ type: Boolean }) openScenes = false;
+  @state() private sceneWin = false;
   @property({ attribute: false }) calendarApi?: CalendarApi;
   @property({ attribute: false }) quickTitles: string[] = [];
 
@@ -707,7 +715,28 @@ export class YaacBlockDialog extends YaacDialogBase {
           const v = parseData(value);
           this.set(key, v.ok ? dataText(v.value) : value);
         }}></yaac-scene-editor>
-      <div class="help">${t("A lamp that is not in a scene is left as it is; Off switches it off. A change at a lamp is learned into the active scene (badge “learned”).")}</div>`;
+      <div class="help">${t("A lamp that is not in a scene is left as it is; Off switches it off. A change at a lamp is learned into the active scene (badge “learned”).")}</div>
+      <div class="tparam"><button type="button" class="link" @click=${() => (this.sceneWin = true)}>${t("Scenes…")}</button>
+        <span class="help">${t("Large editor with colour wheel, time curves and live preview at the lamp.")}</span></div>`;
+  }
+
+  /** The scene editor window (over the dialog); Save writes the two params like the matrix editor, from the canvas button it also applies. */
+  private renderSceneWindow() {
+    return html`<yaac-scene-window .scenes=${String(this.raw.scenes ?? "")} .auto=${String(this.raw.auto_scene ?? "")} .targets=${String(this.raw.targets ?? "")}
+      .loadPlan=${this.planLoad} .states=${this.states} .status=${this.liveOutputs.STATUS} .clearLearned=${this.sceneClearLearned}
+      .preview=${this.scenePreview} .regGet=${this.regGet} ?live=${this.liveMode}
+      @close=${() => {
+        this.sceneWin = false;
+        if (this.openScenes) this.close();
+      }}
+      @save=${(ev: CustomEvent<{ scenes: string; auto_scene: string }>) => {
+        for (const [key, value] of [["scenes", ev.detail.scenes], ["auto_scene", ev.detail.auto_scene]] as const) {
+          const v = parseData(value);
+          this.set(key, v.ok ? dataText(v.value) : value);
+        }
+        this.sceneWin = false;
+        if (this.openScenes) this.apply();
+      }}></yaac-scene-window>`;
   }
 
   /** CALENDAR: the events of the chosen calendar (list, add, edit, delete). */
@@ -1156,7 +1185,8 @@ export class YaacBlockDialog extends YaacDialogBase {
           <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>${t("Apply")}</button>
         </footer>
         ${this.confirmLimits ? this.renderLimitConfirm() : nothing}
-      </div>`;
+      </div>
+      ${this.sceneWin ? this.renderSceneWindow() : nothing}`;
   }
 
   // -- Help view ---------------------------------------------------------------------
@@ -1435,6 +1465,7 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   protected firstUpdated(): void {
     this.renderRoot.querySelector<HTMLElement>(".card")?.focus();
+    if (this.openScenes && this.entry.type === LIGHT_SCENE_MGR) this.sceneWin = true;
   }
 }
 

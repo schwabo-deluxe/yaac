@@ -1571,6 +1571,24 @@ class Manager:
         rt.trigger = "select"
         rt.set_hidden(block_id, SELECT_PORT, self._ha_seq)
 
+    def lamp_preview(
+        self, plan_id: str, block_id: str, level: dict[str, Any] | None, ttl_s: float = 60.0
+    ) -> None:
+        """Show ``level`` at a running LAMP (scene editor preview, top priority below the central
+        lock) for ``ttl_s`` seconds; None ends it. Raises EngineError when it is not running."""
+        block = self._lamp_block(plan_id, block_id)
+        state = self.plans.get(plan_id)
+        if block is None or state is None or state.runtime is None:
+            raise EngineError(f"lamp {plan_id}/{block_id} is not running")
+        if not block.set_preview(level, ttl_s):
+            raise EngineError("preview level needs a brightness (bri) and at most one colour")
+        self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+        state.runtime.trigger = "central"
+        cur = state.runtime.hidden(block_id, "_ha")
+        state.runtime.set_hidden(
+            block_id, "_ha", {**(cur if isinstance(cur, dict) else {}), "preview": self._ha_seq}
+        )
+
     def select_attributes(self, plan_id: str, block_id: str, key: str) -> dict[str, Any]:
         """Extra state attributes of a block's select (empty: block not running)."""
         block = self._select_block(plan_id, block_id)
@@ -2600,9 +2618,7 @@ class Manager:
                     )
                 outs.append((spec.id, entity))
         for bid, entity in outs:
-            if entity and any(
-                w.dst == bid and w.src in ins.get(entity, ()) for w in plan.wires
-            ):
+            if entity and any(w.dst == bid and w.src in ins.get(entity, ()) for w in plan.wires):
                 warnings.append(f"{bid}: {entity} is input and output (loop via HA)")
             if entity and not self._allowed(entity):
                 warnings.append(f"{bid}: {entity} blocked (dev mode: only *.yaac_test_*)")

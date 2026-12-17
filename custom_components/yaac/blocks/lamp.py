@@ -30,6 +30,7 @@ _WHY: dict[str, dict[str, str]] = {
         "idle": "No claim: the lamp is not driven",
         "resume_claim": "Resumed: {claim} (priority {prio:g})",
         "resume_base": "Resumed: no claim left, back to the state before",
+        "preview": "Preview in the scene editor",
     },
     "de": {
         "lock": "Zentrale Sperre: die Lampe ändert sich nicht",
@@ -42,6 +43,7 @@ _WHY: dict[str, dict[str, str]] = {
         "idle": "Kein Anspruch: die Lampe wird nicht gesteuert",
         "resume_claim": "Fortgesetzt: {claim} (Priorität {prio:g})",
         "resume_base": "Fortgesetzt: kein Anspruch mehr, zurück auf den Zustand davor",
+        "preview": "Vorschau im Szeneneditor",
     },
 }
 
@@ -251,6 +253,19 @@ class Lamp(Block):
     def central_status(self) -> dict[str, Any]:
         lg = self.logic
         return {"owner": lg.owner, "hand": lg.paused, "claims": len(lg.claims)}
+
+    # -- editor preview --
+    def set_preview(self, level: dict[str, Any] | None, ttl_s: float = 60.0) -> bool:
+        """Preview ``level`` (``{"bri": .., "ct"|"hs"|"rgb": ..}``) for ``ttl_s`` seconds, None
+        ends it. False when the level is malformed. The manager runs the block afterwards."""
+        if level is None:
+            self.logic.set_preview(None, 0.0)
+            return True
+        lev = lcore.level_from_data(level)
+        if lev is None or "bri" not in lev:
+            return False
+        self.logic.set_preview(lev, cal.wall(self.clock) + max(1.0, min(ttl_s, 300.0)))
+        return True
 
     # -- recent colours --
     def favorite_colors(self) -> list[dict[str, Any]]:

@@ -40,6 +40,15 @@ function inputButtons(v: { min: number; max: number }, n: number, h: number): SV
     n > v.min ? btn(n < v.max ? 19 : 5, n - 1, false, t("Remove last input")) : ""}`;
 }
 
+/** LIGHT_SCENE_MGR: button in the header that opens the scene editor window (``data-scenes``). */
+function scenesButton(w: number): SVGTemplateResult {
+  return svg`<g class="scn-btn" data-scenes="1" transform="translate(${w - 24} 4)">
+    <title>${t("Scenes…")}</title>
+    <rect width="20" height="12" rx="3"></rect>
+    <path d="M4 3.5h12M4 6h12M4 8.5h8"></path>
+  </g>`;
+}
+
 /**
  * Colour swatch of a COLOR/RGBWW block at ``r`` (``x``/``y`` relative to ``(ox, oy)``); ``color`` null = not
  * known (dashed outline with "?"), ``invalid`` = the live value is invalid (crossed out); ``label``: text on
@@ -308,6 +317,7 @@ export function renderBlock(
       <rect class="body" width=${w} height=${h} rx=${R}></rect>
       <path class="header" d=${headerPath(w)} fill=${color}></path>
       <text class="symbol" x=${w / 2} y="14.5">${entry?.symbol ?? b.type}</text>
+      ${b.type === "LIGHT_SCENE_MGR" ? scenesButton(w) : ""}
       ${entry && mixSpec(b.type) ? colorFace(b, entry, open, mixSpec(b.type)!) : ""}
       ${entry && !mixSpec(b.type) ? (() => { const c = glyphCenter(entry); return renderGlyph(b.type, c.x, c.y, color, c.scale, b.type === "INTERP" ? interpGlyph(b, entry) : undefined); })() : ""}
       <text class="id" x="2" y="-5">${b.id}</text>

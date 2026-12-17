@@ -77,6 +77,8 @@ export type Target =
   /** Constant label at an unwired input (edited by the canvas, no gesture). */
   | { kind: "const"; id: string; port: string }
   | { kind: "refjump"; id: string }
+  /** Header button of a LIGHT_SCENE_MGR: opens the scene editor window. */
+  | { kind: "scenes"; id: string }
   /** Collapse/expand button of an area (FRAME). */
   | { kind: "collapse"; id: string }
   /** +/− button of a variadic block: set the input count to ``n``. */

@@ -36,6 +36,7 @@ import type { SignalSpec } from "./model/types";
 import "./widgets/yaac-trend";
 import "./widgets/yaac-debug-view";
 import "./widgets/yaac-blind-demo";
+import type { PreviewLevel } from "./model/scene-card";
 import { blindsBlocks } from "./model/blind-demo-wiring";
 import { countMissingEntities } from "./model/params";
 import { blockIdError, catalogMap, composeRenames } from "./model/plan-model";
@@ -99,7 +100,7 @@ interface Backtest {
 }
 
 type Dialog =
-  | { kind: "block"; id: string }
+  | { kind: "block"; id: string; scenes?: boolean }
   | { kind: "plan" }
   | { kind: "signals" }
   | { kind: "scenarios" }
@@ -1994,10 +1995,10 @@ export class YaacPanel extends LitElement {
     this.requestUpdate();
   }
 
-  private editBlock(id: string | null): void {
+  private editBlock(id: string | null, scenes = false): void {
     if (this.live && !this.sim && this.editor?.history.dirty)
       return this.notify(t("Unsaved changes: switch to edit mode and save first"), "error");
-    if (id && this.editor?.model.block(id)) this.dialog = { kind: "block", id };
+    if (id && this.editor?.model.block(id)) this.dialog = scenes ? { kind: "block", id, scenes: true } : { kind: "block", id };
   }
 
   /** Blinds demo of a BLINDS block (``id``; null: the selected one, else the first of the plan). */
@@ -2098,7 +2099,8 @@ export class YaacPanel extends LitElement {
         if (v !== undefined) liveInputs[port] = v;
       }
     }
-    return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .calendarApi=${this.api} .planLoad=${(id: string) => this.api!.getPlan(id)} .sceneClearLearned=${this.live ? (sc?: number, lp?: string) => this.api!.sceneClearLearned(ed.model.plan.id, b.id, sc, lp) : undefined} .quickTitles=${houseModeTitles(ed.model.plan)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
+    return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .calendarApi=${this.api} .planLoad=${(id: string) => this.api!.getPlan(id)} .scenePreview=${this.api ? (plan: string, block: string, level: PreviewLevel | null) => this.api!.lampPreview(plan, block, level) : undefined} .regGet=${this.hass ? (entity: string) => this.hass!.callWS({ type: "config/entity_registry/get", entity_id: entity }) : undefined} ?liveMode=${!!this.live} ?openScenes=${!!d.scenes}
+      .sceneClearLearned=${this.live ? (sc?: number, lp?: string) => this.api!.sceneClearLearned(ed.model.plan.id, b.id, sc, lp) : undefined} .quickTitles=${houseModeTitles(ed.model.plan)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}
@@ -2983,6 +2985,7 @@ export class YaacPanel extends LitElement {
           this.pickPort(e.detail.id, e.detail.port, e.detail.dir)} @yaac-force=${(e: CustomEvent<{ id: string; port: string; value: Value }>) =>
           this.setForce(e.detail.id, e.detail.port, e.detail.value)}
         @yaac-blinds-demo=${(e: CustomEvent<{ id: string }>) => this.openBlindsDemo(e.detail.id)}
+        @yaac-edit-scenes=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id, true)}
         @yaac-arrange=${() => this.arrange()}
         @yaac-untangle=${() => this.untangle()}
         @yaac-ref-jump=${(e: CustomEvent<{ id: string; x?: number; y?: number }>) => this.jumpRef(e.detail.id, e.detail.x, e.detail.y)}

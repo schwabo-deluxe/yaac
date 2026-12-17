@@ -477,7 +477,7 @@ export function problems(set: SceneSet): string[] {
     if (s.kind === "base") return;
     for (const [lamp, e] of Object.entries(s.lamps)) {
       const w = `${where} / ${lamp}`;
-      if (isCurve(e)) out.push(...curveProblems(w, e.curve));
+      if (isCurve(e)) out.push(...curveProblems(w, e.curve, s.anchor === "sunset" ? "sunset" : "clock"));
       else {
         out.push(...levelProblems(w, e));
         if (s.kind === "manual" && e.yield === true && fin(s.prio) && s.prio < YIELD_PRIO)
@@ -516,11 +516,13 @@ export function levelProblems(where: string, e: Level): string[] {
 }
 
 /** Curve checks: 2..20 points, minutes >= 0 and strictly rising, brightness 0..100, colour as a level. */
-export function curveProblems(where: string, pts: CurvePoint[]): string[] {
+export function curveProblems(where: string, pts: CurvePoint[], anchor: "clock" | "sunset" = "clock"): string[] {
   const out: string[] = [];
+  const [lo, hi] = anchor === "sunset" ? [-1440, 1440] : [0, 2880];
   if (pts.length < 2 || pts.length > MAX_CURVE_POINTS) out.push(t("{where}: a curve needs 2..20 points", { where }));
   pts.forEach((p, i) => {
-    if (!fin(p.t) || p.t < 0 || (i > 0 && fin(pts[i - 1].t) && p.t <= pts[i - 1].t)) out.push(t("{where}: curve minutes must rise from 0", { where }));
+    if (!fin(p.t) || p.t < lo || p.t > hi) out.push(t("{where}: curve minutes must be {lo}..{hi}", { where, lo, hi }));
+    else if (i > 0 && fin(pts[i - 1].t) && p.t <= pts[i - 1].t) out.push(t("{where}: curve minutes must rise", { where }));
     if (p.bri === null) {
       if (i > 0) out.push(t("{where}: only the first point can start from the current level", { where }));
       else if ((["ct", "hs", "rgb"] as const).some((k) => p[k] !== undefined)) out.push(t("{where}: a point that starts from the current level has no colour", { where }));

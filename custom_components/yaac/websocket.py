@@ -392,6 +392,25 @@ def ws_scene_mgr_clear_learned(hass: HomeAssistant, conn: Any, msg: dict, mgr: M
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "yaac/lamp/preview",
+        vol.Required("plan"): str,
+        vol.Required("block"): str,
+        vol.Required("level"): vol.Any(None, dict),
+        vol.Optional("ttl_s"): vol.All(vol.Coerce(float), vol.Range(min=1, max=300)),
+    }
+)
+@websocket_api.require_admin
+@_guard
+def ws_lamp_preview(hass: HomeAssistant, conn: Any, msg: dict, mgr: Manager) -> None:
+    """Scene editor preview: show ``level`` ({bri, ct | hs | rgb}) at a running LAMP block for
+    ``ttl_s`` seconds (default 60, the editor refreshes it); ``null`` ends it. The preview
+    beats every claim but not the central lock, is not learned and not retained."""
+    mgr.lamp_preview(msg["plan"], msg["block"], msg["level"], msg.get("ttl_s", 60.0))
+    conn.send_result(msg["id"], None)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "yaac/central/candidates",
         vol.Required("domain"): str,
         vol.Optional("plan_id"): str,
@@ -1672,6 +1691,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_refs,
         ws_central_candidates,
         ws_scene_mgr_clear_learned,
+        ws_lamp_preview,
         ws_central_links,
         ws_types_list,
         ws_types_save,

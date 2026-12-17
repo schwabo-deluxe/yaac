@@ -455,6 +455,10 @@ class LampLogic:
     t0: float | None = None
     bus_seen: bool = False
     owner: str = ""
+    #: editor preview (not retained): a level that beats every claim (but not the central
+    #: lock / off / on) until ``preview_until`` (wall time); no hand detection, no learning
+    preview: dict[str, Any] | None = None
+    preview_until: float = 0.0
 
     def __post_init__(self) -> None:
         self.fader.mode = self.cfg.fade_mode
@@ -464,6 +468,11 @@ class LampLogic:
         self.cfg = cfg
         self.fader.mode = cfg.fade_mode
         self.fader.step_s = max(cfg.fade_step, 0.2)
+
+    def set_preview(self, level: dict[str, Any] | None, until: float) -> None:
+        """Show ``level`` at the lamp until ``until`` (wall time); None ends the preview."""
+        self.preview = dict(level) if level else None
+        self.preview_until = until
 
     # -- retain ---------------------------------------------------------------------------
     def get_state(self) -> dict[str, Any]:
@@ -603,7 +612,14 @@ class LampLogic:
             self.t0 = now
         self._take_claims(ev, wakes)
         self._track_state(ev)
-        if self.cfg.recent:
+        prev: dict[str, Any] | None = None
+        if self.preview is not None:
+            if now < self.preview_until:
+                prev = self.preview
+                wakes.append(self.preview_until - now)
+            else:
+                self.preview = None  # expired: the claim (or the base) comes back
+        if self.cfg.recent and prev is None:
             left = self.recent.observe(now, entry_of_state(ev.state), self.cfg.recent_min)
             if left is not None:
                 wakes.append(left)
@@ -668,7 +684,7 @@ class LampLogic:
             self.hand_level = None
 
         active, win = self._arbitrate()
-        if self.owned and not locked:
+        if self.owned and not locked and prev is None:
             lev = self._detect_hand(ev, wakes)
             if lev is not None:
                 if win is not None and win.scene not in (None, ""):
@@ -726,6 +742,9 @@ class LampLogic:
                 **{k: v for k, v in (self.base or {}).items() if k in core.COLOR_KEYS},
             }
             why = "central_on"
+        elif prev is not None:
+            target, why = prev, "preview"
+            use = Claim("preview", "preview", None, 999.0, "manual", prev, 0.3, 0.3, None, False)
         elif win is not None:
             target, use, why = win.level, win, "claim"
             args = {"claim": win.owner, "prio": win.prio}
