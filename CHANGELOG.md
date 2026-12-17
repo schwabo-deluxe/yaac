@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Plan warning "is input and output (loop via HA)" only fires when an input block reading the entity is wired directly to the output block writing the same entity; a loop through other blocks (e.g. feedback of a light state into a `LAMP`) no longer warns.
 - Shelly FBH script 1.5.0: first start. In quantize mode a slow duty ramp from 0 (e.g. 0 to 5 % over 30 min) no longer waits hours for the first pulse: the first duty >= `start_pct` (default 2 %) after 0 starts a cycle at once with a prepaid pulse of `start_on_s` (default 300 s), repaid by later cycles. The debt survives a duty of 0 and expires after 3 cycles of duty 0 with the relay off. New role settings `start_pct` / `start_on_s` (also `yaac.shelly_provision`); `start_pct` 0 = off. Re-provision devices to get the new script.
 
 ### Fixed

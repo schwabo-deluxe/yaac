@@ -2541,7 +2541,7 @@ class Manager:
         return not self.dev_only or is_test_entity(entity)
 
     def _warnings(self, plan: Plan) -> list[str]:
-        ins: set[str] = set()
+        ins: dict[str, set[str]] = {}
         outs: list[tuple[str, str]] = []
         warnings: list[str] = []
         for spec in plan.blocks:
@@ -2549,7 +2549,7 @@ class Manager:
             if spec.type.startswith("IN_"):
                 if not entity:
                     warnings.append(f"{spec.id}: no entity")
-                ins.add(entity)
+                ins.setdefault(entity, set()).add(spec.id)
             elif spec.type == "OUT_DATA":
                 if "." not in str(spec.params.get("service", "")):
                     warnings.append(f"{spec.id}: no action")
@@ -2600,7 +2600,9 @@ class Manager:
                     )
                 outs.append((spec.id, entity))
         for bid, entity in outs:
-            if entity and entity in ins:
+            if entity and any(
+                w.dst == bid and w.src in ins.get(entity, ()) for w in plan.wires
+            ):
                 warnings.append(f"{bid}: {entity} is input and output (loop via HA)")
             if entity and not self._allowed(entity):
                 warnings.append(f"{bid}: {entity} blocked (dev mode: only *.yaac_test_*)")

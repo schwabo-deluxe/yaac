@@ -264,8 +264,14 @@ def test_warnings_loop_and_missing_entity() -> None:
     mgr.load([{**data, "enabled": True}])
     mgr.start()
     warnings = mgr.get("p").warnings
-    assert any("input and output" in w for w in warnings)
+    # input reaches the output only through RAMP: no direct loop
+    assert not any("input and output" in w for w in warnings)
     assert any("x: no entity" in w for w in warnings)
+    data["wires"] = [{"from": ["i", "OUT"], "to": ["o", "IN"]}]
+    mgr2, _, _, _ = setup()
+    mgr2.load([{**data, "enabled": True}])
+    mgr2.start()
+    assert any("input and output" in w for w in mgr2.get("p").warnings)
 
 
 def test_rev_conflict_and_reload_without_restart() -> None:
