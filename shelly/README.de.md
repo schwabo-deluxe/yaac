@@ -42,6 +42,12 @@ durchgehen.
   + abgelaufener Zyklusanteil - geliefert) wird übertragen, der Mittelwert bleibt also; ein
   Plan ab `min_on_s` / 2 aber unter `min_on_s` zahlt einen `min_on_s`-Puls im Voraus. Nicht im
   Notlauf oder nach einem Boot; `toggle_after` bleibt bei jedem EIN. 0 = aus.
+- **Erststart:** ein langsamer Anstieg von 0 (z. B. 0 auf 5 % in 30 min) würde stundenlang
+  keinen Puls planen. Mit `start_pct` (2) startet der erste Tastgrad >= `start_pct` nach 0
+  sofort einen Zyklus mit einem Puls von `start_on_s` (300), im Voraus bezahlt (spätere Zyklen
+  zahlen ihn zurück; dieselben Sperren wie beim Spätstart). Die Schuld überlebt einen Tastgrad
+  von 0 und verfällt nach 3 Zyklen Tastgrad 0 bei ausgeschaltetem Relais. Nicht im Notlauf oder
+  nach einem Boot. 0 = aus.
 - **Versetzte Phasen:** Kanal *i* beginnt seinen Zyklus bei *i* × Zyklus / Kanäle
   (+ *i* Ticks), damit die Relais nicht gleichzeitig klicken und Einschaltstrom ziehen.
 - **Sicheres EIN:** jedes EIN geht als `Switch.Set` mit `toggle_after` = geplante EIN-Zeit

@@ -147,6 +147,14 @@
           "name": "Spätstart-Schwelle",
           "description": "Anstieg des Tastgrads (in Prozentpunkten) bei ausgeschaltetem Relais, der sofort einen neuen PWM-Zyklus startet, statt auf den nächsten zu warten; 0 = immer warten (Standard 10 %)."
         },
+        "start_pct": {
+          "name": "Erststart-Schwelle",
+          "description": "Tastgrad (in %), der beim Anstieg von 0 bei ausgeschaltetem Relais sofort einen PWM-Zyklus mit einem im Voraus bezahlten Puls der Erststart-Pulslänge startet; 0 = aus (Standard 2 %)."
+        },
+        "start_on_s": {
+          "name": "Erststart-Puls",
+          "description": "Länge des im Voraus bezahlten Pulses eines Erststarts, mindestens die Mindest-Einschaltzeit (Standard 300 s)."
+        },
         "fallback_duty_pct": {
           "name": "Notlauf-Leistung",
           "description": "Leistung der Kanäle ohne Thermostat, solange Home Assistant fehlt und das Skript noch nicht genug gelernt hat (Standard 35 %)."

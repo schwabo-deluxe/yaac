@@ -147,6 +147,14 @@
           "name": "Late start threshold",
           "description": "Duty rise (in % points) while the relay is off that starts a new PWM cycle at once instead of waiting for the next one; 0 = always wait (default 10 %)."
         },
+        "start_pct": {
+          "name": "First start threshold",
+          "description": "Duty (in %) that, rising from 0 while the relay is off, starts a PWM cycle at once with a prepaid pulse of the first start pulse length; 0 = off (default 2 %)."
+        },
+        "start_on_s": {
+          "name": "First start pulse",
+          "description": "Length of the prepaid pulse of a first start, at least the minimum on time (default 300 s)."
+        },
         "fallback_duty_pct": {
           "name": "Fallback duty",
           "description": "Duty of channels without thermostat while Home Assistant is gone, until the script has learned enough (default 35 %)."

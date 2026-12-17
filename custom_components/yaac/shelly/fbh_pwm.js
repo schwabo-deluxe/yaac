@@ -30,7 +30,7 @@ function emitBleOff() {
 }
 
 // Script version: YAAC (yaac.shelly_provision) compares it with the installed one.
-let FBH_VERSION = "1.4.1";
+let FBH_VERSION = "1.5.0";
 // KVS keys (must not match CFG.kvs_match): learned duties {"<sw>": [avg %, hours]},
 let LEARN_KEY = "yaac_fbh_learn";
 // steady power {"<sw>": [W, samples, state, previous]}, setpoints {"<sw>": degC}.
@@ -60,6 +60,9 @@ let CFG = {
   duty_full_pct: 95, // quantize false: duty above this = ON (no switching)
   rise_pct: 10, // quantize, normal mode: duty risen by this many % points in the pause starts
   // a new cycle at once (at most one per cycle_s / 2); 0 = wait for the next cycle
+  start_pct: 2, // quantize, normal mode: first duty >= this after 0 starts a cycle at once with a
+  // prepaid pulse of start_on_s (repaid by later cycles); 0 = off
+  start_on_s: 300, // length of that first pulse (at least min_on_s, at most cycle_s - min_off_s)
   hb_timeout_s: 600, // heartbeat older than this -> fallback
   boot_grace_s: 300, // after start: stored duties until the first heartbeat, then fallback
   fallback_duty_pct: 35, // fallback duty of channels without input until enough is learned
@@ -262,6 +265,9 @@ function shape(on, c) {
 // Quantized duty: wanted energy + carry (ch.def, s); sampled at cycle start, followed in the
 // ON phase. In the OFF phase it waits, except for a late start (`late`, CFG.rise_pct): the
 // duty rose by rise_pct points or more since the cycle was planned -> a new cycle starts now.
+// First start (`late`, CFG.start_pct): the first duty >= start_pct after 0 also starts a cycle
+// at once, with a pulse of start_on_s paid in advance (def < 0). A debt stays while the duty is
+// 0 and expires after the duty was 0 and the relay off for 3 cycles.
 function wantQuant(ch, d, t, late) {
   let c = CFG.cycle_s;
   let x = t - S.t0 - ch.off;
@@ -269,17 +275,35 @@ function wantQuant(ch, d, t, late) {
   let p = x - k * c;
   if (d <= 0) {
     ch.k = k; // the cycle goes on; a duty coming back waits for the next one or a late start
-    ch.def = 0;
+    // first start: the prepaid pulse is a debt that survives a duty of 0 (until it expires)
+    if (!(CFG.start_pct > 0 && ch.def < 0 && !(!ch.on && t - ch.at >= 3 * c && t - ch.dp >= 3 * c))) ch.def = 0;
     ch.carry = 0;
     ch.raw = 0;
     ch.ton = 0;
     ch.d0 = 0;
     return { on: false };
   }
+  ch.dp = t; // last uptime with a duty > 0
   let part = d < 100;
   let want = (d / 100) * c;
   let ls = false;
-  if (late && CFG.rise_pct > 0 && ch.k === k && !ch.on && p >= ch.ton && d - ch.d0 >= CFG.rise_pct) {
+  let mon = CFG.min_on_s;
+  if (late && CFG.start_pct > 0 && ch.d0 === 0 && d >= CFG.start_pct && !ch.on) {
+    if (t - ch.at >= CFG.min_off_s && t - ch.rs >= c / 2) {
+      let owed = part && ch.def < 0 ? ch.def : 0;
+      if (want + owed > 0) {
+        ch.off = t - S.t0;
+        k = 0;
+        p = 0;
+        ch.k = null;
+        ch.def = Math.min(Math.max(owed, -c), c);
+        ch.rs = t;
+        ls = true;
+        mon = Math.max(CFG.min_on_s, Math.min(CFG.start_on_s, c - CFG.min_off_s));
+      }
+    }
+  }
+  if (!ls && late && CFG.rise_pct > 0 && ch.k === k && !ch.on && p >= ch.ton && d - ch.d0 >= CFG.rise_pct) {
     // relay rested min_off_s, last late start at least half a cycle ago (relay wear)
     if (t - ch.at >= CFG.min_off_s && t - ch.rs >= c / 2) {
       // energy owed so far: carry + the elapsed share of this cycle - the pulse delivered
@@ -302,15 +326,16 @@ function wantQuant(ch, d, t, late) {
     ch.carry = part ? ch.def : 0;
     ch.raw = want + ch.carry;
     ch.ton = shape(ch.raw, c);
-    // late start: a pulse of min_on_s is paid in advance (def < 0) instead of waiting
-    if (ls && ch.ton < CFG.min_on_s) ch.ton = CFG.min_on_s;
+    // late / first start: a pulse of min_on_s (start_on_s) is paid in advance (def < 0)
+    ch.mon = mon;
+    if (ls && ch.ton < mon) ch.ton = mon;
     ch.def = Math.min(Math.max(ch.raw - ch.ton, -c), c);
   } else if (p < ch.ton - 0.001) {
     ch.d0 = d;
     ch.raw = want + ch.carry;
     let on = shape(ch.raw, c);
     if (on < p) on = p;
-    if (on < CFG.min_on_s) on = CFG.min_on_s;
+    if (on < ch.mon) on = ch.mon;
     if (c - on < CFG.min_off_s - 0.001) on = c;
     ch.ton = on;
     ch.def = Math.min(Math.max(ch.raw - on, -c), c);
@@ -865,6 +890,8 @@ function init() {
       carry: 0, // energy carried in from earlier cycles (s)
       def: 0, // raw - delivered, carried to the next cycle (s)
       ton: 0, // planned ON time of this cycle (s)
+      dp: S.t0, // uptime of the last duty > 0 (a first-start debt expires after 3 cycles of 0)
+      mon: CFG.min_on_s, // shortest pulse of this cycle (min_on_s, start_on_s after a first start)
       d0: 0, // duty (%) this cycle was planned with
       rs: S.t0 - 100000, // uptime of the last late start
       pw: 0, // learned steady power (W), 0 = not yet

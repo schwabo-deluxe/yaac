@@ -47,6 +47,8 @@ SETTINGS: dict[str, tuple[float, float]] = {
     "min_off_s": (30, 900),
     "quantize": (0, 1),
     "rise_pct": (0, 50),
+    "start_pct": (0, 50),
+    "start_on_s": (30, 900),
     "power_tol_pct": (5, 90),
     "power_over_x": (1.5, 20),
     "fallback_duty_pct": (0, 100),

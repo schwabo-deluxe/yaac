@@ -66,6 +66,18 @@ shelly_provision:
           min: 0
           max: 50
           unit_of_measurement: "%"
+    start_pct:
+      selector:
+        number:
+          min: 0
+          max: 50
+          unit_of_measurement: "%"
+    start_on_s:
+      selector:
+        number:
+          min: 30
+          max: 900
+          unit_of_measurement: s
     fallback_duty_pct:
       selector:
         number:

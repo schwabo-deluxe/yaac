@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Shelly FBH script 1.5.0: first start. In quantize mode a slow duty ramp from 0 (e.g. 0 to 5 % over 30 min) no longer waits hours for the first pulse: the first duty >= `start_pct` (default 2 %) after 0 starts a cycle at once with a prepaid pulse of `start_on_s` (default 300 s), repaid by later cycles. The debt survives a duty of 0 and expires after 3 cycles of duty 0 with the relay off. New role settings `start_pct` / `start_on_s` (also `yaac.shelly_provision`); `start_pct` 0 = off. Re-provision devices to get the new script.
+
 ### Fixed
 - `OUT_REAL`: 0 and the target's range limits (`min`/`max` attributes) are always written, even below `deadband`; before, a PID duty falling from 0.81 to 0 with `deadband` 1 never reached the actuator.
 - `LAMP`: an empty `LEARN` message output (no hand change learned) no longer marks the block as invalid (new `Block.status_ignore`).

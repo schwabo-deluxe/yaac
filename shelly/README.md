@@ -40,6 +40,11 @@ Status: tested against a mocked device (`shelly/test/`, `tests/engine/test_shell
   The energy owed so far (carry + elapsed share of the cycle - delivered) is carried, so the
   mean duty is kept; a plan of at least `min_on_s` / 2 but below `min_on_s` pays a `min_on_s`
   pulse in advance. Not in fallback or after a boot; `toggle_after` stays on every ON. 0 = off.
+- **First start:** a slow ramp from 0 (e.g. 0 to 5 % over 30 min) would plan no pulse for
+  hours. With `start_pct` (2) the first duty >= `start_pct` after 0 starts a cycle at once with
+  a pulse of `start_on_s` (300), paid in advance (repaid by later cycles; same locks as the late
+  start). The debt survives a duty of 0 and expires after 3 cycles of duty 0 with the relay
+  off. Not in fallback or after a boot. 0 = off.
 - **Staggered phases:** channel *i* starts its cycle at *i* × cycle / channels (+ *i* ticks),
   so the relays do not click and draw inrush current at the same moment.
 - **Fail-safe ON:** every ON is sent as `Switch.Set` with `toggle_after` = the planned ON
@@ -265,6 +270,8 @@ Keep the script ASCII (no umlauts in names; the upload splits it by bytes).
 | `min_on_s` / `min_off_s` | 180 / 180 | shortest pulse / pause (thermal actuators need 1.5 min dead time and 2–4 min to open) |
 | `quantize` | true | carry energy below the minimum times to the next cycles (false = old: raise to `min_on_s`) |
 | `rise_pct` | 10 | normal mode, `quantize`: a duty that rose by this many % points since the cycle was planned starts a new cycle at once when the relay is off (rested `min_off_s`, at most one per `cycle_s` / 2); 0 = wait for the next cycle |
+| `start_pct` | 2 | normal mode, `quantize`: first duty >= this after 0 starts a cycle at once with a prepaid pulse of `start_on_s`; 0 = off |
+| `start_on_s` | 300 | length of that first pulse (clamped to `min_on_s` .. `cycle_s` - `min_off_s`), repaid by later cycles |
 | `duty_off_pct` / `duty_full_pct` | 5 / 95 | `quantize` false only: below = off, above = on, no switching |
 | `hb_timeout_s` | 600 | heartbeat age that starts the fallback |
 | `boot_grace_s` | 300 | after a start: stored duties until the first heartbeat |

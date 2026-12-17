@@ -576,7 +576,7 @@ test("quantize: duty 95 % runs full cycles and pays the pause back, mean stays",
 });
 
 test("quantize: duty 0 drops the carried energy", () => {
-  const d = normal(ONE, { duty: 5 });
+  const d = normal({ ...ONE, start_pct: 0 }, { duty: 5 });
   runHb(d, 1.5 * CYCLE); // 120 s collected, no pulse yet
   d.setNumber(200, 0);
   runHb(d, 2 * CYCLE);
@@ -871,7 +871,7 @@ test("late start: the log of 2026-12-11 (0 -> 12.5 -> 27.4 %) heats within the f
 });
 
 test("late start: a rise below rise_pct or with rise_pct 0 waits for the next cycle", () => {
-  for (const [cfg, duty] of [[AZ, 9], [{ ...AZ, rise_pct: 0 }, 50]]) {
+  for (const [cfg, duty] of [[{ ...AZ, start_pct: 0 }, 9], [{ ...AZ, start_pct: 0, rise_pct: 0 }, 50]]) {
     const d = normal(cfg, { duty: 0 });
     runHb(d, 700);
     d.setNumber(200, duty);
@@ -905,6 +905,90 @@ test("late start: not in fallback (heartbeat lost), the cycle phase stays", () =
   assert.equal(d.onTime(0, 0, d.now()), 0, "waits for the cycle start");
   d.run(1000, 60, () => {});
   assert.ok(d.onTime(0, 0, d.now()) > 0);
+});
+
+// ---------------------------------------------------------------------- first start --
+test("first start: 0 -> 2 % switches on within ~15 s with a pulse of start_on_s", () => {
+  const d = normal(AZ, { duty: 0 });
+  runHb(d, 700);
+  d.setNumber(200, 2);
+  const t0 = d.now();
+  runHb(d, 2 * 1800);
+  const p = pulses(d, 0);
+  assert.ok(p[0][0] - t0 <= 15, "on after " + (p[0][0] - t0));
+  assert.ok(Math.abs(p[0][1] - 300) <= 15, "pulse " + p[0][1]);
+});
+
+test("first start: start_on_s is clamped to [min_on_s, cycle_s - min_off_s]", () => {
+  for (const [so, want] of [[100, 300], [5000, 1500]]) {
+    const d = normal({ ...AZ, start_on_s: so }, { duty: 0 });
+    runHb(d, 700);
+    d.setNumber(200, 2);
+    runHb(d, 1800);
+    const p = pulses(d, 0);
+    assert.ok(Math.abs(p[0][1] - want) <= 15, so + " -> pulse " + p[0][1]);
+  }
+});
+
+// 16.12.: 0 -> 5 % over 30 min, 10 % at 120 min
+test("first start: slow ramp from 0 gives the first pulse within 10 min and keeps the mean", () => {
+  const d = normal(AZ, { duty: 0 });
+  runHb(d, 700);
+  const t0 = d.now();
+  let wanted = 0;
+  for (let m = 0; m < 240; m++) {
+    const duty = m < 30 ? (5 * m) / 30 : m < 120 ? 5 + (5 * (m - 30)) / 90 : 10;
+    d.setNumber(200, duty);
+    wanted += (duty / 100) * 60;
+    runHb(d, 60);
+  }
+  const p = pulses(d, 0);
+  assert.ok(p[0][0] - t0 < 12 * 60 + 60, "first pulse (2 % reached after 12 min) after " + (p[0][0] - t0));
+  const on = d.onTime(0, t0, d.now());
+  assert.ok(Math.abs(on - wanted) <= 300 + 30, "on " + on + " wanted " + wanted);
+});
+
+test("first start: oscillation 0 <-> 2 % every 200 s does not exceed the wanted energy by more than a pulse", () => {
+  const d = normal(AZ, { duty: 0 });
+  const t0 = d.now();
+  for (let i = 0; i < 72; i++) {
+    d.setNumber(200, i % 2 ? 0 : 2);
+    runHb(d, 200);
+  }
+  const wanted = 0.02 * 36 * 200;
+  assert.ok(d.onTime(0, t0, d.now()) <= wanted + 300 + 30, "on " + d.onTime(0, t0, d.now()));
+  for (const g of gaps(d)) assert.ok(g >= 295, "pause " + g);
+});
+
+test("first start: the debt expires after the duty was 0 for 3 cycles", () => {
+  const d = normal(AZ, { duty: 0 });
+  runHb(d, 700);
+  d.setNumber(200, 2);
+  runHb(d, 600); // first pulse
+  d.setNumber(200, 0);
+  runHb(d, 2 * 1800);
+  assert.ok(vm.runInContext("S.chans[0].def", d.ctx) < 0, "debt kept");
+  runHb(d, 2 * 1800);
+  assert.equal(vm.runInContext("S.chans[0].def", d.ctx), 0, "debt expired");
+  const n = pulses(d, 0).length;
+  d.setNumber(200, 2);
+  runHb(d, 120);
+  assert.equal(pulses(d, 0).length + (d.switches[0].output ? 1 : 0) > n, true, "starts at once again");
+});
+
+test("first start: start_pct 0 behaves as before (no pulse for a duty of 2 %)", () => {
+  const d = normal({ ...AZ, start_pct: 0 }, { duty: 0 });
+  runHb(d, 700);
+  d.setNumber(200, 2);
+  runHb(d, 1000);
+  assert.equal(d.onTime(0, 0, d.now()), 0);
+});
+
+test("first start: not in fallback", () => {
+  const d = defaultDevice({ duty: 0 });
+  d.start({ ...AZ, fallback_duty_pct: 2, boot_grace_s: 300, learn: false });
+  d.run(1000, 60, () => {});
+  assert.equal(d.onTime(0, 0, d.now()), 0, "waits for the cycle start");
 });
 
 function gaps(d) {

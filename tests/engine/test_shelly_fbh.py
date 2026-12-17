@@ -14,7 +14,7 @@ from custom_components.yaac.engine import shelly_fbh as fbh
 from .fake_shelly import FakeShelly
 
 TEMPLATE = fbh.load_script()
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 
 
 def run(coro: Any) -> Any:
@@ -359,6 +359,26 @@ def test_ble_enabled_by_provision_and_reported_by_check() -> None:
 
 def test_blu_timeout_default_is_an_hour() -> None:
     assert fbh.parse_cfg(TEMPLATE)["blu_timeout_s"] == 3600
+
+
+def test_start_settings_are_rendered_and_carried_by_reprovision() -> None:
+    cfg = fbh.parse_cfg(TEMPLATE)
+    assert cfg["start_pct"] == 2 and cfg["start_on_s"] == 300
+    assert fbh.SETTINGS["start_pct"] == (0, 50)
+    assert fbh.SETTINGS["start_on_s"] == (30, 900)
+    for key, bad in (("start_pct", -1), ("start_pct", 51), ("start_on_s", 29), ("start_on_s", 901)):
+        with pytest.raises(fbh.RoleError):
+            fbh.make_role("x", settings={key: bad})
+    role = fbh.make_role("Bath", settings={"start_pct": 4, "start_on_s": 240})
+    parsed = fbh.parse_cfg(fbh.role_code(TEMPLATE, role))
+    assert parsed["start_pct"] == 4 and parsed["start_on_s"] == 240
+    dev = FakeShelly(switches=1)
+    run(fbh.provision(dev.call, TEMPLATE, role))
+    again = fbh.make_role("Bath", settings=role["settings"])
+    run(fbh.provision(dev.call, TEMPLATE, again))
+    assert fbh.parse_cfg(dev.script()["code"])["start_on_s"] == 240  # type: ignore[index]
+    off = fbh.make_role("Bath", settings={**role["settings"], "start_pct": 0})
+    assert fbh.parse_cfg(fbh.role_code(TEMPLATE, off))["start_pct"] == 0
 
 
 def test_rise_pct_setting_is_rendered_and_carried_by_reprovision() -> None:
