@@ -110,6 +110,7 @@ class Lamp(Block):
         "hand_ask_s": 60.0,
         "recent_colors": True,
         "recent_min_s": 900.0,
+        "hand_reset_at": "",
         "expose": True,
         "lang": "en",
     }
@@ -148,6 +149,10 @@ class Lamp(Block):
             "unit": "s",
             "min": 0,
             "desc": "ASK goes true when the last hand change is this old (0 = never)",
+        },
+        "hand_reset_at": {
+            "desc": "HH:MM: a hand pause ends every day at this time (empty = never), so a hand "
+            "change in the evening does not block the time scenes of the next day"
         },
         "recent_colors": {
             "kind": "bool",
@@ -212,9 +217,20 @@ class Lamp(Block):
             hand_tol=f("hand_tol_pct"),
             hand_settle=f("hand_settle_s"),
             hand_ask=f("hand_ask_s"),
+            hand_reset=self._reset_hours(p.get("hand_reset_at")),
             recent=p.get("recent_colors") is not False,
             recent_min=f("recent_min_s"),
         )
+
+    @staticmethod
+    def _reset_hours(v: Any) -> float | None:
+        if v is None or str(v).strip() == "":
+            return None
+        try:
+            h, m = cal.parse_time(str(v))
+        except ValueError:
+            return None
+        return h + m / 60.0
 
     def update_params(self, params: dict[str, Any]) -> None:
         super().update_params(params)
@@ -233,6 +249,11 @@ class Lamp(Block):
             v = lcore.num(p.get(k))
             if v is None or v < 0:
                 out.append(f"{k} must be a number >= 0")
+        if str(p.get("hand_reset_at") or "").strip():
+            try:
+                cal.parse_time(str(p["hand_reset_at"]))
+            except ValueError:
+                out.append("hand_reset_at must be a time HH:MM (or empty)")
         step = lcore.num(p.get("fade_step_s"))
         if step is None or not 0.2 <= step <= 5:
             out.append("fade_step_s must be between 0.2 and 5")

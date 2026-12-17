@@ -20,6 +20,22 @@ first segment then fades from whatever the lamp shows when the window starts to 
 claim with the next point's level and a fade time of the segment length; the lamp does the fade).
 A hand change inside that first segment is not adopted (plain hand pause).
 
+Clock point: a curve point may carry ``"at": "HH:MM"`` (local clock) instead of ``t``. Each day it
+is resolved against the real clock of that day (DST-safe), so a sunset curve can end at a fixed
+time (``at: "22:00"``) while its start follows the sunset. A point whose clock time lies before
+the point before it is clamped to that point's time (it then takes effect at once). Not with
+anchor ``trigger``.
+
+Colour-only point: ``"bri": "keep"`` (with a colour). A segment that has such a point at either
+end changes the colour only: the claim carries ``keep_bri: true`` and a level without brightness,
+and the ``LAMP`` applies it only while the lamp is on (it never switches the lamp on and keeps
+the current brightness).
+
+Trigger scene: ``anchor: "trigger"``: ``t`` = minutes after the start, which is the first rising
+edge of the ``START`` input inside the optional window ``{"from": "HH:MM", "to": "HH:MM" |
+"sun"}`` (``sun`` = the ``SUN`` input as a clock time, e.g. the sunrise), once per local day
+(retained). Before the start the scene does not claim; a running curve is not restarted.
+
 Hand change during a time claim (``LEARN`` of the lamp): the user's colour is taken over for the
 whole curve and the curve is scaled by ``factor = hand brightness / curve brightness now`` (result
 clamped to 0..100). If the curve is below ``SCALE_REF_MIN`` now, the reference is the next point of
@@ -48,7 +64,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any, TypeGuard
 
 from ..engine import calendar as cal
@@ -70,11 +86,17 @@ DEFAULT_AUTO: dict[str, int] = dict.fromkeys(HOUSE_MODES, 0)
 PICK_AUTO, PICK_OFF = -1, 0
 #: seconds the level-less room-empty claim stays on the bus before it is released
 HOLD_EXTRA_S = 3.0
-ANCHORS = ("clock", "sunset")
+ANCHORS = ("clock", "sunset", "trigger")
 MIN_POINTS, MAX_POINTS = 2, 20
 #: a colour counts as changed after this step (ct in K, hs in degrees / percent, rgb per channel)
 COLOUR_STEP = {"ct": 20.0, "hs": 1.0, "rgb": 2.0}
-T_RANGE = {"clock": (0.0, 2880.0), "sunset": (-1440.0, 1440.0)}
+T_RANGE = {
+    "clock": (0.0, 2880.0),
+    "sunset": (-1440.0, 1440.0),
+    "trigger": (0.0, 2880.0),
+}
+#: brightness of a colour-only curve point
+KEEP = "keep"
 MAX_WAKE_S = 3600.0
 DEFAULT_SUNSET_H = 19.0
 _DATA_COLOUR = {"color_temp_kelvin": "ct", "hs_color": "hs", "rgb_color": "rgb"}
@@ -177,6 +199,8 @@ def _check_time_scene(where: str, s: dict[str, Any], lamps: dict[str, Any]) -> l
             out.append(f"{where}.days: {e}")
     if s.get("active") is not None and not isinstance(s["active"], bool):
         out.append(f"{where}.active must be true or false")
+    if s.get("window") is not None:
+        out += _check_window(where, s["window"], anchor == "trigger")
     if not lamps:
         out.append(f"{where}.lamps: a time scene needs at least one lamp with a curve")
     for lamp, ent in lamps.items():
@@ -193,29 +217,87 @@ def _check_time_scene(where: str, s: dict[str, Any], lamps: dict[str, Any]) -> l
     return out
 
 
+def parse_window(raw: Any) -> tuple[float, float | str] | None:
+    """The start window of a trigger scene: (from minute of day, to minute of day | ``"sun"``);
+    None when it is missing or malformed."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        h, m = cal.parse_time(str(raw.get("from") or "00:00"))
+        lo = float(h * 60 + m)
+        to = raw.get("to")
+        if to in (None, ""):
+            return lo, 1440.0
+        if to == "sun":
+            return lo, "sun"
+        h, m = cal.parse_time(str(to))
+        return lo, float(h * 60 + m)
+    except (ValueError, TypeError):
+        return None
+
+
+def _check_window(where: str, raw: Any, trigger: bool) -> list[str]:
+    if not trigger:
+        return [f"{where}.window: only with anchor trigger"]
+    if parse_window(raw) is None:
+        return [f"{where}.window must be {{from: HH:MM, to: HH:MM | sun}}"]
+    return []
+
+
+def at_minute(pt: Any) -> float | None:
+    """``at`` of a curve point as minutes after midnight (None = no / malformed ``at``)."""
+    if not isinstance(pt, dict) or pt.get("at") is None or not isinstance(pt["at"], str):
+        return None
+    try:
+        h, m = cal.parse_time(pt["at"])
+    except ValueError:
+        return None
+    return float(h * 60 + m)
+
+
+def is_keep(pt: Any) -> bool:
+    """A colour-only curve point (``"bri": "keep"``)."""
+    return isinstance(pt, dict) and pt.get("bri") == KEEP
+
+
 def check_curve(where: str, pts: list[Any], anchor: str = "clock") -> list[str]:
-    """Messages about a curve: 2..20 points, ``t`` strictly ascending (minutes, range by anchor),
-    ``bri`` 0..100, at most one colour per point."""
+    """Messages about a curve: 2..20 points, ``t`` strictly ascending (minutes, range by anchor)
+    or ``at`` (HH:MM, ascending among the ``at`` points), ``bri`` 0..100 or ``"keep"`` (with a
+    colour), at most one colour per point."""
     if not MIN_POINTS <= len(pts) <= MAX_POINTS:
         return [f"{where}: {MIN_POINTS} to {MAX_POINTS} points"]
     out: list[str] = []
     lo, hi = T_RANGE.get(anchor, T_RANGE["clock"])
     prev: float | None = None
+    prev_at: float | None = None
     for i, pt in enumerate(pts, 1):
         here = f"{where}[{i}]"
         if not isinstance(pt, dict):
             out.append(f"{here} must be an object")
             continue
-        t = num(pt.get("t"))
-        if t is None or isinstance(pt.get("t"), bool):
-            out.append(f"{here}.t must be a number (minutes)")
+        if pt.get("at") is not None:  # (a ``t`` next to it is only the editor's position: ignored)
+            a = at_minute(pt)
+            if anchor == "trigger":
+                out.append(f"{here}.at: not with anchor trigger (use t)")
+            elif a is None:
+                out.append(f"{here}.at must be a time HH:MM")
+            else:
+                if prev_at is not None and a <= prev_at:
+                    out.append(f"{here}.at must be later than the clock point before (sorted)")
+                prev_at = a
         else:
-            if not lo <= t <= hi:
-                out.append(f"{here}.t must be {lo:g}..{hi:g} for anchor {anchor}")
-            if prev is not None and t <= prev:
-                out.append(f"{here}.t must be larger than the point before (sorted)")
-            prev = t
-        out += _check_level(here, pt, start_ok=i == 1)
+            t = num(pt.get("t"))
+            if t is None or isinstance(pt.get("t"), bool):
+                out.append(f"{here}.t must be a number (minutes)")
+            else:
+                if not lo <= t <= hi:
+                    out.append(f"{here}.t must be {lo:g}..{hi:g} for anchor {anchor}")
+                if prev is not None and t <= prev:
+                    out.append(f"{here}.t must be larger than the point before (sorted)")
+                prev = t
+        out += _check_level(here, pt, start_ok=i == 1, keep_ok=True)
+        if i == 2 and is_keep(pt) and is_start_point(pts[0]):
+            out.append(f"{here}: a colour-only point cannot follow a start-from-current point")
     return out
 
 
@@ -224,10 +306,21 @@ def is_start_point(pt: Any) -> bool:
     return isinstance(pt, dict) and "bri" in pt and pt["bri"] is None
 
 
-def _check_level(where: str, lev: Any, start_ok: bool = False) -> list[str]:
+def _check_level(where: str, lev: Any, start_ok: bool = False, keep_ok: bool = False) -> list[str]:
     if not isinstance(lev, dict):
         return [f"{where} must be an object"]
     out: list[str] = []
+    if is_keep(lev):
+        if not keep_ok:
+            return [f'{where}.bri: "keep" only in a time curve']
+        cols = [k for k in core.COLOR_KEYS if lev.get(k) is not None]
+        if len(cols) != 1:
+            out.append(f"{where}: a colour-only point (bri keep) needs exactly one colour")
+        else:
+            got = core.level_from_data({"bri": 50, cols[0]: lev[cols[0]]})
+            if got is None or cols[0] not in got:
+                out.append(f"{where}.{cols[0]} is malformed")
+        return out
     if start_ok and is_start_point(lev):
         cols = [k for k in core.COLOR_KEYS if lev.get(k) is not None]
         if cols:
@@ -310,6 +403,25 @@ class Scene:
     anchor: str = "clock"
     days: frozenset[int] = cal.ALL_DAYS
     active: bool = True
+    #: trigger scene: (from minute of day, to minute of day | "sun") of the start window
+    window: tuple[float, float | str] | None = None
+
+
+def _parse_point(p: dict[str, Any]) -> dict[str, Any]:
+    """A curve point of a time lamp: ``t`` (minutes; for an ``at`` point the minute of the day),
+    ``level``; ``cur`` (start from current), ``at`` (clock minute) and ``keep`` only when set (the
+    point dicts are part of the learned signature)."""
+    at = at_minute(p) if p.get("at") is not None else None
+    pt: dict[str, Any] = {"t": float(p["t"]) if at is None else at, "level": {}}
+    if is_start_point(p):
+        pt["cur"] = True
+    else:
+        pt["level"] = param_level(p)
+    if at is not None:
+        pt["at"] = at
+    if is_keep(p):
+        pt["keep"] = True
+    return pt
 
 
 def parse_scenes(raw: Any) -> dict[int, Scene]:
@@ -325,6 +437,7 @@ def parse_scenes(raw: Any) -> dict[int, Scene]:
                 if not _check_level("", lev):
                     lamps[str(lamp)] = dict(lev)
         anchor, days, active = "clock", cal.ALL_DAYS, True
+        window = parse_window(s.get("window")) if s.get("anchor") == "trigger" else None
         if kind == "time" and isinstance(s.get("lamps"), dict):
             anchor = str(s["anchor"]) if s.get("anchor") in ANCHORS else "clock"
             try:
@@ -335,14 +448,7 @@ def parse_scenes(raw: Any) -> dict[int, Scene]:
             for lamp, ent in s["lamps"].items():
                 pts = entry_curve(ent)
                 if pts is not None and not check_curve("", pts, str(anchor)):
-                    lamps[str(lamp)] = {
-                        "curve": [
-                            {"t": float(p["t"]), "level": {}, "cur": True}
-                            if is_start_point(p)
-                            else {"t": float(p["t"]), "level": param_level(p)}
-                            for p in pts
-                        ]
-                    }
+                    lamps[str(lamp)] = {"curve": [_parse_point(p) for p in pts]}
         out[s["id"]] = Scene(
             id=s["id"],
             name=str(s.get("name") or "").strip() or f"Scene {s['id']}",
@@ -352,6 +458,7 @@ def parse_scenes(raw: Any) -> dict[int, Scene]:
             anchor=str(anchor),
             days=days,
             active=active,
+            window=window,
         )
     return out
 
@@ -409,7 +516,19 @@ def _curve_level(pts: list[dict[str, Any]], m: float) -> dict[str, Any] | None:
         return None
     i = max(j for j in range(len(pts) - 1) if pts[j]["t"] <= m)
     a, b = pts[i], pts[i + 1]
-    f = (m - a["t"]) / (b["t"] - a["t"])
+    f = (m - a["t"]) / (b["t"] - a["t"]) if b["t"] > a["t"] else 1.0
+    if a.get("keep") or b.get("keep"):  # colour only: the brightness stays as it is
+        ca = colour_of_data(core.circuit_data(a["level"], 0.0, bri=100.0))
+        cb = colour_of_data(core.circuit_data(b["level"], 0.0, bri=100.0))
+        out: dict[str, Any] = {"keep": True}
+        got = blend(ca, cb, f) if ca is not None and cb is not None else None
+        for k, v in (got or {}).items():
+            out[_DATA_COLOUR[k]] = _round_colour(_DATA_COLOUR[k], v)
+        if got is None and (ca or cb) is not None:
+            col1 = ca or cb
+            assert col1 is not None
+            out[col1[0]] = _round_colour(col1[0], col1[1])
+        return out
     ba, bb = float(a["level"].get("bri", 0.0)), float(b["level"].get("bri", 0.0))
     lev: dict[str, Any] = {"bri": float(round(ba + (bb - ba) * f))}
     ca = colour_of_data(core.circuit_data(a["level"], 0.0))
@@ -451,22 +570,69 @@ class TimeView:
     fade: dict[tuple[int, str], float] = field(default_factory=dict)
     #: scene id -> timestamp of the anchor (minute 0 of the curve) of the active window
     base: dict[int, float] = field(default_factory=dict)
+    #: scene id -> {lamp: curve points with the clock points resolved for the active window}
+    curves: dict[int, dict[str, list[dict[str, Any]]]] = field(default_factory=dict)
 
 
-def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input: bool) -> TimeView:
+def resolve_curve(pts: list[dict[str, Any]], day: date | None, base: float) -> list[dict[str, Any]]:
+    """The curve with every clock point (``at``) resolved against the real clock of ``day`` (minutes
+    after ``base``; DST-safe), and every point not earlier than the one before it."""
+    out: list[dict[str, Any]] = []
+    prev: float | None = None
+    for p in pts:
+        t = p["t"]
+        if "at" in p and day is not None:
+            h, m = divmod(int(p["at"]), 60)
+            t = (cal.at(day, (h, m)) - base) / 60.0
+        if prev is not None and t < prev:
+            t = prev
+        out.append(p if t == p["t"] else {**p, "t": t})
+        prev = t
+    return out
+
+
+def _runs(
+    sc: Scene, today: date, sunset_h: float, trig: dict[int, float]
+) -> list[tuple[date | None, float]]:
+    """(day, base timestamp) of the windows of a time scene that may be running or come next."""
+    if sc.anchor == "trigger":
+        return [(None, trig[sc.id])] if sc.id in trig else []
+    out: list[tuple[date | None, float]] = []
+    for off in (-1, 0, 1, 2):
+        day = today + timedelta(days=off)
+        if day.weekday() in sc.days:
+            out.append((day, _anchor_ts(day, sunset_h if sc.anchor == "sunset" else 0.0)))
+    return out
+
+
+def _anchor_ts(day: date, hours: float) -> float:
+    """Timestamp of local ``hours`` (of the day's clock) on ``day``; DST-safe, so a sunset anchor
+    on the day the clocks change still lies at that clock time."""
+    minutes = hours * 60.0
+    whole = int(minutes)
+    return cal.at(day, (whole // 60, whole % 60)) + (minutes - whole) * 60.0
+
+
+def time_view(
+    scenes: dict[int, Scene],
+    now: float,
+    sunset_h: float,
+    from_input: bool,
+    trig: dict[int, float] | None = None,
+) -> TimeView:
+    """``trig``: scene id -> start timestamp of the running / last run of a trigger scene."""
     view = TimeView(sunset_from_input=from_input)
     wakes: list[float] = []
     today = cal.local(now).date()
     for sc in scenes.values():
         if sc.kind != "time" or not sc.active or not sc.lamps:
             continue
-        tmin = min(ln["curve"][0]["t"] for ln in sc.lamps.values())
-        tmax = max(ln["curve"][-1]["t"] for ln in sc.lamps.values())
-        for off in (-1, 0, 1, 2):
-            day = today + timedelta(days=off)
-            if day.weekday() not in sc.days:
-                continue
-            base = cal.at(day, (0, 0)) + (sunset_h * 3600.0 if sc.anchor == "sunset" else 0.0)
+        for day, base in _runs(sc, today, sunset_h, trig or {}):
+            curves = {
+                lamp: resolve_curve(ent["curve"], day, base) for lamp, ent in sc.lamps.items()
+            }
+            tmin = min(c[0]["t"] for c in curves.values())
+            tmax = max(c[-1]["t"] for c in curves.values())
             start, end = base + tmin * 60.0, base + tmax * 60.0
             if now < start:
                 wakes.append(start - now)
@@ -475,8 +641,7 @@ def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input:
                 continue
             m = (now - base) / 60.0
             levels: dict[str, dict[str, Any]] = {}
-            for lamp, ent in sc.lamps.items():
-                pts = ent["curve"]
+            for lamp, pts in curves.items():
                 if pts[0].get("cur") and pts[0]["t"] <= m < pts[1]["t"]:
                     levels[lamp] = {
                         "bri": float(pts[1]["level"].get("bri", 0.0)),
@@ -494,8 +659,11 @@ def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input:
                 levels[lamp] = lev
                 i = max(j for j in range(len(pts) - 1) if pts[j]["t"] <= m)
                 a, b = pts[i], pts[i + 1]
+                colour_only = bool(a.get("keep") or b.get("keep"))
                 n = max(
-                    abs(b["level"].get("bri", 0.0) - a["level"].get("bri", 0.0)),
+                    0.0
+                    if colour_only
+                    else abs(b["level"].get("bri", 0.0) - a["level"].get("bri", 0.0)),
                     _colour_span(a["level"], b["level"]),
                     1.0,
                 )
@@ -507,6 +675,7 @@ def time_view(scenes: dict[int, Scene], now: float, sunset_h: float, from_input:
             if levels:
                 view.active[sc.id] = (start, levels)
                 view.base[sc.id] = base
+                view.curves[sc.id] = curves
             wakes.append(end - now)
             break
     view.wake = min((w for w in wakes if w > 0), default=None)
@@ -601,6 +770,8 @@ class Ev:
     sunset: float | None = None
     #: requests to drop learned levels: (scene id | None = all, lamp | None = all lamps)
     clear_some: list[tuple[int | None, str | None]] = field(default_factory=list)
+    #: the ``START`` input (None = unwired): its rising edge starts the trigger scenes
+    start: bool | None = None
 
 
 @dataclass
@@ -640,6 +811,8 @@ class MgrLogic:
     #: so ``RESUME`` of the lamp can drop it: ``{"kind": "level", "old": entry | None}`` or
     #: ``{"kind": "time", "adapt": entry | None, "learned": entry | None}``
     learn_prev: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    #: trigger scenes: scene id (text) -> {ts (start of the run), day (local date of the start)}
+    trig: dict[str, dict[str, Any]] = field(default_factory=dict)
     # not retained: edge memory
     _prev: dict[str, Any] = field(default_factory=dict)
     _why: str = ""
@@ -659,6 +832,7 @@ class MgrLogic:
             "t_learned": self.t_learned,
             "t_adapt": self.t_adapt,
             "learn_prev": self.learn_prev,
+            "trig": self.trig,
         }
 
     def set_state(self, st: Any) -> None:
@@ -698,6 +872,12 @@ class MgrLogic:
                     got = _clean_time_entry(ent, key)
                     if got is not None:
                         getattr(self, attr).setdefault(str(sid), {})[str(lamp)] = got
+        self.trig = {}
+        raw = st.get("trig")
+        for sid, ent in (raw if isinstance(raw, dict) else {}).items():
+            ts = num(ent.get("ts")) if isinstance(ent, dict) else None
+            if ts is not None and isinstance(ent.get("day"), str):
+                self.trig[str(sid)] = {"ts": ts, "day": ent["day"]}
         self.learn_prev = {}
         raw = st.get("learn_prev")
         for sid, lamps in (raw if isinstance(raw, dict) else {}).items():
@@ -723,7 +903,7 @@ class MgrLogic:
             sc = self.cfg.scenes[sid]
             for lamp, lev in list(levels.items()):
                 ad = self._time_adapt_of(sc, lamp, start)
-                if ad is None:
+                if ad is None or lev.get("keep"):
                     continue
                 bri = float(max(0.0, min(100.0, round(float(lev.get("bri", 0.0)) * ad["scale"]))))
                 new: dict[str, Any] = {"bri": bri}
@@ -770,6 +950,8 @@ class MgrLogic:
         act = raw.active.get(sc.id)
         if act is None or lev is None or lamp not in act[1] or (sc.id, lamp) in raw.fade:
             return False
+        if act[1][lamp].get("keep"):  # colour only: no brightness to scale
+            return False
         hand = float(lev.get("bri", 0.0))
         if hand < SCALE_HAND_MIN:
             return False
@@ -779,8 +961,10 @@ class MgrLogic:
             ref = next(
                 (
                     float(p["level"].get("bri", 0.0))
-                    for p in sc.lamps[lamp]["curve"]
-                    if p["t"] > minute and float(p["level"].get("bri", 0.0)) >= SCALE_REF_MIN
+                    for p in raw.curves[sc.id][lamp]
+                    if p["t"] > minute
+                    and not p.get("keep")
+                    and float(p["level"].get("bri", 0.0)) >= SCALE_REF_MIN
                 ),
                 None,
             )
@@ -860,6 +1044,30 @@ class MgrLogic:
         sc = self.cfg.scenes.get(v)
         return v if sc is not None and sc.kind == "auto" else 0
 
+    def _start_triggers(self, ev: Ev, sun_h: float) -> None:
+        """Rising edge of ``START`` (not at the first run): start every enabled trigger scene whose
+        window holds the time now, once per local day; drop the runs of scenes that are gone."""
+        for sid in list(self.trig):
+            sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
+            if sc is None or sc.kind != "time" or sc.anchor != "trigger":
+                del self.trig[sid]
+        if not self._edge("start", ev.start is True) or not ev.en:
+            return
+        loc = cal.local(ev.now)
+        minute = loc.hour * 60 + loc.minute + loc.second / 60.0
+        today = loc.date().isoformat()
+        for sc in self.cfg.scenes.values():
+            if sc.kind != "time" or sc.anchor != "trigger" or not sc.active or not sc.lamps:
+                continue
+            if loc.weekday() not in sc.days or self.trig.get(str(sc.id), {}).get("day") == today:
+                continue
+            lo, hi = sc.window if sc.window is not None else (0.0, 1440.0)
+            if hi == "sun":
+                hi = sun_h * 60.0
+            inside = lo <= minute < hi if lo <= hi else (minute >= lo or minute < hi)  # type: ignore[operator]
+            if inside:
+                self.trig[str(sc.id)] = {"ts": ev.now, "day": today}
+
     def _edge(self, key: str, value: Any) -> bool:
         """A rising edge of a BOOL input (the value at the first run is no edge)."""
         was = self._prev.get(key, value)
@@ -928,13 +1136,15 @@ class MgrLogic:
             sc = self.cfg.scenes[sid]
             for lamp, lev in levels.items():
                 fade = view.fade.get((sid, lamp))
+                keep = bool(lev.get("keep"))
                 out.append(
                     {
                         "source": f"time{sid}",
                         "scene": sid,
                         "prio": sc.prio,
                         "kind": "time",
-                        "level": lev,
+                        "level": {k: v for k, v in lev.items() if k != "keep"},
+                        **({"keep_bri": True} if keep else {}),
                         "up_s": fade,
                         "down_s": fade,
                         "ts": start,
@@ -980,8 +1190,14 @@ class MgrLogic:
         why, args = "", {}
         self._prune_learned()
         sun = valid_sunset(ev.sunset)
+        sun_h = sun if sun is not None else cfg.sunset_fallback
+        self._start_triggers(ev, sun_h)
         view = time_view(
-            cfg.scenes, now, sun if sun is not None else cfg.sunset_fallback, sun is not None
+            cfg.scenes,
+            now,
+            sun_h,
+            sun is not None,
+            {int(k): float(v["ts"]) for k, v in self.trig.items() if k.isdigit()},
         )
         self._prune_time(view)
         self._prune_prev()
@@ -1133,7 +1349,8 @@ class MgrLogic:
             caps: dict[str, float] = {}
             for _, levels in view.active.values():
                 for lamp, lev in levels.items():
-                    caps[lamp] = min(caps.get(lamp, 100.0), float(lev.get("bri", 0.0)))
+                    if not lev.get("keep"):
+                        caps[lamp] = min(caps.get(lamp, 100.0), float(lev.get("bri", 0.0)))
             claims += self._time_claims(view)
             if self.auto_on:
                 claims += self._claims(
@@ -1164,6 +1381,7 @@ class MgrLogic:
             "present": present,
             "claims": len(claims),
             "learn": cfg.learn,
+            "trigger": {sid: e["ts"] for sid, e in self.trig.items()},
             "learned": {
                 sid: {lamp: e["level"] for lamp, e in lamps.items()}
                 for sid, lamps in self.learned.items()

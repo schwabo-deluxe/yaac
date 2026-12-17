@@ -402,7 +402,7 @@ export class YaacSceneEditor extends LitElement {
           ${mode === "hs"
             ? html`<input type="number" min="0" max="360" aria-label=${t("Hue")} .value=${String(p.hs?.[0] ?? 0)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { hs: [num(ev), p.hs?.[1] ?? 100] }))} />°
               <input type="number" min="0" max="100" aria-label=${t("Saturation")} .value=${String(p.hs?.[1] ?? 0)} @change=${(ev: Event) => this.emit(setPointColor(set, s.id, lamp, i, { hs: [p.hs?.[0] ?? 0, num(ev)] }))} />%
-              <span class="sw" style="background:${swatch({ bri: p.bri ?? 0, hs: p.hs }) ?? "none"}"></span>`
+              <span class="sw" style="background:${swatch({ bri: typeof p.bri === "number" ? p.bri : 100, hs: p.hs }) ?? "none"}"></span>`
             : nothing}
           ${mode === "rgb"
             ? html`<input type="color" .value=${rgbHex(p.rgb ?? [255, 255, 255])} @input=${(ev: Event) => {

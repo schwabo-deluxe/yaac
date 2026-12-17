@@ -24,6 +24,7 @@ import {
   colourCss,
   colourOf,
   curvePath,
+  drawBri,
   duplicateScene,
   favColours,
   hsToRgb,
@@ -44,11 +45,15 @@ import {
   setCard,
   setCycleColour,
   setCyclePeriod,
+  setPointClock,
   setPointColour,
+  setPointKeep,
   setSceneKey,
+  setWindow,
   startCycle,
   timeText,
   viewRange,
+  windowOf,
   wheelToHs,
   type Anchor,
   type Card,
@@ -58,6 +63,7 @@ import {
 import {
   DEFAULT_PRIO,
   HOUSE_MODES,
+  KEEP,
   KINDS,
   addScene,
   autoScenes,
@@ -425,8 +431,18 @@ export class YaacSceneWindow extends LitElement {
     return html`<div class="row">
       <label>${t("Time axis")}
         <select @change=${(e: Event) => this.edit(setAnchor(set, s.id, (e.target as HTMLSelectElement).value as Anchor))}>
-          ${ANCHORS.map((a) => html`<option value=${a} ?selected=${anchor === a}>${a === "clock" ? t("Clock time") : t("Relative to sunset")}</option>`)}
+          ${ANCHORS.map((a) => html`<option value=${a} ?selected=${anchor === a}>${a === "clock" ? t("Clock time") : a === "sunset" ? t("Relative to sunset") : t("After a start trigger")}</option>`)}
         </select></label>
+      ${anchor === "trigger"
+        ? html`<label title=${t("The curve starts at the first rising edge of the START input inside this window, once per day.")}>${t("Start window from")}
+            <input type="text" placeholder="00:00" style="width:5em" .value=${windowOf(s).from}
+              @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), from: (e.target as HTMLInputElement).value }))} /></label>
+          <label>${t("to")}
+            <input type="text" placeholder="24:00" style="width:5em" .value=${windowOf(s).to === "sun" ? "" : windowOf(s).to} ?disabled=${windowOf(s).to === "sun"}
+              @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), to: (e.target as HTMLInputElement).value }))} /></label>
+          <label title=${t("Wire the sunrise to the SUN input of the manager.")}><input type="checkbox" .checked=${windowOf(s).to === "sun"}
+            @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), to: (e.target as HTMLInputElement).checked ? "sun" : "" }))} /> ${t("until the time at SUN")}</label>`
+        : nothing}
       <label>${t("Days")}<input type="text" placeholder="Mo-Fr" style="width:7em" .value=${typeof s.days === "string" ? s.days : ""}
         @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "days", (e.target as HTMLInputElement).value.trim()))} /></label>
       <label><input type="checkbox" .checked=${s.active !== false} @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "active", (e.target as HTMLInputElement).checked))} /> ${t("Active")}</label>
@@ -652,7 +668,7 @@ export class YaacSceneWindow extends LitElement {
         ${[0, 50, 100].map((b) => svg`<line class="axis" x1=${PAD.l} x2=${PW - PAD.r} y1=${Y(b)} y2=${Y(b)}></line><text x=${PAD.l - 4} y=${Y(b) + 3} text-anchor="end">${b}</text>`)}
         ${ticks.map((v) => svg`<line class="axis" x1=${X(v)} x2=${X(v)} y1=${PAD.t} y2=${PH - PAD.b}></line><text x=${X(v)} y=${PH - 8} text-anchor="middle">${timeText(v, anchor)}</text>`)}
         <path class="line" transform="translate(${PAD.l} ${PAD.t})" d=${curvePath(e.curve, x0, x1, iw, ih)}></path>
-        ${e.curve.map((q, i) => svg`<circle class="pt ${i === sel ? "sel" : ""}" cx=${X(q.t)} cy=${Y(q.bri ?? e.curve[i + 1]?.bri ?? 50)} r="9"
+        ${e.curve.map((q, i) => svg`<circle class="pt ${i === sel ? "sel" : ""}" cx=${X(q.t)} cy=${Y(drawBri(e.curve, i))} r="9"
           fill=${q.bri === null ? "none" : colourCss(colourOf(q), ctColor) === "transparent" ? "var(--yaac-surface)" : colourCss(colourOf(q), ctColor)}
           stroke-dasharray=${q.bri === null ? "3 2" : ""}
           @dblclick=${(ev: Event) => ev.stopPropagation()}
@@ -680,14 +696,22 @@ export class YaacSceneWindow extends LitElement {
     const lev = (n: SceneSet, k: number) => pointLevel(pointAt(n, s.id, l.lamp, k));
     return html`<div style="display:flex;flex-direction:column;gap:8px">
       <div class="row">
-        <label>${anchor === "clock" ? t("Time") : t("Minutes from sunset")}
-          <input type="text" style="width:7em" .value=${timeText(p.t, anchor)} title=${`${timeText(lo, anchor)} .. ${timeText(hi, anchor)}`}
+        <label>${anchor === "clock" ? t("Time") : anchor === "trigger" ? t("Minutes after the start") : t("Minutes from sunset")}
+          <input type="text" style="width:7em" ?disabled=${p.at !== undefined && anchor !== "clock"} .value=${timeText(p.t, anchor)} title=${`${timeText(lo, anchor)} .. ${timeText(hi, anchor)}`}
             @change=${(ev: Event) => {
               const v = parseTimeText((ev.target as HTMLInputElement).value, anchor);
               if (v !== null) { const n = movePoint(set, s.id, l.lamp, i, v, null); this.edit(n, l.lamp, lev(n, i)); }
               else (ev.target as HTMLInputElement).value = timeText(p.t, anchor);
             }} /></label>
-        <label>${t("Brightness")}<input type="number" min="0" max="100" step="1" ?disabled=${p.bri === null} .value=${p.bri === null ? "" : String(p.bri)}
+        ${anchor === "sunset"
+          ? html`<label title=${t("The point is at this clock time every day, whatever the sunset is.")}><input type="checkbox" .checked=${p.at !== undefined}
+              @change=${(ev: Event) => { const n = setPointClock(set, s.id, l.lamp, i, (ev.target as HTMLInputElement).checked ? "22:00" : null); this.edit(n, l.lamp, lev(n, i)); }} /> ${t("Clock time")}</label>
+            ${p.at !== undefined
+              ? html`<input type="text" style="width:5em" aria-label=${t("Clock time")} .value=${p.at}
+                  @change=${(ev: Event) => { const n = setPointClock(set, s.id, l.lamp, i, (ev.target as HTMLInputElement).value); this.edit(n, l.lamp, lev(n, i)); }} />`
+              : nothing}`
+          : nothing}
+        <label>${t("Brightness")}<input type="number" min="0" max="100" step="1" ?disabled=${typeof p.bri !== "number"} .value=${typeof p.bri === "number" ? String(p.bri) : ""}
           @change=${(ev: Event) => { const n = movePoint(set, s.id, l.lamp, i, null, Number((ev.target as HTMLInputElement).value)); this.edit(n, l.lamp, lev(n, i)); }} /> %</label>
         ${i === 0
           ? html`<label><input type="checkbox" .checked=${p.bri === null} @change=${(ev: Event) => {
@@ -697,6 +721,10 @@ export class YaacSceneWindow extends LitElement {
               if (on) { pt.bri = null; delete pt.ct; delete pt.hs; delete pt.rgb; } else if (pt.bri === null) pt.bri = 50;
               this.edit(e2, l.lamp, lev(e2, 0));
             }} /> ${t("Start from the current level")}</label>`
+          : nothing}
+        ${p.bri !== null
+          ? html`<label title=${t("Only the colour changes; the lamp keeps its brightness and is not switched on.")}><input type="checkbox" .checked=${p.bri === KEEP}
+              @change=${(ev: Event) => { const n = setPointKeep(set, s.id, l.lamp, i, (ev.target as HTMLInputElement).checked); this.edit(n, l.lamp, lev(n, i)); }} /> ${t("Keep brightness")}</label>`
           : nothing}
         <button type="button" ?disabled=${e.curve.length <= 2} @click=${() => { this.pick = null; this.edit(removePoint(set, s.id, l.lamp, i), l.lamp, null); }}>${t("Remove point")}</button>
       </div>

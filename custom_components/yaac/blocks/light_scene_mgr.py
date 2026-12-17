@@ -109,6 +109,7 @@ class LightSceneMgr(SelectHost, Block):
         "EN": B,
         "LEARN": D,
         "CLEAR_LEARN": B,
+        "START": B,
         "_house": D,
         "_select": D,
         "_ha": D,
@@ -141,7 +142,8 @@ class LightSceneMgr(SelectHost, Block):
             "desc": "scenes: id, name, kind (base | auto | manual | time), prio, "
             "lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], "
             "period_s}}; time scene: anchor (clock | "
-            "sunset), days, active, lamps {lamp id: {curve: [{t minutes, bri, ct | hs | rgb}]}}"
+            "sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps "
+            "{lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}"
         },
         "auto_scene": {"desc": "automatic scene (id of an auto scene, 0 = none) per house mode"},
         "lux_on": {"unit": "lx", "min": 0, "desc": "automatic switches on only below this"},
@@ -178,6 +180,10 @@ class LightSceneMgr(SelectHost, Block):
         "END": {"desc": "ends the manual scene"},
         "LEARN": {"desc": "LEARN output of the LAMP blocks (a change at a lamp)"},
         "CLEAR_LEARN": {"desc": "drops all learned levels"},
+        "START": {
+            "desc": "rising edge starts the time scenes with anchor trigger (once per day, "
+            "inside their window)"
+        },
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -379,6 +385,7 @@ class LightSceneMgr(SelectHost, Block):
             tap=self._in(inp, "TAP") is True,
             end=self._in(inp, "END") is True,
             clear=self._in(inp, "CLEAR_LEARN") is True,
+            start=self._in(inp, "START") is True if "START" in self.wired_inputs else None,
             pick=pick,
             learn=self._learn_msgs(inp),
             clear_some=clear_some,

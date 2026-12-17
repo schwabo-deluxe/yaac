@@ -5,6 +5,8 @@ import {
   addPoint,
   anchorOf,
   cardOf,
+  curvePath,
+  drawBri,
   duplicateScene,
   entryOfCard,
   favColours,
@@ -23,14 +25,18 @@ import {
   sceneSummary,
   setAnchor,
   setCard,
+  setPointClock,
   setPointColour,
+  setPointKeep,
+  setWindow,
   shortToCurve,
   startCycle,
   timeText,
   wheelToHs,
+  windowOf,
   type PreviewLevel,
 } from "../src/model/scene-card";
-import { curveProblems, parseSet, problems, type CurveEntry, type SceneSet } from "../src/model/scenes";
+import { curveFromText, curveProblems, curveText, hhmm, parseSet, problems, type CurveEntry, type SceneSet } from "../src/model/scenes";
 
 const set = (scenes: unknown[]): SceneSet => parseSet(scenes, {})!;
 const curveSet = (anchor?: string): SceneSet =>
@@ -186,6 +192,110 @@ describe("time curves", () => {
     expect(parseTimeText("7:30", "clock")).toBe(450);
     expect(parseTimeText("−45 min", "sunset")).toBe(-45);
     expect(parseTimeText("abc", "clock")).toBeNull();
+  });
+});
+
+describe("clock points, colour-only points and the start trigger", () => {
+  it("a clock point is set on the sunset axis, validated and removed again", () => {
+    let s = curveSet("sunset");
+    s = setPointClock(s, 1, "a", 1, "22:00");
+    expect(curve(s)[1].at).toBe("22:00");
+    expect(curve(s)[1].t).toBe(1260); // (the editor position stays)
+    expect(problems(s)).toEqual([]);
+    s = setPointClock(s, 1, "a", 1, "9:05");
+    expect(curve(s)[1].at).toBe("09:05");
+    expect(setPointClock(s, 1, "a", 1, "25:00")).toEqual(s); // not a time: unchanged
+    s = setPointClock(s, 1, "a", 1, null);
+    expect(curve(s)[1].at).toBeUndefined();
+    expect(hhmm("23:59")).toBe(1439);
+    expect(hhmm("24:00")).toBeNull();
+  });
+
+  it("on the clock axis a clock point sets the minute; clock points must rise among themselves", () => {
+    let s = curveSet();
+    s = setPointClock(s, 1, "a", 0, "19:00");
+    expect(curve(s)[0]).toMatchObject({ at: "19:00", t: 1140 });
+    expect(curveProblems("x", [{ t: 0, at: "20:00", bri: 5 }, { t: 5, at: "19:00", bri: 5 }], "sunset")[0]).toContain("clock times must rise");
+    expect(curveProblems("x", [{ t: 0, bri: 5 }, { t: 5, at: "7pm", bri: 5 }], "sunset")[0]).toContain("HH:MM");
+    // a point with at is not judged by its t
+    expect(curveProblems("x", [{ t: 0, bri: 5 }, { t: -9000, at: "22:00", bri: 5 }], "sunset")).toEqual([]);
+  });
+
+  it("clock points are not allowed (and are dropped) with the trigger anchor", () => {
+    let s = setPointClock(curveSet("sunset"), 1, "a", 1, "22:00");
+    s = setAnchor(s, 1, "trigger");
+    expect(s.scenes[0].anchor).toBe("trigger");
+    expect(curve(s)[1].at).toBeUndefined();
+    expect(setPointClock(s, 1, "a", 1, "22:00")).toEqual(s);
+    expect(curveProblems("x", [{ t: 0, bri: 5 }, { t: 5, at: "22:00", bri: 5 }], "trigger")[0]).toContain("trigger");
+  });
+
+  it("a colour-only point keeps its colour, is drawn at the level before and has no preview level", () => {
+    let s = setPointColour(curveSet(), 1, "a", 1, { rgb: [255, 100, 0] });
+    s = setPointKeep(s, 1, "a", 1, true);
+    expect(curve(s)[1]).toMatchObject({ bri: "keep", rgb: [255, 100, 0] });
+    expect(problems(s)).toEqual([]);
+    expect(pointLevel(curve(s)[1])).toBeNull();
+    expect(drawBri(curve(s), 1)).toBe(80);
+    expect(curvePath(curve(s), 1080, 1260, 100, 100)).toContain("L100.0 20.0");
+    s = movePoint(s, 1, "a", 1, 1200, 10); // dragging keeps it a colour-only point
+    expect(curve(s)[1].bri).toBe("keep");
+    s = setPointKeep(s, 1, "a", 1, false);
+    expect(curve(s)[1].bri).toBe(80);
+  });
+
+  it("a colour-only point without a colour gets 2700 K; two colours, none or a start point are problems", () => {
+    let s = setPointKeep(curveSet(), 1, "a", 0, true);
+    expect(curve(s)[0]).toMatchObject({ bri: "keep", ct: 2700 });
+    expect(curveProblems("x", [{ t: 0, bri: "keep" }, { t: 5, bri: 10 }])[0]).toContain("exactly one colour");
+    expect(curveProblems("x", [{ t: 0, bri: "keep", ct: 2000, rgb: [1, 2, 3] }, { t: 5, bri: 10 }])[0]).toContain("exactly one colour");
+    expect(curveProblems("x", [{ t: 0, bri: null }, { t: 5, bri: "keep", ct: 2000 }])[0]).toContain("start-from-current");
+    s = curveSet();
+    curve(s)[0].bri = null;
+    delete curve(s)[0].ct;
+    expect(setPointKeep(s, 1, "a", 0, true)).toEqual(s); // a start point cannot be one
+  });
+
+  it("the curve text keeps keep and clock points", () => {
+    let s = setPointColour(curveSet("sunset"), 1, "a", 1, { rgb: [255, 100, 0] });
+    s = setPointKeep(s, 1, "a", 1, true);
+    s = setPointClock(s, 1, "a", 1, "22:00");
+    const e = s.scenes[0].lamps.a as CurveEntry;
+    expect(curveText(e)).toBe("1080:80; 1260:keep");
+    const back = curveFromText(e, curveText(e));
+    expect(back.curve[1]).toMatchObject({ t: 1260, bri: "keep", rgb: [255, 100, 0], at: "22:00" });
+    expect(curveFromText(e, "1080:80; 1260:kee")).toEqual(e); // invalid text: unchanged
+  });
+
+  it("the start window of a trigger scene: set, read, validate; it goes when the axis changes", () => {
+    let s = setAnchor(curveSet(), 1, "trigger");
+    expect(anchorOf(s.scenes[0])).toBe("trigger");
+    expect(windowOf(s.scenes[0])).toEqual({ from: "", to: "" });
+    s = setWindow(s, 1, { from: "04:00", to: "sun" });
+    expect(s.scenes[0]).toMatchObject({ window: { from: "04:00", to: "sun" } });
+    expect(problems(s)).toEqual([]);
+    s = setWindow(s, 1, { from: "4am", to: "" });
+    expect(problems(s)[0]).toContain("from / to");
+    s = setWindow(s, 1, { from: "", to: "" });
+    expect(s.scenes[0].window).toBeUndefined();
+    s = setWindow(s, 1, { from: "05:00", to: "07:30" });
+    const clockAgain = setAnchor(s, 1, "clock");
+    expect(clockAgain.scenes[0].window).toBeUndefined();
+    expect(problems(setWindow(curveSet(), 1, { from: "04:00", to: "" }))).toEqual([]); // not a trigger scene: ignored
+    const stray = curveSet();
+    (stray.scenes[0] as { window?: unknown }).window = { from: "04:00" };
+    expect(problems(stray)[0]).toContain("trigger");
+  });
+
+  it("the trigger axis starts at 0 and reads minutes after the start", () => {
+    let s = setAnchor(curveSet("sunset"), 1, "trigger");
+    expect(curve(s)[0].t).toBe(1080); // inside 0..2880
+    s = movePoint(s, 1, "a", 0, -50, null);
+    expect(curve(s)[0].t).toBe(0);
+    expect(timeText(30, "trigger")).toBe("+30 min");
+    expect(parseTimeText("+30 min", "trigger")).toBe(30);
+    expect(curveProblems("x", [{ t: -5, bri: 10 }, { t: 10, bri: 20 }], "trigger")[0]).toContain("curve minutes");
+    expect(problems(s)).toEqual([]);
   });
 });
 

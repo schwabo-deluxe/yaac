@@ -43,11 +43,16 @@ export interface Level {
   [extra: string]: unknown;
 }
 
+/** Brightness word of a colour-only point: the colour changes, the lamp keeps its brightness (and is never switched on). */
+export const KEEP = "keep";
+
 /** One point of a time curve: minutes after the start, brightness, optional colour. */
 export interface CurvePoint {
   t: number;
-  /** null (first point only) = start from the level the lamp has when the window starts. */
-  bri: number | null;
+  /** Local clock time ``HH:MM``: resolved every day instead of ``t`` (``t`` is then only the position in the editor). */
+  at?: string;
+  /** null (first point only) = start from the level the lamp has when the window starts; "keep" = colour only. */
+  bri: number | "keep" | null;
   ct?: number;
   hs?: [number, number];
   rgb?: [number, number, number];
@@ -80,6 +85,12 @@ export const DEFAULT_AUTO: AutoMap = Object.fromEntries(HOUSE_MODES.map((m) => [
 
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** Minutes after midnight of ``HH:MM`` (0:00..23:59), null when it is none. */
+export function hhmm(v: unknown): number | null {
+  const m = typeof v === "string" ? /^(\d{1,2}):(\d{2})$/.exec(v.trim()) : null;
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
 const clone = <T>(v: T): T => structuredClone(v);
 
 export const isCurve = (e: Entry | undefined): e is CurveEntry => !!e && Array.isArray((e as CurveEntry).curve);
@@ -278,6 +289,10 @@ export function curveFromText(old: CurveEntry, text: string): CurveEntry {
       pts.push({ t: tt, bri: null });
       continue;
     }
+    if (i >= 0 && Number.isFinite(tt) && word.toLowerCase() === KEEP) {
+      pts.push({ t: tt, bri: KEEP });
+      continue;
+    }
     if (i < 0 || !Number.isFinite(tt) || !Number.isFinite(bri)) return old;
     pts.push({ t: tt, bri: Math.round(clamp(bri, 0, 100)) });
   }
@@ -286,6 +301,7 @@ export function curveFromText(old: CurveEntry, text: string): CurveEntry {
   pts.forEach((p, i) => {
     if (p.bri === null && i > 0) p.bri = 50; // only the first point can start from the current level
     const src = old.curve.find((o) => o.t === p.t) ?? old.curve[i];
+    if (src?.at !== undefined && src.t === p.t) p.at = src.at; // (a clock point keeps its clock time)
     if (p.bri === null) return;
     if (src?.ct !== undefined) p.ct = src.ct;
     else if (src?.hs !== undefined) p.hs = [...src.hs];
@@ -432,7 +448,7 @@ export function setKind(set: SceneSet, id: number, kind: Kind): SceneSet {
       for (const [lamp, e] of Object.entries(s.lamps)) {
         if (!isCurve(e)) continue;
         const first = e.curve[0] ?? { t: 0, bri: 60 };
-        const l: Level = { bri: first.bri ?? 50 };
+        const l: Level = { bri: typeof first.bri === "number" ? first.bri : 50 };
         if (first.ct !== undefined) l.ct = first.ct;
         else if (first.hs !== undefined) l.hs = first.hs;
         s.lamps[lamp] = l;
@@ -475,9 +491,10 @@ export function problems(set: SceneSet): string[] {
     if (!(KINDS as readonly string[]).includes(s.kind)) out.push(t("{where}: unknown kind", { where }));
     if (s.prio !== undefined && !fin(s.prio)) out.push(t("{where}: the priority must be a number", { where }));
     if (s.kind === "base") return;
+    if (s.kind === "time") out.push(...windowProblems(where, s));
     for (const [lamp, e] of Object.entries(s.lamps)) {
       const w = `${where} / ${lamp}`;
-      if (isCurve(e)) out.push(...curveProblems(w, e.curve, s.anchor === "sunset" ? "sunset" : "clock"));
+      if (isCurve(e)) out.push(...curveProblems(w, e.curve, s.anchor === "sunset" || s.anchor === "trigger" ? s.anchor : "clock"));
       else {
         out.push(...levelProblems(w, e));
         if (s.kind === "manual" && e.yield === true && fin(s.prio) && s.prio < YIELD_PRIO)
@@ -515,14 +532,44 @@ export function levelProblems(where: string, e: Level): string[] {
   return out;
 }
 
-/** Curve checks: 2..20 points, minutes >= 0 and strictly rising, brightness 0..100, colour as a level. */
-export function curveProblems(where: string, pts: CurvePoint[], anchor: "clock" | "sunset" = "clock"): string[] {
+/** The start window of a trigger scene (``{from, to}``, ``to`` may be ``sun``): only with anchor trigger, times as ``HH:MM``. */
+export function windowProblems(where: string, s: Scene): string[] {
+  const w = (s as { window?: unknown }).window;
+  if (w === undefined || w === null) return [];
+  if (s.anchor !== "trigger") return [t("{where}: the start window only applies to a scene started by a trigger", { where })];
+  if (!obj(w)) return [t("{where}: the start window must be from / to times", { where })];
+  const bad = (w.from !== undefined && w.from !== "" && hhmm(w.from) === null) || (w.to !== undefined && w.to !== "" && w.to !== "sun" && hhmm(w.to) === null);
+  return bad ? [t("{where}: the start window must be from / to times", { where })] : [];
+}
+
+/** Curve checks: 2..20 points, minutes >= 0 and strictly rising (clock points: HH:MM, rising among themselves), brightness 0..100 or keep, colour as a level. */
+export function curveProblems(where: string, pts: CurvePoint[], anchor: "clock" | "sunset" | "trigger" = "clock"): string[] {
   const out: string[] = [];
   const [lo, hi] = anchor === "sunset" ? [-1440, 1440] : [0, 2880];
   if (pts.length < 2 || pts.length > MAX_CURVE_POINTS) out.push(t("{where}: a curve needs 2..20 points", { where }));
+  let prevT: number | null = null;
+  let prevAt = -1;
   pts.forEach((p, i) => {
-    if (!fin(p.t) || p.t < lo || p.t > hi) out.push(t("{where}: curve minutes must be {lo}..{hi}", { where, lo, hi }));
-    else if (i > 0 && fin(pts[i - 1].t) && p.t <= pts[i - 1].t) out.push(t("{where}: curve minutes must rise", { where }));
+    if (p.at !== undefined) {
+      const m = hhmm(p.at);
+      if (anchor === "trigger") out.push(t("{where}: clock times are not possible when the scene is started by a trigger", { where }));
+      else if (m === null) out.push(t("{where}: a clock time must be HH:MM", { where }));
+      else {
+        if (m <= prevAt) out.push(t("{where}: clock times must rise", { where }));
+        prevAt = m;
+      }
+    } else if (!fin(p.t) || p.t < lo || p.t > hi) out.push(t("{where}: curve minutes must be {lo}..{hi}", { where, lo, hi }));
+    else {
+      if (prevT !== null && p.t <= prevT) out.push(t("{where}: curve minutes must rise", { where }));
+      prevT = p.t;
+    }
+    if (p.bri === KEEP) {
+      const cols = (["ct", "hs", "rgb"] as const).filter((k) => p[k] !== undefined).length;
+      if (cols !== 1) out.push(t("{where}: a colour-only point needs exactly one colour", { where }));
+      else out.push(...levelProblems(where, { bri: 50, ct: p.ct, hs: p.hs, rgb: p.rgb }));
+      if (i === 1 && pts[0].bri === null) out.push(t("{where}: a colour-only point cannot follow a start-from-current point", { where }));
+      return;
+    }
     if (p.bri === null) {
       if (i > 0) out.push(t("{where}: only the first point can start from the current level", { where }));
       else if ((["ct", "hs", "rgb"] as const).some((k) => p[k] !== undefined)) out.push(t("{where}: a point that starts from the current level has no colour", { where }));

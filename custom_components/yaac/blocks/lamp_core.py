@@ -18,6 +18,14 @@ Arbitration, highest first:
 4. no claim: the base state (the snapshot taken when the lamp was first claimed, colour
    included).
 
+Colour-only claim (``keep_bri``): a level with a colour but no brightness. It takes part only while
+the lamp is on (read back, else what we commanded); it then writes the colour with the brightness
+the lamp has. It never switches an off lamp on (it is not active then, so it does not own the lamp).
+
+Daily hand reset (``hand_reset_at``, HH:MM, default off): at that local time a running hand pause
+ends once per day (like RESUME, nothing is reverted), so a hand change in the evening does not
+block the time scenes of the next day.
+
 A claim that loses stays registered: when the winner ends the next one takes over with its own
 fade times, else the base state comes back with the ``down_s`` of the claim that ended.
 """
@@ -28,8 +36,10 @@ import colorsys
 import json
 import math
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 
+from ..engine import calendar as cal
 from . import light_core as core
 from .light_colour import (
     Colour,
@@ -81,6 +91,8 @@ class Claim:
     #: a time claim that the lamp keeps following although the hand paused it (the manager has
     #: adopted the hand change into the curve)
     follow: bool = False
+    #: colour-only claim: ``level`` has a colour but no brightness (see the module doc)
+    keep: bool = False
     #: arrival time (set by the logic, used when ``ts`` is absent)
     t: float = 0.0
 
@@ -95,7 +107,8 @@ class Claim:
     @property
     def sig(self) -> str:
         """What identifies this claim's content (a changed level or a new ``ts`` is a new one)."""
-        return f"{self.src}|{self.source}|{self.ts}|{_jsonable(self.level)}"
+        tail = "|keep" if self.keep else ""
+        return f"{self.src}|{self.source}|{self.ts}|{_jsonable(self.level)}{tail}"
 
     @property
     def owner(self) -> str:
@@ -114,6 +127,7 @@ class Claim:
             "ts": self.ts,
             "room_empty": self.room_empty,
             **({"follow": True} if self.follow else {}),
+            **({"keep_bri": True} if self.keep else {}),
         }
 
 
@@ -130,7 +144,17 @@ def parse_claim(raw: Any) -> Claim | None:
     if not isinstance(raw, dict):
         return None
     lev = core.level_from_data(raw.get("level"))
-    if lev is None or "bri" not in lev:
+    keep = raw.get("keep_bri") is True
+    if keep:  # colour only: needs a colour and has no brightness
+        lev = (
+            core.level_from_data({"bri": 50, **raw["level"]})
+            if isinstance(raw.get("level"), dict)
+            else None
+        )
+        if lev is None or not any(k in lev for k in core.COLOR_KEYS):
+            return None
+        lev.pop("bri", None)
+    elif lev is None or "bri" not in lev:
         if raw.get("room_empty") is not True:
             return None
         lev = {}
@@ -152,6 +176,7 @@ def parse_claim(raw: Any) -> Claim | None:
         ts=ts,
         room_empty=raw.get("room_empty") is True,
         follow=raw.get("follow") is True and kind == "time",
+        keep=keep,
     )
 
 
@@ -364,6 +389,8 @@ class Cfg:
     #: remember the colours that stayed on the lamp for ``recent_min`` seconds
     recent: bool = True
     recent_min: float = DEFAULT_MIN_S
+    #: end a hand pause every day at this time (hours of the local day; None = never)
+    hand_reset: float | None = None
 
 
 @dataclass
@@ -459,6 +486,10 @@ class LampLogic:
     #: lock / off / on) until ``preview_until`` (wall time); no hand detection, no learning
     preview: dict[str, Any] | None = None
     preview_until: float = 0.0
+    #: the lamp is on (read back, else commanded): a colour-only claim is active only then
+    lamp_on: bool = False
+    #: timestamp of the last daily hand reset that was handled (``hand_reset_at``)
+    reset_done: float = 0.0
 
     def __post_init__(self) -> None:
         self.fader.mode = self.cfg.fade_mode
@@ -496,6 +527,7 @@ class LampLogic:
             "cur_level": self.cur_level,
             "last_up": self.last_up,
             "last_down": self.last_down,
+            "reset_done": self.reset_done,
         }
 
     def set_state(self, st: Any) -> None:
@@ -541,6 +573,7 @@ class LampLogic:
         cl = st.get("cur_level")
         self.cur_level = core.level_from_data(cl) if isinstance(cl, dict) else None
         self.last_up, self.last_down = core.num(st.get("last_up")), core.num(st.get("last_down"))
+        self.reset_done = core.num(st.get("reset_done")) or 0.0
         if self.cur_level is not None and self.owned:
             self.exp_bri = core.num(self.cur_level.get("bri")) or 0.0
             self.exp_col = level_colour(self.cur_level)
@@ -569,6 +602,40 @@ class LampLogic:
             return max(0.0, min(a, 100.0)), None
         return None, None
 
+    def _is_on(self, ev: Ev) -> bool:
+        """The lamp is on: we drive it on (a switch-off by hand is a hand change first, not an
+        end of the claim), else the read-back says so."""
+        if self.owned and (self.exp_bri or 0.0) > 0.5:
+            return True
+        rb, _ = self._read(ev)
+        return rb is not None and rb > 0.5
+
+    def _keep_bri(self, ev: Ev) -> float:
+        """The brightness a colour-only claim keeps: what we commanded while we own the lamp
+        (no jitter of the read-back), else what the lamp reports."""
+        if self.owned and self.exp_bri is not None:
+            return float(self.exp_bri)
+        rb, _ = self._read(ev)
+        return float(rb) if rb is not None else 0.0
+
+    def _daily_reset(self, now: float, wakes: list[float]) -> bool:
+        """True once per day at ``hand_reset_at`` while a hand pause runs (also after a restart
+        that missed the time); the first run only notes the last reset time."""
+        h = self.cfg.hand_reset
+        if h is None:
+            return False
+        hm = divmod(int(round(h * 60)), 60)
+        today = cal.local(now).date()
+        times = [cal.at(today + timedelta(days=d), hm) for d in (-1, 0, 1)]
+        due = max(t for t in times if t <= now)
+        nxt = min(t for t in times if t > now)
+        wakes.append(nxt - now)
+        fresh = self.reset_done == 0.0
+        hit = due > self.reset_done
+        if hit:
+            self.reset_done = due
+        return hit and not fresh and self.paused
+
     def _snapshot(self, ev: Ev) -> dict[str, Any] | None:
         """The level of the lamp now (colour included) as the base to come back to."""
         bri, s = self._read(ev)
@@ -586,6 +653,8 @@ class LampLogic:
         return self.cfg.up_s if up else self.cfg.down_s
 
     def _suppressed(self, c: Claim) -> bool:
+        if c.keep and not self.lamp_on:
+            return True
         if (
             self.paused
             and c.kind in PAUSED_KINDS
@@ -612,6 +681,7 @@ class LampLogic:
             self.t0 = now
         self._take_claims(ev, wakes)
         self._track_state(ev)
+        self.lamp_on = self._is_on(ev)
         prev: dict[str, Any] | None = None
         if self.preview is not None:
             if now < self.preview_until:
@@ -645,6 +715,14 @@ class LampLogic:
         elif ev.save and self.paused:  # the hand change stays: no revert later, no more question
             self.last_learn = None
             self.ask_on, self.asked = False, True
+        if self._daily_reset(now, wakes):  # (``hand_reset_at``: no revert, claims stay)
+            self.paused = False
+            self.hand_open = False
+            self.hand_sigs = set()
+            self.hand_yield = set()
+            self.hand_empty = {}
+            self.hand_level = None
+            self.dev_since = None
         # the pause ends with a claim that says the room was empty
         for c in self.claims.values():
             if c.room_empty and self.ack.get(f"{c.key}") != c.t:
@@ -747,6 +825,8 @@ class LampLogic:
             use = Claim("preview", "preview", None, 999.0, "manual", prev, 0.3, 0.3, None, False)
         elif win is not None:
             target, use, why = win.level, win, "claim"
+            if win.keep:  # colour only: the lamp keeps the brightness it has
+                target = {"bri": self._keep_bri(ev), **win.level}
             args = {"claim": win.owner, "prio": win.prio}
         elif (
             self.owned and self.hand_level is not None and any(self._suppressed(c) for c in held)

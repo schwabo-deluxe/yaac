@@ -7,7 +7,9 @@
 
 import { t } from "../i18n";
 import {
+  KEEP,
   MAX_CURVE_POINTS,
+  hhmm,
   isCurve,
   nextId,
   rgbHex,
@@ -232,27 +234,91 @@ export function sceneSummary(s: Scene): { lamps: number; yields: number } {
 
 // -- time curves ---------------------------------------------------------------------------------------------
 
-export type Anchor = "clock" | "sunset";
-export const ANCHORS: readonly Anchor[] = ["clock", "sunset"];
+/** ``trigger``: the curve starts (minute 0) at the first rising edge of the START input inside the scene's window. */
+export type Anchor = "clock" | "sunset" | "trigger";
+export const ANCHORS: readonly Anchor[] = ["clock", "sunset", "trigger"];
 /** Range of the minutes per axis (as the block). */
-export const T_RANGE: Record<Anchor, [number, number]> = { clock: [0, 2880], sunset: [-1440, 1440] };
+export const T_RANGE: Record<Anchor, [number, number]> = { clock: [0, 2880], sunset: [-1440, 1440], trigger: [0, 2880] };
 
-export const anchorOf = (s: Scene): Anchor => (s.anchor === "sunset" ? "sunset" : "clock");
+export const anchorOf = (s: Scene): Anchor => (s.anchor === "sunset" || s.anchor === "trigger" ? s.anchor : "clock");
+
+/** The start window of a trigger scene as the editor shows it (empty = the whole day). */
+export interface StartWindow {
+  from: string;
+  /** ``HH:MM``, ``sun`` (the time at the SUN input, e.g. the sunrise) or empty (end of the day). */
+  to: string;
+}
+
+export function windowOf(s: Scene): StartWindow {
+  const w = (s as { window?: { from?: unknown; to?: unknown } }).window;
+  return { from: typeof w?.from === "string" ? w.from : "", to: typeof w?.to === "string" ? w.to : "" };
+}
+
+/** Set the start window of a trigger scene (both empty = no window). */
+export function setWindow(set: SceneSet, id: number, w: StartWindow): SceneSet {
+  return update(set, id, (s) => {
+    if (anchorOf(s) !== "trigger") return;
+    const out: Record<string, string> = {};
+    if (w.from.trim()) out.from = w.from.trim();
+    if (w.to.trim()) out.to = w.to.trim();
+    if (Object.keys(out).length) (s as { window?: unknown }).window = out;
+    else delete (s as { window?: unknown }).window;
+  });
+}
+
+/** Switch a clock point on or off (``at`` as ``HH:MM``; null removes it). Without a given time it takes the point's own minute. */
+export function setPointClock(set: SceneSet, id: number, lamp: string, i: number, at: string | null): SceneSet {
+  return update(set, id, (s) => {
+    const p = curveOf(s, lamp)?.[i];
+    if (!p || anchorOf(s) === "trigger") return;
+    if (at === null) {
+      delete p.at;
+      return;
+    }
+    const m = hhmm(at);
+    if (m === null) return;
+    p.at = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    if (anchorOf(s) === "clock") p.t = m; // (on the clock axis the time is the position)
+  });
+}
+
+/**
+ * Colour-only point on or off. On: the point keeps its colour (else 2700 K) and the lamp's brightness; off: brightness
+ * of the point before (else 50 %). A start-from-current point cannot be one.
+ */
+export function setPointKeep(set: SceneSet, id: number, lamp: string, i: number, keep: boolean): SceneSet {
+  return update(set, id, (s) => {
+    const c = curveOf(s, lamp);
+    const p = c?.[i];
+    if (!c || !p || p.bri === null) return;
+    if (keep) {
+      if (p.bri === KEEP) return;
+      p.bri = KEEP;
+      if (!colourOf(p)) p.ct = 2700;
+    } else if (p.bri === KEEP) p.bri = Math.round(drawBri(c, i));
+  });
+}
 
 /** Switch the axis of a time scene; points are moved into the new range (a clock time keeps its minutes, clamped). */
 export function setAnchor(set: SceneSet, id: number, anchor: Anchor): SceneSet {
   return update(set, id, (s) => {
     if (anchorOf(s) === anchor) return;
-    if (anchor === "sunset") s.anchor = "sunset";
-    else delete s.anchor;
+    if (anchor === "clock") delete s.anchor;
+    else s.anchor = anchor;
+    if (anchor !== "trigger") delete (s as { window?: unknown }).window;
     const [lo, hi] = T_RANGE[anchor];
-    for (const e of Object.values(s.lamps)) if (isCurve(e)) for (const p of e.curve) p.t = clamp(p.t, lo, hi);
+    for (const e of Object.values(s.lamps))
+      if (isCurve(e))
+        for (const p of e.curve) {
+          p.t = clamp(p.t, lo, hi);
+          if (anchor === "trigger") delete p.at; // (clock times need a day anchor)
+        }
   });
 }
 
 /** Text of a time on the axis: ``07:30`` (clock, ``+1`` behind 24 h) or ``+30 min`` / ``-45 min`` (sunset). */
 export function timeText(tt: number, anchor: Anchor): string {
-  if (anchor === "sunset") return `${tt > 0 ? "+" : tt < 0 ? "−" : ""}${Math.abs(Math.round(tt))} min`;
+  if (anchor !== "clock") return `${tt > 0 ? "+" : tt < 0 ? "−" : ""}${Math.abs(Math.round(tt))} min`;
   const m = Math.round(tt);
   const day = Math.floor(m / 1440);
   const r = m - day * 1440;
@@ -327,7 +393,7 @@ export function movePoint(set: SceneSet, id: number, lamp: string, i: number, tt
     if (!c || !p) return;
     const [lo, hi] = T_RANGE[anchorOf(s)];
     if (tt !== null && fin(tt)) p.t = Math.round(clamp(tt, Math.max(lo, (c[i - 1]?.t ?? lo - MIN_GAP) + MIN_GAP), Math.min(hi, (c[i + 1]?.t ?? hi + MIN_GAP) - MIN_GAP)));
-    if (bri !== null && fin(bri) && p.bri !== null) p.bri = Math.round(clamp(bri, 0, 100));
+    if (bri !== null && fin(bri) && typeof p.bri === "number") p.bri = Math.round(clamp(bri, 0, 100));
   });
 }
 
@@ -380,11 +446,20 @@ export function pointAt(set: SceneSet, id: number, lamp: string, i: number): Cur
 
 /** The level a curve point shows (what the live preview sends); null for a start-from-current point. */
 export function pointLevel(p: CurvePoint | undefined): PreviewLevel | null {
-  if (!p || p.bri === null) return null;
+  if (!p || p.bri === null || p.bri === KEEP) return null; // (colour only: there is no level of its own to show)
   const lev: PreviewLevel = { bri: p.bri };
   const c = colourOf(p);
   if (c) Object.assign(lev, clone(c));
   return lev;
+}
+
+/** Brightness a point is drawn at: its own; a start-from-current point at its successor's level, a colour-only point at the level of the point before (the lamp keeps it). */
+export function drawBri(c: CurvePoint[], i: number): number {
+  const p = c[i];
+  if (typeof p?.bri === "number") return p.bri;
+  const num = (q: CurvePoint | undefined): number | null => (typeof q?.bri === "number" ? q.bri : null);
+  if (p?.bri === KEEP) return [...c.slice(0, i)].reverse().map(num).find((v) => v !== null) ?? c.slice(i + 1).map(num).find((v) => v !== null) ?? 50;
+  return c.slice(i + 1).map(num).find((v) => v !== null) ?? 50;
 }
 
 /** Path of the curve in an SVG of ``w`` x ``h`` over the axis range [``x0``, ``x1``] (brightness 0..100 top-down); null points are drawn at their successor's level. */
@@ -392,7 +467,7 @@ export function curvePath(c: CurvePoint[], x0: number, x1: number, w: number, h:
   const span = x1 - x0 || 1;
   return c
     .map((p, i) => {
-      const bri = p.bri ?? c[i + 1]?.bri ?? 50;
+      const bri = drawBri(c, i);
       return `${i ? "L" : "M"}${(((p.t - x0) / span) * w).toFixed(1)} ${(h - (clamp(bri, 0, 100) / 100) * h).toFixed(1)}`;
     })
     .join("");

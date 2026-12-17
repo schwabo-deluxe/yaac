@@ -8612,6 +8612,7 @@
    "hand_ask_s": "ASK goes true when the last hand change is this many seconds old (0 = never)",
    "recent_colors": "Remember the colours that stayed on the lamp and offer them as the favourite colours of the light entity in Home Assistant (needs entity)",
    "recent_min_s": "A colour must stay unchanged and on this many seconds to be remembered",
+   "hand_reset_at": "HH:MM: a hand pause ends every day at this time (empty = never), so a hand change in the evening does not block the time scenes of the next day",
    "expose": "Offer the buttons Resume and Save to Home Assistant (like the RESUME and SAVE inputs)",
    "lang": "Language of WHY"
   },
@@ -8646,6 +8647,7 @@
      "hand_ask_s": "ASK wird wahr, wenn die letzte Handänderung so viele Sekunden alt ist (0 = nie)",
      "recent_colors": "Farben merken, die auf der Lampe geblieben sind, und sie als Lieblingsfarben der Licht-Entität in Home Assistant anbieten (braucht entity)",
      "recent_min_s": "Eine Farbe muss so viele Sekunden unverändert und an bleiben, um gemerkt zu werden",
+     "hand_reset_at": "HH:MM: eine Handpause endet jeden Tag zu dieser Uhrzeit (leer = nie), damit eine Handänderung am Abend die Zeitszenen des nächsten Tages nicht blockiert",
      "expose": "Die Knöpfe Fortsetzen und Speichern in Home Assistant anbieten (wie die Eingänge RESUME und SAVE)",
      "lang": "Sprache von WHY"
     }
@@ -8682,6 +8684,7 @@
    "hand_ask_s": 60.0,
    "recent_colors": true,
    "recent_min_s": 900.0,
+   "hand_reset_at": "",
    "expose": true,
    "lang": "en"
   },
@@ -8761,6 +8764,9 @@
     "unit": "s",
     "min": 0,
     "desc": "a colour must stay unchanged and on this long to be remembered"
+   },
+   "hand_reset_at": {
+    "desc": "HH:MM: a hand pause ends every day at this time (empty = never), so a hand change in the evening does not block the time scenes of the next day"
    },
    "expose": {
     "kind": "bool",
@@ -9340,6 +9346,7 @@
    "EN": "Off: no claims at all",
    "LEARN": "LEARN output of the LAMP blocks (a change at a lamp)",
    "CLEAR_LEARN": "A rising edge drops all learned levels",
+   "START": "A rising edge starts the time scenes with anchor trigger (once per day, inside their window)",
    "WHY": "Reason for the current scene in words",
    "STATUS": "Status bundle: manual, auto, present, claims, learned levels, active time scenes, sunset source",
    "title": "Name of the scene manager in Home Assistant entities and lists",
@@ -9371,6 +9378,7 @@
      "EN": "Aus: gar keine Ansprüche",
      "LEARN": "LEARN-Ausgang der LAMP-Bausteine (eine Änderung an einer Lampe)",
      "CLEAR_LEARN": "Eine steigende Flanke löscht alle gelernten Werte",
+     "START": "Eine steigende Flanke startet die Zeitszenen mit Anker trigger (einmal pro Tag, innerhalb ihres Fensters)",
      "WHY": "Grund für die aktuelle Szene in Worten",
      "STATUS": "Statusbündel: manuell, Automatik, Präsenz, Ansprüche, gelernte Werte, aktive Zeitszenen, Quelle des Sonnenuntergangs",
      "title": "Name des Szenenmanagers in Home-Assistant-Entitäten und Listen",
@@ -9399,7 +9407,8 @@
    "END": "BOOL",
    "EN": "BOOL",
    "LEARN": "DATA",
-   "CLEAR_LEARN": "BOOL"
+   "CLEAR_LEARN": "BOOL",
+   "START": "BOOL"
   },
   "outputs": {
    "SCENE": "REAL",
@@ -9453,6 +9462,9 @@
    "CLEAR_LEARN": {
     "desc": "drops all learned levels"
    },
+   "START": {
+    "desc": "rising edge starts the time scenes with anchor trigger (once per day, inside their window)"
+   },
    "title": {
     "desc": "name of the scene manager in Home Assistant entities and lists"
    },
@@ -9461,7 +9473,7 @@
     "desc": "the LAMP blocks it sends claims to: [{plan, block}]"
    },
    "scenes": {
-    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], period_s}}; time scene: anchor (clock | sunset), days, active, lamps {lamp id: {curve: [{t minutes, bri, ct | hs | rgb}]}}"
+    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], period_s}}; time scene: anchor (clock | sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps {lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}"
    },
    "auto_scene": {
     "desc": "automatic scene (id of an auto scene, 0 = none) per house mode"
