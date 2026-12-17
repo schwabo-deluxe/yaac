@@ -113,6 +113,23 @@ export function colourCss(c: Colour | null, ctColor: (k: number) => string): str
   return rgbHex(hsToRgb(c.hs[0], c.hs[1]));
 }
 
+/** A plain name for a colour: "2700 K" for a white, the nearest colour word ("Green", "Orange") for a hue. */
+export function colourName(c: Colour | null): string {
+  if (!c) return "";
+  if ("ct" in c) return `${Math.round(c.ct)} K`;
+  const [h, sat] = "hs" in c ? c.hs : rgbToHs(c.rgb);
+  if (sat < 12) return t("White");
+  const x = ((h % 360) + 360) % 360;
+  if (x < 15 || x >= 340) return t("Red");
+  if (x < 45) return t("Orange");
+  if (x < 70) return t("Yellow");
+  if (x < 165) return t("Green");
+  if (x < 200) return t("Turquoise");
+  if (x < 255) return t("Blue");
+  if (x < 290) return t("Purple");
+  return t("Pink");
+}
+
 // -- cards (one lamp of a scene) -----------------------------------------------------------------------------
 
 /** A lamp entry of a manual / auto scene as the card shows it. */

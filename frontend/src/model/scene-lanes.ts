@@ -106,8 +106,10 @@ export function entryOfLanes(l: Lanes): CurveEntry | LanesEntry {
       const start = bri[0].bri === null;
       const keys = bri.map(timeKey);
       const colKeys = col.map(timeKey);
+      // (one colour stop is a constant colour only while it has no clock pin: the curve form cannot keep one)
+      const lone = col.length === 1 && col[0].at === undefined;
       const at = (i: number): ColPoint | undefined =>
-        col.length === 1 ? col[0] : sameJson(colKeys, keys) ? col[i] : start && sameJson(colKeys, keys.slice(1)) ? col[i - 1] : undefined;
+        lone ? col[0] : col.length === 1 ? undefined : sameJson(colKeys, keys) ? col[i] : start && sameJson(colKeys, keys.slice(1)) ? col[i - 1] : undefined;
       if (at(bri.length - 1) !== undefined) return { curve: bri.map((p, i) => ({ ...time(p), bri: p.bri, ...(p.bri === null ? {} : colour(at(i))) })) };
     }
   }
@@ -363,6 +365,26 @@ export function addLanePoint(set: SceneSet, id: number, lamp: string, lane: Lane
   return index < 0 || next === set ? null : { set: next, index };
 }
 
+/** Minutes a point appended by a button lies after the last one of its lane. */
+export const APPEND_STEP = 30;
+
+/**
+ * Add a point after the last point of a lane (``APPEND_STEP`` minutes later, at the end of the axis at the latest),
+ * with the value the lane has there (``bri`` overrides the brightness). Null: no room.
+ */
+export function appendLanePoint(set: SceneSet, id: number, lamp: string, lane: LaneName, bri?: number, step = APPEND_STEP): { set: SceneSet; index: number } | null {
+  const s = set.scenes.find((x) => x.id === id);
+  const l = s && s.kind === "time" ? lanesOf(s.lamps[lamp], anchorOf(s)) : null;
+  if (!s || !l) return null;
+  const anchor = anchorOf(s);
+  const tOf = axisOf(anchor);
+  const pts = laneOf(l, lane);
+  if (!pts.length) return null;
+  const last = Math.max(...pts.map((q) => tOf(q)));
+  const at = Math.min(T_RANGE[anchor][1], Math.round(last) + step);
+  return at > last ? addLanePoint(set, id, lamp, lane, at, bri) : null;
+}
+
 /**
  * Move point ``i`` of a lane to minute ``tt`` (null keeps it; it stays between its neighbours and on the axis) and,
  * in the brightness lane, to ``bri`` (null keeps it). A clock point follows the drag with its clock time.
@@ -452,20 +474,36 @@ export function laneBriDefault(set: SceneSet, id: number, lamp: string, i: numbe
   return Math.round(drawBriOf(pts, i));
 }
 
-/** Pin point ``i`` to a clock time (``HH:MM``; null removes the pin). Not on the trigger axis. */
+/** The clock time (``HH:MM``) a point at minute ``pos`` of the axis has now: what pinning it to the clock keeps. */
+export function clockTextOf(pos: number, anchor: Anchor): string {
+  const m = anchor === "sunset" ? pos + SUNSET_EST : pos;
+  return fmtHm(Math.round(clamp(((m % 1440) + 1440) % 1440, 0, 1439)));
+}
+
+/**
+ * Pin point ``i`` to a clock time (``HH:MM``; null removes the pin). Not on the trigger axis. The point stays between
+ * its neighbours: a time that would jump over one is moved to the nearest free minute (and the pin follows).
+ */
 export function setLaneClock(set: SceneSet, id: number, lamp: string, lane: LaneName, i: number, at: string | null): SceneSet {
   return editLanes(set, id, lamp, (l, anchor) => {
-    const p = laneOf(l, lane)[i];
+    const pts = laneOf(l, lane);
+    const p = pts[i];
     if (!p || anchor === "trigger") return tidy(l);
+    const tOf = axisOf(anchor);
     if (at === null) {
-      if (p.at !== undefined) p.t = Math.round(axisOf(anchor)(p));
+      if (p.at !== undefined) p.t = Math.round(tOf(p));
       delete p.at;
       return;
     }
     const m = hhmm(at);
     if (m === null) return;
-    p.at = fmtHm(m);
-    p.t = anchor === "clock" ? m : m - SUNSET_EST;
+    const want = anchor === "clock" ? m : m - SUNSET_EST;
+    const lo = pts[i - 1] ? tOf(pts[i - 1]) + GAP : -Infinity;
+    const hi = pts[i + 1] ? tOf(pts[i + 1]) - GAP : Infinity;
+    if (lo > hi) return;
+    const t = Math.round(clamp(want, lo, hi));
+    p.t = t;
+    p.at = t === want ? fmtHm(m) : fmtHm(clamp(anchor === "clock" ? t : t + SUNSET_EST, 0, 1439));
   });
 }
 

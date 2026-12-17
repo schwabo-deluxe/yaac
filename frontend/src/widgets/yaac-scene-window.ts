@@ -23,6 +23,7 @@ import {
   anchorOf,
   cardOf,
   colourCss,
+  colourName,
   colourOf,
   duplicateScene,
   favColours,
@@ -52,9 +53,11 @@ import {
 import {
   addLaneLamp,
   addLanePoint,
+  appendLanePoint,
   axisOf,
   briArea,
   briSegments,
+  clockTextOf,
   colourStops,
   drawBriOf,
   fitRange,
@@ -125,7 +128,9 @@ import {
   type Scene,
   type SceneSet,
   type Shape,
+  uniqueSceneName,
 } from "../model/scenes";
+import { canRedo, canUndo, newUndo, pushUndo, redo, undo, type Undo } from "../model/undo";
 import type { PlanData, Value } from "../model/types";
 
 /** "When does this scene run?": the kinds in plain words. */
@@ -140,7 +145,7 @@ const WHEN: Record<string, { title: () => string; text: () => string }> = {
   },
   time: {
     title: () => t("On a schedule"),
-    text: () => t("Follows curves over time: by the clock, around sunset or after a start signal. Brightness and colour change slowly."),
+    text: () => t("Follows curves over time: by the clock, around sunset or after a trigger. Brightness and colour change slowly."),
   },
   base: {
     title: () => t("Not used"),
@@ -161,12 +166,12 @@ const HOUSE_LABEL: Record<string, () => string> = {
 const ANCHOR_LABEL: Record<Anchor, () => string> = {
   clock: () => t("By the clock"),
   sunset: () => t("Around sunset"),
-  trigger: () => t("After a start signal"),
+  trigger: () => t("After a trigger (e.g. motion)"),
 };
 const ANCHOR_HELP: Record<Anchor, () => string> = {
   clock: () => t("The curves run at fixed clock times, the same every day."),
   sunset: () => t("The curves move with the sunset: 0 is the sunset, negative minutes are before it. A point can be pinned to a clock time."),
-  trigger: () => t("The curves start when the START input of the manager becomes true (for example the first motion in the morning), once per day."),
+  trigger: () => t("The curves start once a day when the trigger comes, for example the first motion in the morning. The trigger is whatever is connected to the START input of the block."),
 };
 
 const SHAPE_LABEL: Record<Shape, () => string> = {
@@ -244,6 +249,11 @@ export class YaacSceneWindow extends LitElement {
   @state() private showList = false;
   @state() private setupOpen = true;
   private loadedFor = "";
+  /** Undo / redo of the edits of this session (the present state is the draft). */
+  private hist: Undo<SceneSet> = newUndo<SceneSet>({ scenes: [], auto_scene: {} });
+  /** Merge key of a slider that is being moved (set by the capturing input listener). */
+  private inputKey: string | null = null;
+  private dragSeq = 0;
   private opened = false;
   private throttles = new Map<string, PreviewThrottle>();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -267,23 +277,31 @@ export class YaacSceneWindow extends LitElement {
     header h2 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 280px) 1fr; }
     .left { border-right: 1px solid var(--yaac-border); overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; background: var(--yaac-surface-2); }
-    .right { overflow: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
+    .right { overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
     .right > * { flex: none; }
     footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px calc(10px + var(--yaac-sab, 0px)); border-top: 1px solid var(--yaac-border); }
     footer .grow { flex: 1; min-width: 0; }
-    input[type="text"], input[type="number"], select { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
+    input[type="text"], input[type="number"], select { height: 32px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
       background: var(--yaac-surface); color: var(--yaac-text); font: 13px var(--yaac-font, system-ui, sans-serif); min-width: 0; }
-    input[type="number"] { width: 5.5em; }
+    input[type="number"] { width: 5.5em; appearance: textfield; -moz-appearance: textfield; }
+    input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"].wide { width: 9em; }
+    input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--yaac-accent); }
+    .stepper { display: inline-flex; align-items: center; gap: 3px; }
+    .stepper input { width: 4.4em; text-align: center; }
+    .stepper button { width: 32px; height: 32px; padding: 0; font-size: 16px; line-height: 1; }
+    .fld { display: inline-flex; gap: 6px; align-items: center; color: var(--yaac-muted); }
+    .sw.mini { width: 11px; height: 11px; vertical-align: -1px; }
     input[type="color"] { width: 42px; height: 30px; padding: 0; border: 1px solid var(--yaac-border); border-radius: 6px; background: none; }
     input[type="range"] { accent-color: var(--yaac-accent); flex: 1 1 8em; min-width: 6em; height: 28px; }
     input[type="range"].ct { background: linear-gradient(90deg, var(--ct0), var(--ct1)); border-radius: 8px; height: 14px; appearance: none; }
     input[type="range"].ct::-webkit-slider-thumb { appearance: none; width: 18px; height: 22px; border-radius: 6px; background: var(--yaac-surface); border: 2px solid var(--yaac-accent); }
     input[type="range"].ct::-moz-range-thumb { width: 14px; height: 18px; border-radius: 6px; background: var(--yaac-surface); border: 2px solid var(--yaac-accent); }
-    button { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); cursor: pointer; font: inherit; font-size: 12px; }
+    button { height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); cursor: pointer; font: inherit; font-size: 12px; }
     button:hover:not(:disabled) { background: var(--yaac-surface-hover); }
     button:disabled { opacity: 0.45; cursor: default; }
     button.on, button.primary, button.on:hover:not(:disabled), button.primary:hover:not(:disabled) { background: var(--yaac-accent); color: var(--yaac-accent-text, #fff); border-color: var(--yaac-accent); }
-    button.icon { padding: 0; width: 30px; flex: none; }
+    button.icon { padding: 0; width: 32px; flex: none; }
     button.flat { border-color: transparent; background: none; }
     button.danger { color: var(--yaac-error); }
     :is(button, input, select, .when, .sitem, circle):focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
@@ -294,7 +312,7 @@ export class YaacSceneWindow extends LitElement {
     .muted { color: var(--yaac-muted); font-size: 12px; }
     .err { color: var(--yaac-error); font-size: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; }
-    .row > label, label.chk { display: inline-flex; gap: 4px; align-items: center; color: var(--yaac-muted); }
+    .row > label, label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--yaac-muted); min-height: 32px; }
     h3 { margin: 0; font-size: 13px; font-weight: 650; }
     .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--k); }
     .k-manual { --k: var(--k-manual); } .k-auto { --k: var(--k-auto); } .k-time { --k: var(--k-time); } .k-base { --k: var(--k-base); }
@@ -325,7 +343,7 @@ export class YaacSceneWindow extends LitElement {
     @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
     .box { border: 1px solid var(--yaac-border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--yaac-surface); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { display: inline-flex; gap: 5px; align-items: center; height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--yaac-border); font-size: 12px; cursor: pointer; user-select: none; }
+    .chip { display: inline-flex; gap: 6px; align-items: center; height: 32px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--yaac-border); font-size: 12px; cursor: pointer; user-select: none; }
     .chip:has(input:checked) { background: color-mix(in srgb, var(--k-auto) 18%, transparent); border-color: var(--k-auto); }
     .chip input { margin: 0; }
     .rank { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; line-height: 1.5; }
@@ -341,15 +359,16 @@ export class YaacSceneWindow extends LitElement {
     .tlrow { display: flex; align-items: stretch; border-top: 1px solid var(--yaac-border); }
     .tlrow.ruler { border-top: 0; position: sticky; top: -14px; z-index: 2; background: var(--yaac-surface-2); }
     .lh { flex: none; width: 184px; padding: 4px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; border-right: 1px solid var(--yaac-border); background: var(--yaac-surface-2); min-width: 0; }
+    .lh label.chk { min-width: 32px; justify-content: center; }
     .lh .lname { flex: 1; min-width: 0; font-weight: 600; }
     .lh .val { flex: 1 1 100%; color: var(--yaac-muted); font-size: 11px; }
-    .lh button { height: 24px; min-height: 0; }
-    .lh button.icon { width: 24px; }
+    .lh button { height: 32px; min-height: 0; }
+    .lh button.icon { width: 32px; }
     .lampbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; border-top: 1px solid var(--yaac-border); background: color-mix(in srgb, var(--yaac-surface-2) 60%, var(--yaac-surface)); }
     .lampbar:first-of-type { border-top: 0; }
     .lampbar .title { font-weight: 650; font-size: 13px; }
     .lampbar .grow { flex: 1; }
-    .lampbar button { height: 26px; min-height: 0; }
+    .lampbar button { height: 32px; min-height: 0; }
     svg.lane { display: block; flex: 1; min-width: 0; touch-action: pan-y; user-select: none; background: var(--yaac-surface); }
     svg.rule { cursor: grab; touch-action: none; background: var(--yaac-surface-2); }
     .lane text, .rule text { fill: var(--yaac-muted); font-size: 10px; }
@@ -420,10 +439,13 @@ export class YaacSceneWindow extends LitElement {
     @media (pointer: coarse) {
       input[type="text"], input[type="number"], select { font-size: 16px; height: 40px; }
       button { min-height: 38px; }
-      .lh button, .lampbar button { min-height: 32px; height: 32px; }
-      .lh button.icon { width: 32px; }
-      button.sw { min-height: 30px; width: 30px; height: 30px; }
-      .chip { height: 34px; }
+      .lh button, .lampbar button { min-height: 40px; height: 40px; }
+      .lh button.icon { width: 40px; }
+      .stepper button { width: 40px; height: 40px; }
+      input[type="checkbox"] { width: 24px; height: 24px; }
+      .row > label, label.chk { min-height: 40px; }
+      button.sw { min-height: 36px; width: 36px; height: 36px; }
+      .chip { height: 40px; }
     }
   `;
 
@@ -431,6 +453,7 @@ export class YaacSceneWindow extends LitElement {
     super.connectedCallback();
     this.timer = setInterval(() => this.throttles.get(this.active)?.refresh(), PREVIEW_REFRESH_MS);
     this.addEventListener("pointerdown", this.onBackdrop);
+    document.addEventListener("keydown", this.onDocKey, true);
     if (typeof ResizeObserver !== "undefined") this.ro = new ResizeObserver((es) => (this.tlW = Math.round(es[es.length - 1].contentRect.width)));
     void this.ensurePlans();
   }
@@ -442,6 +465,7 @@ export class YaacSceneWindow extends LitElement {
     this.ro = null;
     this.observed = null;
     this.removeEventListener("pointerdown", this.onBackdrop);
+    document.removeEventListener("keydown", this.onDocKey, true);
     this.releaseAll();
     super.disconnectedCallback();
   }
@@ -456,11 +480,21 @@ export class YaacSceneWindow extends LitElement {
     const set = parseSet(this.scenes, this.auto);
     this.bad = set === null;
     this.draft = set;
+    if (set) this.hist = newUndo(set);
     this.selId = this.draft?.scenes[0]?.id ?? 0;
     this.livePreview = this.live && !!this.preview;
     // small screens start with the lanes: "when it runs" is one line that opens on a tap
     this.setupOpen = !(typeof matchMedia !== "undefined" && matchMedia("(max-width: 800px)").matches);
     this.showList = !this.selId;
+  }
+
+  protected firstUpdated(): void {
+    // a slider that is moved is one undo step: its input events share a key until it is let go
+    this.renderRoot.addEventListener("input", (e) => {
+      const el = e.target as HTMLInputElement;
+      this.inputKey = el.type === "range" || el.type === "color" ? `in:${el.type}:${el.getAttribute("aria-label") ?? ""}` : null;
+    }, true);
+    this.renderRoot.addEventListener("change", () => (this.inputKey = null), true);
   }
 
   protected updated(): void {
@@ -512,10 +546,41 @@ export class YaacSceneWindow extends LitElement {
     return columns(lampsOf(this.plans, targets), this.draft ?? { scenes: [], auto_scene: {} });
   }
 
-  private edit(next: SceneSet, lamp?: string, level?: PreviewLevel | null): void {
+  private edit(next: SceneSet, lamp?: string, level?: PreviewLevel | null, key: string | null = this.inputKey): void {
+    this.hist = pushUndo(this.hist, next, key);
     this.draft = next;
     if (lamp) this.show(lamp, level);
   }
+
+  /** One step back (-1) or forward (1) in the edits of this session. */
+  private stepHistory(dir: 1 | -1): void {
+    const h = dir < 0 ? undo(this.hist) : redo(this.hist);
+    if (h === this.hist) return;
+    this.hist = h;
+    this.draft = h.present;
+    this.releaseAll();
+    this.drag = null;
+    this.lastTap = null;
+    if (!h.present.scenes.some((x) => x.id === this.selId)) {
+      this.pick = null;
+      this.view = null;
+      this.selId = h.present.scenes[0]?.id ?? 0;
+      this.showList = !this.selId;
+    }
+  }
+
+  private onDocKey = (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !this.draft) return;
+    const k = e.key.toLowerCase();
+    const again = k === "y" || (k === "z" && e.shiftKey);
+    if (!again && !(k === "z" && !e.shiftKey)) return;
+    const el = e.composedPath()[0] as HTMLElement | undefined;
+    const typing = el instanceof HTMLTextAreaElement || !!el?.isContentEditable || (el instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "color"].includes(el.type));
+    if (typing) return; // (the field has its own undo)
+    e.preventDefault();
+    e.stopPropagation();
+    this.stepHistory(again ? 1 : -1);
+  };
 
   private get set(): SceneSet {
     return this.draft!;
@@ -604,7 +669,7 @@ export class YaacSceneWindow extends LitElement {
           (s) => html`<div class="sitem k-${s.kind} ${s.id === this.selId ? "sel" : ""}" role="option" aria-selected=${s.id === this.selId} tabindex="0" @click=${() => this.selectScene(s.id)}
               @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.selectScene(s.id)}>
             <span class="dot"></span><span class="name">${this.sceneName(s)}</span>
-            <span class="sub">${this.whenLine(set, s)}${s.kind === "time" && s.active === false ? ` · ${t("switched off")}` : ""} · ${t("{n} lamps", { n: Object.keys(s.lamps).length })}</span>
+            <span class="sub">${this.whenLine(set, s)}${s.kind === "time" && s.active === false ? ` · ${t("switched off")}` : ""} · ${Object.keys(s.lamps).length === 1 ? t("1 lamp") : t("{n} lamps", { n: Object.keys(s.lamps).length })}</span>
           </div>`,
         )}
       </div>
@@ -612,7 +677,7 @@ export class YaacSceneWindow extends LitElement {
   }
 
   private addNew(set: SceneSet): void {
-    const next = addScene(set);
+    const next = addScene(set, "manual", uniqueSceneName(set, t("New scene")));
     this.edit(next);
     this.selectScene(next.scenes[next.scenes.length - 1].id);
     this.setupOpen = true; // (a new scene starts with "when does it run")
@@ -708,13 +773,13 @@ export class YaacSceneWindow extends LitElement {
       <div class="help">${ANCHOR_HELP[anchor]()}</div>
       <div class="row">
         ${anchor === "trigger"
-          ? html`<label title=${t("The curve starts at the first rising edge of the START input inside this window, once per day.")}>${t("Start window from")}
+          ? html`<label title=${t("The curve starts at the first trigger (START input of the block) inside this time window, once per day.")}>${t("Trigger counts from")}
               <input type="text" placeholder="00:00" style="width:5em" .value=${w.from} @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...w, from: (e.target as HTMLInputElement).value }))} /></label>
             <label>${t("to")}
               <input type="text" placeholder="24:00" style="width:5em" .value=${windowToSun(w.to) ? "" : w.to} ?disabled=${windowToSun(w.to)}
                 @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...w, to: (e.target as HTMLInputElement).value }))} /></label>
-            <label title=${t("Wire the sunrise to the RISE input of the manager.")}><input type="checkbox" .checked=${windowToSun(w.to)}
-              @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...w, to: (e.target as HTMLInputElement).checked ? "sunrise" : "" }))} /> ${t("until sunrise (RISE input)")}</label>`
+            <label title=${t("Connect the sunrise to the RISE input of the block.")}><input type="checkbox" .checked=${windowToSun(w.to)}
+              @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...w, to: (e.target as HTMLInputElement).checked ? "sunrise" : "" }))} /> ${t("until sunrise (needs the RISE input of the block)")}</label>`
           : nothing}
         <label title=${t("Weekdays the scene runs on, for example Mo-Fr or Sa,So; empty = every day.")}>${t("Days")}<input type="text" placeholder=${t("every day")} style="width:7em" .value=${typeof s.days === "string" ? s.days : ""}
           @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "days", (e.target as HTMLInputElement).value.trim()))} /></label>
@@ -752,7 +817,7 @@ export class YaacSceneWindow extends LitElement {
     if (!st.wins.length && !st.loses.length && !st.tie.length) return html`<span class="muted">${t("No other scene uses the lamps of this scene.")}</span>`;
     return html`${st.wins.length ? html`<span><b>${t("Wins over:")}</b> ${names(st.wins)}</span>` : nothing}
       ${st.loses.length ? html`<span><b>${t("Loses to:")}</b> ${names(st.loses)}</span>` : nothing}
-      ${st.tie.length ? html`<span><b>${t("Equal to:")}</b> ${names(st.tie)} <span class="muted">(${t("the one started last wins")})</span></span>` : nothing}`;
+      ${st.tie.length ? html`<span><b>${t("Same strength as:")}</b> ${names(st.tie)} <span class="muted">(${t("the one that came on last wins")})</span></span>` : nothing}`;
   }
 
   private renderRivals(list: Rival[]) {
@@ -761,7 +826,7 @@ export class YaacSceneWindow extends LitElement {
         ? t("This scene wins over {name} on this lamp.", { name: this.sceneName(r.scene) })
         : r.relation === "loses"
           ? t("{name} wins on this lamp while it is active.", { name: this.sceneName(r.scene) })
-          : t("Equal to {name}: the one started last wins.", { name: this.sceneName(r.scene) })}>
+          : t("Same strength as {name}: the one that came on last wins.", { name: this.sceneName(r.scene) })}>
         ${r.relation === "wins" ? "▲" : r.relation === "loses" ? "▼" : "="} ${this.sceneName(r.scene)}</span>`,
     );
   }
@@ -779,7 +844,7 @@ export class YaacSceneWindow extends LitElement {
 
   private tickLabel(v: number, anchor: Anchor): string {
     if (v === 0 && anchor === "sunset") return t("Sunset");
-    if (v === 0 && anchor === "trigger") return t("Start signal");
+    if (v === 0 && anchor === "trigger") return t("Trigger");
     return timeText(v, anchor);
   }
 
@@ -849,7 +914,9 @@ export class YaacSceneWindow extends LitElement {
               ${rest.map((l) => html`<button type="button" @click=${() => { this.edit(addLaneLamp(set, s.id, l.lamp)); this.view = null; }}>+ ${l.name}</button>`)}</div>`
           : nothing}
       </div>
-      <div class="help">${t("Click a line to add a point, drag a point to move it, double-click it to remove it. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.")}</div>`;
+      <div class="help">${typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches
+        ? t("Tap a line to add a point, drag a point to move it. To delete a point, tap it and press Remove point. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.")
+        : t("Click a line to add a point (or click beside the last point to add one there), drag a point to move it, double-click it or press Remove point to delete it. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.")}</div>`;
   }
 
   private renderLamp(set: SceneSet, s: Scene, l: LampInfo, k: number, ax: Axis, learned: ReturnType<typeof learnedOf>) {
@@ -892,20 +959,22 @@ export class YaacSceneWindow extends LitElement {
     </svg>`;
   }
 
-  private laneValue(lanes: Lanes, lane: LaneName, lamp: string, ax: Axis): string {
+  private laneValue(lanes: Lanes, lane: LaneName, lamp: string, ax: Axis) {
     const pts = lane === "bri" ? lanes.bri : lanes.colour;
     if (!pts?.length) return lane === "bri" ? t("keeps its brightness") : t("keeps its colour");
     const p = this.pick && this.pick.lamp === lamp && this.pick.lane === lane ? pts[this.pick.i] : undefined;
     if (!p) return pts.length === 1 ? t("1 point") : t("{n} points", { n: pts.length });
     const when = this.tickLabel(Math.round(axisOf(ax.anchor)(p)), ax.anchor);
-    if (lane === "colour") return `${when} · ${this.colourText(colourOf(p as ColPoint))}`;
+    if (lane === "colour") {
+      const c = colourOf(p as ColPoint);
+      return html`${when} · <span class="sw mini" style="background:${colourCss(c, ctColor)}"></span> ${this.colourText(c)}`;
+    }
     const b = (p as BriPoint).bri;
-    return `${when} · ${b === KEEP ? t("keeps its brightness") : b === null ? t("from the current level") : `${b} %`}`;
+    return `${when} · ${b === KEEP ? t("keeps its brightness") : b === null ? t("from the current level") : b === 0 ? t("Off") : `${b} %`}`;
   }
 
   private colourText(c: Colour | null): string {
-    if (!c) return "";
-    return "ct" in c ? `${Math.round(c.ct)} K` : "hs" in c ? `${Math.round(c.hs[0])}° / ${Math.round(c.hs[1])} %` : rgbHex(c.rgb);
+    return colourName(c);
   }
 
   private renderLane(set: SceneSet, s: Scene, l: LampInfo, k: number, lane: LaneName, lanes: Lanes, gh: Ghost[], ax: Axis) {
@@ -927,8 +996,8 @@ export class YaacSceneWindow extends LitElement {
             : t("Off: this scene changes only the brightness; the lamp keeps its colour.")}>
             <input type="checkbox" .checked=${on} ?disabled=${on && !canOff} aria-label=${t("{lane} is set by this scene", { lane: label })}
               @change=${(e: Event) => { this.pick = null; this.edit(setLaneOn(set, s.id, l.lamp, lane, (e.target as HTMLInputElement).checked)); }} /></label>
-          <button type="button" class="icon" ?disabled=${!on} title=${t("Add a point")} aria-label=${t("Add a point")}
-            @click=${() => this.addAt(s, l, lane, gapMiddle(pts, tOf, lanesSpan(lanes, tOf) ?? ax.range))}>+</button>
+          <button type="button" class="icon" ?disabled=${!on} title=${t("Add a point after the last one")} aria-label=${t("Add a point after the last one")}
+            @click=${() => this.appendPoint(s, l, lane, gapMiddle(pts, tOf, lanesSpan(lanes, tOf) ?? ax.range))}>+</button>
           <span class="val">${this.laneValue(lanes, lane, l.lamp, ax)}</span>
         </div>
         ${closed ? this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, true) : this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, false)}
@@ -953,7 +1022,14 @@ export class YaacSceneWindow extends LitElement {
     const add = (ev: MouseEvent) => {
       if (Date.now() < this.noAddUntil) return;
       const p = this.local(ev, ev.currentTarget as Element);
-      this.addAt(s, l, lane, snap(ax.unX(p.x), ev.altKey ? 1 : 5), lane === "bri" ? unY(p.y) : undefined);
+      const b = unY(p.y);
+      this.addAt(s, l, lane, snap(ax.unX(p.x), ev.altKey ? 1 : 5), lane === "bri" ? (b < 4 ? 0 : b) : undefined);
+    };
+    // a click beside the first or last point of the lane adds a point there
+    const tail = (ev: MouseEvent) => {
+      if ((ev.target as Element).closest(".pt, .hit, .strip") || !(lane === "bri" ? lanes.bri : lanes.colour)?.length) return;
+      const x = this.local(ev, ev.currentTarget as Element).x;
+      if (x > ax.X(to) + 8 || x < ax.X(from) - 8) add(ev);
     };
     const sel = (i: number) => this.pick !== null && this.pick.lamp === l.lamp && this.pick.lane === lane && this.pick.i === i;
     const point = (p: BriPoint | ColPoint, i: number, cx: number, cy: number, fill: string, soft: boolean) => svg`<g class="pt ${sel(i) ? "sel" : ""} ${soft ? "soft" : ""} ${p.at !== undefined && ax.anchor === "sunset" ? "clock" : ""}"
@@ -969,16 +1045,21 @@ export class YaacSceneWindow extends LitElement {
       const x0 = ax.X(g.span[0]);
       const x1 = ax.X(g.span[1]);
       const over = g.relation === "loses";
-      const text = `${this.sceneName(g.scene)}${g.approx ? " ≈" : ""} · ${over ? t("wins here") : g.relation === "tie" ? t("equal") : t("loses here")}`;
+      const text = `${this.sceneName(g.scene)}${g.approx ? " ≈" : ""} · ${over ? t("wins here") : g.relation === "tie" ? t("same strength") : t("loses here")}`;
+      // (the label stays inside the lane: cut with an ellipsis, right-aligned when it would run over the edge)
+      const maxCh = Math.max(4, Math.floor((ax.w - 8) / 5.6));
+      const shown = text.length > maxCh ? `${text.slice(0, maxCh - 1)}…` : text;
+      const endAnchor = x0 + 4 + shown.length * 5.6 > ax.w - 2;
+      const lx = endAnchor ? Math.min(ax.w - 4, Math.max(x1 - 4, shown.length * 5.6 + 4)) : Math.max(lane === "bri" ? 32 : 4, x0 + 4);
       return svg`<rect class="gspan ${over ? "over" : ""}" x=${x0} y="0" width=${Math.max(1, x1 - x0)} height=${h}><title>${text}</title></rect>
         ${lane === "bri"
           ? svg`${briSegments(g.lanes.bri ?? [], g.tOf, ax.X, Y, g.span[0], g.span[1]).map((sg) => svg`<path class="ghost" d=${sg.d}></path>`)}
-              <text class="glabel ${over ? "over" : ""}" x=${Math.max(4, x0 + 4)} y=${11 + gi * 11}>${text}</text>`
+              <text class="glabel ${over ? "over" : ""}" x=${lx} y=${11 + gi * 11} text-anchor=${endAnchor ? "end" : "start"}>${shown}</text>`
           : svg`<defs><linearGradient id="g${k}_${gi}" gradientUnits="userSpaceOnUse" x1=${x0} x2=${x1} y1="0" y2="0">${colourStops(g.lanes.colour ?? [], g.tOf, g.span[0], g.span[1]).map((st) => svg`<stop offset=${st.offset} stop-color=${st.css}></stop>`)}</linearGradient></defs>
               ${g.lanes.colour?.length ? svg`<rect x=${x0} y=${h - 6 - gi * 5} width=${Math.max(1, x1 - x0)} height="4" rx="2" fill="url(#g${k}_${gi})" opacity="0.8"></rect>` : nothing}`}`;
     });
     const frame = (body: unknown) => svg`<svg class="lane" width=${ax.w} height=${h} viewBox="0 0 ${ax.w} ${h}" role="group" aria-label=${t("{lane} of {lamp} over the time axis", { lane: lane === "bri" ? t("Brightness") : t("Colour"), lamp: l.name })}
-        @dblclick=${mini ? undefined : add}>
+        @click=${mini ? undefined : tail} @dblclick=${mini ? undefined : add}>
         <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="color-mix(in srgb, var(--yaac-error) 7%, transparent)"></rect><line x1="0" y1="0" x2="0" y2="7" stroke="var(--yaac-error)" stroke-width="1.5" opacity="0.28"></line></pattern></defs>
         ${this.renderGrid(ax, h)}${ghostsSvg}${body}</svg>`;
     if (lane === "bri") {
@@ -1004,9 +1085,25 @@ export class YaacSceneWindow extends LitElement {
   }
 
   private addAt(s: Scene, l: LampInfo, lane: LaneName, tt: number, bri?: number): void {
-    const r = addLanePoint(this.set, s.id, l.lamp, lane, tt, bri);
+    this.commitAdd(s, l, lane, addLanePoint(this.set, s.id, l.lamp, lane, tt, bri));
+  }
+
+  /** The "+" button: a point after the last one (the axis grows to show it); ``fallback`` when there is no room after it. */
+  private appendPoint(s: Scene, l: LampInfo, lane: LaneName, fallback: number): void {
+    const r = appendLanePoint(this.set, s.id, l.lamp, lane);
+    if (r) this.commitAdd(s, l, lane, r);
+    else this.addAt(s, l, lane, fallback);
+  }
+
+  private commitAdd(s: Scene, l: LampInfo, lane: LaneName, r: { set: SceneSet; index: number } | null): void {
     if (!r) return;
     this.pick = { lamp: l.lamp, lane, i: r.index };
+    const lanes = lanesOf(r.set.scenes.find((x) => x.id === s.id)?.lamps[l.lamp], anchorOf(s));
+    const p = (lane === "bri" ? lanes?.bri : lanes?.colour)?.[r.index];
+    if (this.view && p) {
+      const pos = axisOf(anchorOf(s))(p);
+      if (pos < this.view[0] || pos > this.view[1]) this.view = null; // (back to the fit, which includes the new point)
+    }
     this.edit(r.set, l.lamp, this.pointPreview(r.set, s.id, l, lane, r.index));
   }
 
@@ -1031,6 +1128,7 @@ export class YaacSceneWindow extends LitElement {
       return;
     }
     this.lastTap = { key, at: now };
+    this.dragSeq++;
     (ev.currentTarget as Element).setPointerCapture(ev.pointerId);
     this.drag = { lamp: l.lamp, lane, i, pid: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
     this.pick = { lamp: l.lamp, lane, i };
@@ -1045,7 +1143,7 @@ export class YaacSceneWindow extends LitElement {
     this.lastTap = null;
     const p = this.local(ev, ev.currentTarget as Element);
     const next = moveLanePoint(this.set, s.id, l.lamp, lane, i, snap(ax.unX(p.x), ev.altKey ? 1 : 5), lane === "bri" ? unY(p.y) : null);
-    if (next !== this.set) this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i));
+    if (next !== this.set) this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i), `!drag${this.dragSeq}`);
   }
 
   private onPointKey(ev: KeyboardEvent, s: Scene, l: LampInfo, lane: LaneName, i: number): void {
@@ -1067,7 +1165,7 @@ export class YaacSceneWindow extends LitElement {
     if (!next) return;
     ev.preventDefault();
     this.pick = { lamp: l.lamp, lane, i };
-    this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i));
+    this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i), `key:${l.lamp}/${lane}/${i}`);
   }
 
   private removePoint(s: Scene, l: LampInfo, lane: LaneName, i: number): void {
@@ -1087,7 +1185,7 @@ export class YaacSceneWindow extends LitElement {
     const apply = (next: SceneSet) => this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i));
     const cur = this.current(l);
     const bp = p as BriPoint;
-    const kind = lane !== "bri" ? "" : bp.bri === KEEP ? "keep" : bp.bri === null ? "cur" : "num";
+    const kind = lane !== "bri" ? "" : bp.bri === KEEP ? "keep" : bp.bri === null ? "cur" : bp.bri === 0 ? "off" : "num";
     const canRemove = removeLanePoint(set, s.id, l.lamp, lane, i) !== set;
     return html`<div class="insp">
       <div class="head">
@@ -1101,7 +1199,7 @@ export class YaacSceneWindow extends LitElement {
             }} /></label>
         ${anchor === "sunset"
           ? html`<label class="chk" title=${t("The point is at this clock time every day, whatever the sunset is.")}><input type="checkbox" .checked=${p.at !== undefined}
-              @change=${(ev: Event) => apply(setLaneClock(set, s.id, l.lamp, lane, i, (ev.target as HTMLInputElement).checked ? "22:00" : null))} /> ${t("Fixed clock time")}</label>
+              @change=${(ev: Event) => apply(setLaneClock(set, s.id, l.lamp, lane, i, (ev.target as HTMLInputElement).checked ? clockTextOf(pos, anchor) : null))} /> ${t("Fixed clock time")}</label>
             ${p.at !== undefined
               ? html`<input type="text" style="width:5em" aria-label=${t("Clock time")} .value=${p.at} @change=${(ev: Event) => apply(setLaneClock(set, s.id, l.lamp, lane, i, (ev.target as HTMLInputElement).value))} />`
               : nothing}`
@@ -1118,14 +1216,15 @@ export class YaacSceneWindow extends LitElement {
             if (!cur) return;
             const c = colourOf(cur);
             apply(lane === "bri" ? setLaneBri(set, s.id, l.lamp, i, cur.bri) : c ? setLaneColour(set, s.id, l.lamp, i, c) : set);
-          }}>${t("Like now")}</button>
+          }}>${t("Use the lamp's current state")}</button>
         <button type="button" class="danger" ?disabled=${!canRemove} @click=${() => this.removePoint(s, l, lane, i)}>${t("Remove point")}</button>
         <button type="button" class="icon flat" title=${t("Close")} aria-label=${t("Close")} @click=${() => (this.pick = null)}>✕</button>
       </div>
       ${lane === "bri"
         ? html`<div class="row">
             <span class="seg">
-              <button type="button" class=${kind === "num" ? "on" : ""} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, typeof bp.bri === "number" ? bp.bri : drawBriOf(lanes.bri ?? [], i)))}>${t("Brightness")}</button>
+              <button type="button" class=${kind === "num" ? "on" : ""} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, typeof bp.bri === "number" && bp.bri > 0 ? bp.bri : Math.round(drawBriOf(lanes.bri ?? [], i)) || 30))}>${t("Brightness")}</button>
+              <button type="button" class=${kind === "off" ? "on" : ""} title=${t("The lamp is switched off at this point.")} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, 0))}>${t("Off")}</button>
               <button type="button" class=${kind === "keep" ? "on" : ""} ?disabled=${i === 1 && lanes.bri?.[0].bri === null}
                 title=${t("Only the colour changes; the lamp keeps its brightness and is not switched on.")} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, KEEP))}>${t("Keep brightness")}</button>
               ${i === 0
@@ -1133,9 +1232,9 @@ export class YaacSceneWindow extends LitElement {
                     title=${t("The first segment fades from whatever the lamp shows when the scene starts.")} @click=${() => apply(setLaneBri(set, s.id, l.lamp, i, null))}>${t("Start from the current level")}</button>`
                 : nothing}
             </span>
-            ${kind === "num"
+            ${kind === "num" || kind === "off"
               ? html`<input type="range" min="0" max="100" .value=${String(bp.bri)} aria-label=${t("Brightness")} @input=${(ev: Event) => apply(setLaneBri(set, s.id, l.lamp, i, Number((ev.target as HTMLInputElement).value)))} />
-                  <input type="number" min="0" max="100" step="1" .value=${String(bp.bri)} aria-label=${t("Brightness")} @change=${(ev: Event) => apply(setLaneBri(set, s.id, l.lamp, i, Number((ev.target as HTMLInputElement).value)))} /> %`
+                  ${this.num(bp.bri as number, { min: 0, max: 100, label: t("Brightness") }, (v) => apply(setLaneBri(set, s.id, l.lamp, i, v)))} %`
               : nothing}
           </div>`
         : this.renderColour(colourOf(p as ColPoint), (c) => c && apply(setLaneColour(set, s.id, l.lamp, i, c)), false, this.favs[l.entity] ?? [], 120)}
@@ -1175,7 +1274,7 @@ export class YaacSceneWindow extends LitElement {
       <span class="lvl">
         ${card.state === "level"
           ? html`<input type="range" min="1" max="100" .value=${String(card.bri)} aria-label=${t("Brightness")} @input=${(ev: Event) => put({ bri: Number((ev.target as HTMLInputElement).value) })} />
-              <input type="number" min="1" max="100" step="1" .value=${String(card.bri)} aria-label=${t("Brightness")} @change=${(ev: Event) => put({ bri: Math.max(1, Number((ev.target as HTMLInputElement).value)) })} /> %`
+              ${this.num(card.bri, { min: 1, max: 100, label: t("Brightness") }, (v) => put({ bri: v }))} %`
           : html`<span class="muted">${card.state === "off" ? t("The scene switches the lamp off.") : t("The lamp is not touched by this scene.")}</span>`}
       </span>
       ${card.state === "level"
@@ -1183,12 +1282,12 @@ export class YaacSceneWindow extends LitElement {
             ${card.cycle
               ? card.cycle.slice(0, 4).map((c) => html`<span class="sw" style="background:${colourCss(c.colour, ctColor)}"></span>`)
               : html`<span class="sw" style="background:${css1 || "var(--yaac-surface-2)"}"></span>`}
-            ${card.cycle ? t("Colour cycle") : card.colour ? this.colourText(card.colour) : t("Lamp colour")} ${open ? "▴" : "▾"}</button>`
+            ${card.cycle ? t("Cycle through colours") : card.colour ? this.colourText(card.colour) : t("Lamp colour")} ${open ? "▴" : "▾"}</button>`
         : card.state === "off" && s.kind === "manual"
           ? html`<button type="button" aria-expanded=${open} @click=${() => this.toggle(`+${l.lamp}`)}>${t("More")} ${open ? "▴" : "▾"}</button>`
           : html`<span></span>`}
       ${s.kind === "base" ? html`<span></span>` : html`<button type="button" ?disabled=${!cur} title=${cur ? t("Take the lamp's current brightness and colour") : t("The lamp's state is not available (no entity or unavailable)")}
-        @click=${() => cur && this.likeNow(set, s, l.lamp, cur)}>${t("Like now")}</button>`}
+        @click=${() => cur && this.likeNow(set, s, l.lamp, cur)}>${t("Use the lamp's current state")}</button>`}
       ${isLearned(learned, s.id, l.lamp) && this.clearLearned
         ? html`<div class="more"><div class="row"><span class="muted">${t("Learned from a change at the lamp")}: ${levelText(learned[String(s.id)]?.[l.lamp] as Level)}</span>
             <button type="button" @click=${() => void this.clearLearned!(s.id, l.lamp)}>${t("Reset learned")}</button></div></div>`
@@ -1229,7 +1328,7 @@ export class YaacSceneWindow extends LitElement {
   private renderLevel(set: SceneSet, s: Scene, l: LampInfo, card: Card) {
     const put = (patch: Partial<Card>) => this.setCardOf(set, s, l.lamp, patchCard(card, patch));
     const fade = (key: "up_s" | "down_s", label: string) => html`<label>${label}
-      <input type="number" min="0" step="any" placeholder=${t("lamp default")} .value=${card[key] === undefined ? "" : String(card[key])}
+      <input type="number" class="wide" min="0" step="any" placeholder=${t("lamp default")} .value=${card[key] === undefined ? "" : String(card[key])}
         @change=${(e: Event) => {
           const v = (e.target as HTMLInputElement).value.trim();
           put({ [key]: v === "" || !Number.isFinite(Number(v)) ? undefined : Math.max(0, Number(v)) });
@@ -1238,7 +1337,7 @@ export class YaacSceneWindow extends LitElement {
     return html`
       ${card.cycle ? nothing : this.renderColour(card.colour, (c) => put({ colour: c }), true, favs)}
       <div class="row"><label><input type="checkbox" .checked=${!!card.cycle}
-        @change=${(e: Event) => this.setCardOf(set, s, l.lamp, (e.target as HTMLInputElement).checked ? startCycle(card) : patchCard(card, { cycle: null }))} /> ${t("Colour cycle")}</label></div>
+        @change=${(e: Event) => this.setCardOf(set, s, l.lamp, (e.target as HTMLInputElement).checked ? startCycle(card) : patchCard(card, { cycle: null }))} /> ${t("Cycle through colours")}</label></div>
       ${card.cycle ? this.renderCycle(card, put, favs) : nothing}
       <div class="row">${fade("up_s", t("Fade up"))}${fade("down_s", t("Fade down"))}</div>`;
   }
@@ -1258,10 +1357,27 @@ export class YaacSceneWindow extends LitElement {
       )}
       <div class="row">
         <button type="button" @click=${() => apply((x) => addCycleColour(x, { hs: [Math.round(Math.random() * 360), 80] }))}>+ ${t("Colour")}</button>
-        <label>${t("Seconds per colour")}<input type="number" min="5" step="1" .value=${String(card.period_s ?? 30)}
-          @change=${(e: Event) => apply((x) => setCyclePeriod(x, Number((e.target as HTMLInputElement).value)))} /></label>
+        <span class="fld">${t("Seconds per colour")} ${this.num(card.period_s ?? 30, { min: 5, label: t("Seconds per colour") }, (v) => apply((x) => setCyclePeriod(x, v)))}</span>
       </div>
     </div>`;
+  }
+
+  /** A number field with large - / + buttons (no tiny native spinner); Enter and leaving the field commit. */
+  private num(value: number, o: { min?: number; max?: number; step?: number; label: string }, commit: (v: number) => void) {
+    const fit = (v: number) => Math.min(o.max ?? Infinity, Math.max(o.min ?? -Infinity, v));
+    const step = o.step ?? 1;
+    return html`<span class="stepper"><button type="button" class="icon" tabindex="-1" title=${t("Decrease")} aria-label=${`${o.label}: ${t("Decrease")}`} ?disabled=${value <= (o.min ?? -Infinity)} @click=${() => commit(fit(value - step))}>−</button>
+      <input type="number" min=${o.min ?? nothing} max=${o.max ?? nothing} step=${step} .value=${String(value)} aria-label=${o.label}
+        @change=${(e: Event) => {
+          const el = e.target as HTMLInputElement;
+          const v = Number(el.value);
+          if (el.value.trim() === "" || !Number.isFinite(v)) el.value = String(value);
+          else {
+            el.value = String(fit(v));
+            commit(fit(v));
+          }
+        }} />
+      <button type="button" class="icon" tabindex="-1" title=${t("Increase")} aria-label=${`${o.label}: ${t("Increase")}`} ?disabled=${value >= (o.max ?? Infinity)} @click=${() => commit(fit(value + step))}>+</button></span>`;
   }
 
   // -- colour editor ---------------------------------------------------------------------------------------
@@ -1286,7 +1402,7 @@ export class YaacSceneWindow extends LitElement {
       ${colour && "ct" in colour
         ? html`<div class="row"><input type="range" class="ct" min="1500" max="6500" step="50" style="--ct0:${ctColor(1500)};--ct1:${ctColor(6500)}" .value=${String(colour.ct)} aria-label=${t("White")}
               @input=${(e: Event) => change({ ct: Number((e.target as HTMLInputElement).value) })} />
-            <input type="number" min="1000" max="20000" step="50" .value=${String(colour.ct)} aria-label=${t("White")} @change=${(e: Event) => change({ ct: Number((e.target as HTMLInputElement).value) })} /> K</div>`
+            ${this.num(colour.ct, { min: 1000, max: 20000, step: 50, label: t("White") }, (v) => change({ ct: v }))} K</div>`
         : nothing}
       ${colour && "hs" in colour ? this.renderWheel(colour.hs, (hs) => change({ hs }), size) : nothing}
       ${colour && "rgb" in colour
@@ -1312,13 +1428,14 @@ export class YaacSceneWindow extends LitElement {
     };
     return html`<div class="wheelrow">
       <div class="wheel" style="--sz:${size}px" role="slider" aria-label=${t("Colour wheel")} aria-valuetext=${`${Math.round(hs[0])}° / ${Math.round(hs[1])} %`}
-        @pointerdown=${(e: PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); at(e); }}
+        @pointerdown=${(e: PointerEvent) => { this.dragSeq++; this.inputKey = `!wheel${this.dragSeq}`; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); at(e); }}
+        @pointerup=${() => (this.inputKey = null)} @pointercancel=${() => (this.inputKey = null)}
         @pointermove=${(e: PointerEvent) => { if ((e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) at(e); }}>
         <span class="mk" style="left:${r + pos.x}px;top:${r + pos.y}px;background:${rgbHex(hsToRgb(hs[0], hs[1]))}"></span>
       </div>
       <div class="row" style="flex-direction:column;align-items:flex-start">
-        <label>${t("Hue")}<input type="number" min="0" max="360" .value=${String(Math.round(hs[0]))} @change=${(e: Event) => change([Number((e.target as HTMLInputElement).value), hs[1]])} />°</label>
-        <label>${t("Saturation")}<input type="number" min="0" max="100" .value=${String(Math.round(hs[1]))} @change=${(e: Event) => change([hs[0], Number((e.target as HTMLInputElement).value)])} />%</label>
+        <span class="fld">${t("Hue")} ${this.num(Math.round(hs[0]), { min: 0, max: 360, label: t("Hue") }, (v) => change([v, hs[1]]))}°</span>
+        <span class="fld">${t("Saturation")} ${this.num(Math.round(hs[1]), { min: 0, max: 100, label: t("Saturation") }, (v) => change([hs[0], v]))}%</span>
       </div>
     </div>`;
   }
@@ -1338,9 +1455,16 @@ export class YaacSceneWindow extends LitElement {
   render() {
     const set = this.draft;
     return html`<div class="win" role="dialog" aria-modal="true" aria-label=${t("Scenes")} @pointerdown=${(e: Event) => e.stopPropagation()}
-        @keydown=${(e: KeyboardEvent) => e.key === "Escape" && this.close()}>
+        @keydown=${(e: KeyboardEvent) => {
+          const el = e.target as HTMLInputElement;
+          if (e.key === "Escape") this.close();
+          // Enter in a field commits it (the change event fires on blur)
+          else if (e.key === "Enter" && el instanceof HTMLInputElement && (el.type === "text" || el.type === "number")) el.blur();
+        }}>
       <header>
         <h2>${t("Scenes")}</h2>
+        <button type="button" class="undo" ?disabled=${!canUndo(this.hist)} title=${`${t("Undo")} (Ctrl+Z)`} @click=${() => this.stepHistory(-1)}>↶ ${t("Undo")}</button>
+        <button type="button" class="undo" ?disabled=${!canRedo(this.hist)} title=${`${t("Redo")} (Ctrl+Y)`} @click=${() => this.stepHistory(1)}>↷ ${t("Redo")}</button>
         <button type="button" class="icon" aria-label=${t("Close")} @click=${() => this.close()}>✕</button>
       </header>
       ${set ? this.renderMain(set) : html`<div class="right"><div class="err">${t("The scenes are not a valid list; fix them in the field below.")}</div></div>`}

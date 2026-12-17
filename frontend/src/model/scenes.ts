@@ -480,6 +480,13 @@ export function addScene(set: SceneSet, kind: Kind = "manual", name = ""): Scene
   return next;
 }
 
+/** ``base``, or ``base 2``, ``base 3`` ... when a scene has that name already. */
+export function uniqueSceneName(set: SceneSet, base: string): string {
+  const names = new Set(set.scenes.map((s) => s.name));
+  if (!names.has(base)) return base;
+  for (let n = 2; ; n++) if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
+}
+
 /** Remove a scene; automatic mappings to it go back to 0 (no scene). */
 export function removeScene(set: SceneSet, id: number): SceneSet {
   const next = clone(set);

@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { previewLevel, cardOf } from "../src/model/scene-card";
+import { previewLevel, cardOf, colourName } from "../src/model/scene-card";
 import {
   addLaneLamp,
   addLanePoint,
+  appendLanePoint,
   axisOf,
   blendColour,
   briArea,
   briAt,
   briSegments,
+  clockTextOf,
   colourAt,
   colourStops,
   drawBriOf,
@@ -45,7 +47,7 @@ import {
   ticks,
   zoomRange,
 } from "../src/model/scene-lanes";
-import { cellState, isLanes, lanesProblems, levelText, problems, setCellState, setKind, swatch, type Entry, type Lanes, type Scene, type SceneSet } from "../src/model/scenes";
+import { cellState, isLanes, lanesProblems, levelText, problems, setCellState, setKind, swatch, uniqueSceneName, type Entry, type Lanes, type Scene, type SceneSet } from "../src/model/scenes";
 
 const clock = axisOf("clock");
 const time = (lamps: Record<string, Entry>, extra: Partial<Scene> = {}): Scene => ({ id: 1, name: "T", kind: "time", lamps, ...extra });
@@ -486,5 +488,86 @@ describe("lanes in the shared scene model (matrix editor)", () => {
 
   it("becomes a level when the scene stops being a schedule", () => {
     expect(entry(setKind(set, 1, "manual"))).toEqual({ bri: 0, ct: 3000 }); // (the first brightness and the first colour)
+  });
+});
+
+describe("usability fixes", () => {
+  const sunset = (): SceneSet =>
+    setOf(time({ a: { lanes: {
+      bri: [{ t: -30, bri: 60 }, { t: 100, bri: 20 }],
+      colour: [{ t: -30, ct: 2700 }, { t: 40, ct: 2000 }, { t: 100, hs: [0, 100] }],
+    } } }, { anchor: "sunset" }));
+
+  it("pins a colour point to the clock and keeps it (and the order of the lane)", () => {
+    const s = sunset();
+    for (const i of [0, 1, 2]) {
+      const pos = lanesIn(s, 1, "a")!.colour![i].t;
+      const next = setLaneClock(s, 1, "a", "colour", i, clockTextOf(pos, "sunset"));
+      const col = lanesIn(next, 1, "a")!.colour!;
+      expect(col).toHaveLength(3);
+      expect(col[i].at).toBe(clockTextOf(pos, "sunset"));
+      expect(col.map((p) => p.t)).toEqual([-30, 40, 100]); // same minutes, still rising
+      expect(problems(next)).toEqual([]);
+    }
+    // a time that would jump over the neighbour stops next to it
+    const far = lanesIn(setLaneClock(s, 1, "a", "colour", 1, "22:00"), 1, "a")!.colour!;
+    expect(far.map((p) => p.t)).toEqual([-30, 99 - 1, 100].map((_, k) => far[k].t));
+    expect(far[1].t).toBeLessThan(far[2].t);
+    expect(far[1].at).toBe(clockTextOf(far[1].t, "sunset"));
+    // and frees it again
+    const pinned = setLaneClock(s, 1, "a", "colour", 1, "19:00");
+    expect(lanesIn(setLaneClock(pinned, 1, "a", "colour", 1, null), 1, "a")!.colour![1].at).toBeUndefined();
+  });
+
+  it("keeps the clock pin of a lone colour stop", () => {
+    const s = setOf(time({ a: { curve: [{ t: 0, bri: 60, ct: 2700 }, { t: 60, bri: 10, ct: 2700 }] } }, { anchor: "sunset" }));
+    const next = setLaneClock(s, 1, "a", "colour", 0, "19:00");
+    expect(next).not.toBe(s);
+    expect(lanesIn(next, 1, "a")!.colour).toEqual([{ t: 60, at: "19:00", ct: 2700 }]);
+    expect(clockTextOf(0, "sunset")).toBe("18:00");
+    expect(clockTextOf(-30, "sunset")).toBe("17:30");
+  });
+
+  it("appends a point after the last one, with the value there, and extends the span", () => {
+    const s = setOf(time({ a: { lanes: { bri: [{ t: 1080, bri: 60 }, { t: 1200, bri: 20 }], colour: [{ t: 1080, ct: 2700 }, { t: 1200, ct: 2200 }] } } }));
+    const r = appendLanePoint(s, 1, "a", "bri")!;
+    expect(lanesIn(r.set, 1, "a")!.bri).toEqual([{ t: 1080, bri: 60 }, { t: 1200, bri: 20 }, { t: 1230, bri: 20 }]);
+    expect(r.index).toBe(2);
+    expect(sceneSpan(r.set.scenes[0])).toEqual([1080, 1230]);
+    const off = appendLanePoint(s, 1, "a", "bri", 0)!;
+    expect(lanesIn(off.set, 1, "a")!.bri![2]).toEqual({ t: 1230, bri: 0 });
+    expect(problems(off.set)).toEqual([]);
+    const col = appendLanePoint(s, 1, "a", "colour")!;
+    expect(lanesIn(col.set, 1, "a")!.colour![2]).toEqual({ t: 1230, ct: 2200 });
+    // a click beyond the last point appends there too
+    expect(addLanePoint(s, 1, "a", "bri", 1400, 0)!.index).toBe(2);
+    // at the end of the axis there is no room
+    const end = setOf(time({ a: { curve: [{ t: 2800, bri: 60 }, { t: 2880, bri: 20 }] } }));
+    expect(appendLanePoint(end, 1, "a", "bri")).toBeNull();
+  });
+
+  it("stores an off value as brightness 0 and keeps it through the entry round trip", () => {
+    const s = setOf(time({ a: { curve: [{ t: 1080, bri: 60, ct: 2700 }, { t: 1200, bri: 20, ct: 2200 }] } }));
+    const r = appendLanePoint(s, 1, "a", "bri", 0)!;
+    expect(lanesIn(r.set, 1, "a")).toEqual({ bri: [{ t: 1080, bri: 60 }, { t: 1200, bri: 20 }, { t: 1230, bri: 0 }], colour: [{ t: 1080, ct: 2700 }, { t: 1200, ct: 2200 }] });
+    expect(problems(r.set)).toEqual([]);
+    expect(lanesIn(setLaneBri(r.set, 1, "a", 2, 30), 1, "a")!.bri![2].bri).toBe(30);
+  });
+
+  it("names colours in plain words", () => {
+    expect(colourName({ ct: 2700 })).toBe("2700 K");
+    expect(colourName({ hs: [126, 94] })).toBe("Green");
+    expect(colourName({ hs: [10, 90] })).toBe("Red");
+    expect(colourName({ hs: [30, 90] })).toBe("Orange");
+    expect(colourName({ hs: [220, 80] })).toBe("Blue");
+    expect(colourName({ hs: [200, 5] })).toBe("White");
+    expect(colourName({ rgb: [0, 255, 0] })).toBe("Green");
+    expect(colourName(null)).toBe("");
+  });
+
+  it("gives new scenes a unique name", () => {
+    const s = setOf(time({}, { name: "New scene" }), time({}, { id: 2, name: "New scene 2" }));
+    expect(uniqueSceneName(s, "New scene")).toBe("New scene 3");
+    expect(uniqueSceneName(s, "Other")).toBe("Other");
   });
 });
