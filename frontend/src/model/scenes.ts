@@ -95,6 +95,44 @@ const clone = <T>(v: T): T => structuredClone(v);
 
 export const isCurve = (e: Entry | undefined): e is CurveEntry => !!e && Array.isArray((e as CurveEntry).curve);
 
+/** Short form of a time entry (``from`` / ``to`` / ``duration`` / ``start``) as the block accepts it. */
+export const isShort = (e: unknown): boolean => obj(e) && !Array.isArray(e.curve) && obj(e.from);
+
+/** Estimated sunset of "today" (18:00, minutes after midnight): maps clock times to the sunset axis in the editor only. */
+export const SUNSET_EST = 1080;
+
+/** Minutes of ``p`` on the axis the way the block sorts them: a clock point on the sunset axis by its clock time. */
+export const resolvedT = (p: CurvePoint, anchor: string): number => {
+  const m = anchor === "sunset" && p.at !== undefined ? hhmm(p.at) : null;
+  return m === null ? p.t : m - SUNSET_EST;
+};
+
+/** Short form as a curve; null when it is none or its duration is invalid (the entry then stays untouched). Keeps ``keep`` and ``at``. */
+export function shortToCurve(e: unknown, anchor?: string): CurveEntry | null {
+  if (!obj(e) || Array.isArray(e.curve) || !obj(e.from)) return null;
+  if (e.duration !== undefined && !(fin(e.duration) && e.duration > 0)) return null;
+  if (e.start !== undefined && !fin(e.start)) return null;
+  const level = (v: unknown, tt: number): CurvePoint => {
+    const x = (obj(v) ? v : {}) as Record<string, unknown>;
+    const bri = fin(x.bri) ? x.bri : x.bri === null ? null : x.bri === KEEP ? KEEP : 50;
+    const p: CurvePoint = { t: tt, bri };
+    const m = hhmm(x.at);
+    if (m !== null) {
+      p.at = x.at as string;
+      if (anchor === undefined || anchor === "clock") p.t = m;
+    }
+    if (bri !== null) {
+      if (fin(x.ct)) p.ct = x.ct;
+      else if (Array.isArray(x.hs) && x.hs.length === 2) p.hs = [Number(x.hs[0]), Number(x.hs[1])];
+      else if (Array.isArray(x.rgb) && x.rgb.length === 3) p.rgb = [Number(x.rgb[0]), Number(x.rgb[1]), Number(x.rgb[2])];
+    }
+    return p;
+  };
+  const start = fin(e.start) ? e.start : 0;
+  const dur = fin(e.duration) ? e.duration : 60;
+  return { curve: [level(e.from, start), level(e.to ?? e.from, start + dur)] };
+}
+
 // -- parsing -------------------------------------------------------------------------------------------------
 
 /** The `scenes` and `auto_scene` params (already parsed values, or the JSON text) as an editable set; null when they are no lists/objects. */
@@ -146,7 +184,7 @@ export function autoText(set: SceneSet): string {
 export function cellState(scene: Scene, lamp: string): CellState {
   const e = scene.lamps[lamp];
   if (!e) return "none";
-  if (isCurve(e)) return "curve";
+  if (isCurve(e) || isShort(e)) return "curve";
   return e.bri === 0 ? "off" : "level";
 }
 
@@ -181,7 +219,7 @@ export function setCellState(set: SceneSet, id: number, lamp: string, state: Cel
       if (cur && !isCurve(cur) && cur.yield === true) off.yield = true;
       s.lamps[lamp] = off;
     } else if (s.kind === "time" || state === "curve") {
-      s.lamps[lamp] = isCurve(cur) ? cur : { curve: clone(DEFAULT_CURVE) };
+      s.lamps[lamp] = isCurve(cur) || isShort(cur) ? cur : { curve: clone(DEFAULT_CURVE) };
     } else if (cur && !isCurve(cur) && cur.bri > 0) {
       s.lamps[lamp] = cur;
     } else {
@@ -494,7 +532,9 @@ export function problems(set: SceneSet): string[] {
     if (s.kind === "time") out.push(...windowProblems(where, s));
     for (const [lamp, e] of Object.entries(s.lamps)) {
       const w = `${where} / ${lamp}`;
-      if (isCurve(e)) out.push(...curveProblems(w, e.curve, s.anchor === "sunset" || s.anchor === "trigger" ? s.anchor : "clock"));
+      const anchor = s.anchor === "sunset" || s.anchor === "trigger" ? s.anchor : "clock";
+      if (isCurve(e)) out.push(...curveProblems(w, e.curve, anchor));
+      else if (isShort(e)) out.push(...shortProblems(w, e, anchor));
       else {
         out.push(...levelProblems(w, e));
         if (s.kind === "manual" && e.yield === true && fin(s.prio) && s.prio < YIELD_PRIO)
@@ -532,13 +572,22 @@ export function levelProblems(where: string, e: Level): string[] {
   return out;
 }
 
-/** The start window of a trigger scene (``{from, to}``, ``to`` may be ``sun``): only with anchor trigger, times as ``HH:MM``. */
+/** Checks of a short-form entry: a valid duration / start, then as the equivalent curve. */
+export function shortProblems(where: string, e: unknown, anchor: "clock" | "sunset" | "trigger"): string[] {
+  const o = e as Record<string, unknown>;
+  if (o.duration !== undefined && !(fin(o.duration) && o.duration > 0)) return [t("{where}: the duration must be > 0 minutes", { where })];
+  const c = shortToCurve(e, anchor);
+  if (!c) return [t("{where}: the start must be a number", { where })];
+  return curveProblems(where, c.curve, anchor);
+}
+
+/** The start window of a trigger scene (``{from, to}``, ``to`` may be ``sunrise`` / ``sun``): only with anchor trigger, times as ``HH:MM``. */
 export function windowProblems(where: string, s: Scene): string[] {
   const w = (s as { window?: unknown }).window;
   if (w === undefined || w === null) return [];
   if (s.anchor !== "trigger") return [t("{where}: the start window only applies to a scene started by a trigger", { where })];
   if (!obj(w)) return [t("{where}: the start window must be from / to times", { where })];
-  const bad = (w.from !== undefined && w.from !== "" && hhmm(w.from) === null) || (w.to !== undefined && w.to !== "" && w.to !== "sun" && hhmm(w.to) === null);
+  const bad = (w.from !== undefined && w.from !== "" && hhmm(w.from) === null) || (w.to !== undefined && w.to !== "" && w.to !== "sun" && w.to !== "sunrise" && hhmm(w.to) === null);
   return bad ? [t("{where}: the start window must be from / to times", { where })] : [];
 }
 
@@ -663,6 +712,7 @@ export function clearLearnedMsg(plan: string, block: string, scene?: number, lam
 export function levelText(e: Entry | undefined): string {
   if (!e) return "";
   if (isCurve(e)) return t("Curve, {n} points", { n: e.curve.length });
+  if (isShort(e)) return t("Curve, {n} points", { n: 2 });
   const base = `${Math.round(e.bri)} %`;
   if (e.ct !== undefined) return `${base} · ${Math.round(e.ct)} K`;
   if (e.hs !== undefined) return `${base} · ${Math.round(e.hs[0])}°/${Math.round(e.hs[1])} %`;

@@ -184,6 +184,47 @@ describe("time curves", () => {
     expect(normalizeShort(s)).toBe(s); // nothing left to convert: the same set
   });
 
+  it("short form keeps keep / at and is not converted when the duration is invalid", () => {
+    const c = shortToCurve({ from: { bri: "keep", ct: 2200 }, to: { bri: 0, at: "22:30" }, duration: 30, start: 600 })!;
+    expect(c.curve[0]).toEqual({ t: 600, bri: "keep", ct: 2200 });
+    expect(c.curve[1]).toMatchObject({ bri: 0, at: "22:30", t: 1350 });
+    expect(shortToCurve({ from: { bri: 5 }, duration: 0 })).toBeNull();
+    const bad = set([{ id: 1, name: "n", kind: "time", lamps: { a: { from: { bri: 5 }, duration: -1 } } }]);
+    expect(normalizeShort(bad)).toBe(bad);
+    expect(problems(bad).join()).toContain("duration");
+    expect(problems(set([{ id: 1, name: "n", kind: "time", lamps: { a: { from: { bri: 5 }, to: { bri: 50 }, duration: 10 } } }]))).toEqual([]);
+  });
+
+  it("switching sunset -> clock turns clock points into minutes and keeps them rising", () => {
+    let s = setPointClock(curveSet("sunset"), 1, "a", 1, "22:00");
+    s = movePoint(s, 1, "a", 0, -3000, null);
+    s = setAnchor(s, 1, "clock");
+    expect(curve(s)[1]).toEqual({ t: 1320, bri: 20, ct: 2000 });
+    expect(problems(s)).toEqual([]);
+    const neg = setAnchor(set([{ id: 1, name: "n", kind: "time", anchor: "sunset", lamps: { a: { curve: [{ t: -90, bri: 5 }, { t: -60, bri: 6 }, { t: 30, bri: 7 }] } } }]), 1, "clock");
+    expect(curve(neg).map((p) => p.t)).toEqual([0, 1, 30]);
+    expect(problems(neg)).toEqual([]);
+    const back = setAnchor(s, 1, "sunset");
+    expect(curve(back)[1].t).toBeGreaterThan(curve(back)[0].t);
+  });
+
+  it("dragging a clock point on the sunset axis moves its clock time; add sorts by resolved time", () => {
+    let s = set([{ id: 1, name: "n", kind: "time", anchor: "sunset", lamps: { a: { curve: [{ t: -30, bri: 80 }, { t: 60, bri: 20 }] } } }]);
+    s = setPointClock(s, 1, "a", 1, "22:00"); // 22:00 = sunset estimate + 240
+    s = movePoint(s, 1, "a", 1, 300, null); // 18:00 + 300 min = 23:00
+    expect(curve(s)[1]).toMatchObject({ at: "23:00", t: 300 });
+    const added = addPoint(s, 1, "a", 100, 40)!;
+    expect(added.index).toBe(1);
+    expect(curve(added.set).map((p) => p.t)).toEqual([-30, 100, 300]);
+  });
+
+  it("window end sunrise: both spellings are valid", () => {
+    let s = setAnchor(curveSet(), 1, "trigger");
+    s = setWindow(s, 1, { from: "04:00", to: "sunrise" });
+    expect(problems(s)).toEqual([]);
+    expect(problems(setWindow(s, 1, { from: "", to: "sun" }))).toEqual([]);
+  });
+
   it("time text of the axes", () => {
     expect(timeText(450, "clock")).toBe("07:30");
     expect(timeText(1500, "clock")).toBe("01:00 +1");

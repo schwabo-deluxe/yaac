@@ -31,6 +31,7 @@ import {
   hsToWheel,
   movePoint,
   normalizeShort,
+  windowToSun,
   parseTimeText,
   pointAt,
   patchCard,
@@ -438,10 +439,10 @@ export class YaacSceneWindow extends LitElement {
             <input type="text" placeholder="00:00" style="width:5em" .value=${windowOf(s).from}
               @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), from: (e.target as HTMLInputElement).value }))} /></label>
           <label>${t("to")}
-            <input type="text" placeholder="24:00" style="width:5em" .value=${windowOf(s).to === "sun" ? "" : windowOf(s).to} ?disabled=${windowOf(s).to === "sun"}
+            <input type="text" placeholder="24:00" style="width:5em" .value=${windowToSun(windowOf(s).to) ? "" : windowOf(s).to} ?disabled=${windowToSun(windowOf(s).to)}
               @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), to: (e.target as HTMLInputElement).value }))} /></label>
-          <label title=${t("Wire the sunrise to the SUN input of the manager.")}><input type="checkbox" .checked=${windowOf(s).to === "sun"}
-            @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), to: (e.target as HTMLInputElement).checked ? "sun" : "" }))} /> ${t("until the time at SUN")}</label>`
+          <label title=${t("Wire the sunrise to the RISE input of the manager.")}><input type="checkbox" .checked=${windowToSun(windowOf(s).to)}
+            @change=${(e: Event) => this.edit(setWindow(set, s.id, { ...windowOf(s), to: (e.target as HTMLInputElement).checked ? "sunrise" : "" }))} /> ${t("until sunrise (RISE input)")}</label>`
         : nothing}
       <label>${t("Days")}<input type="text" placeholder="Mo-Fr" style="width:7em" .value=${typeof s.days === "string" ? s.days : ""}
         @change=${(e: Event) => this.edit(setSceneKey(set, s.id, "days", (e.target as HTMLInputElement).value.trim()))} /></label>

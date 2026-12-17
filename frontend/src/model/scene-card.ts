@@ -9,10 +9,13 @@ import { t } from "../i18n";
 import {
   KEEP,
   MAX_CURVE_POINTS,
+  SUNSET_EST,
   hhmm,
   isCurve,
   nextId,
+  resolvedT,
   rgbHex,
+  shortToCurve,
   type CurveEntry,
   type CurvePoint,
   type Entry,
@@ -20,6 +23,8 @@ import {
   type Scene,
   type SceneSet,
 } from "./scenes";
+
+export { shortToCurve };
 
 const clone = <T>(v: T): T => structuredClone(v);
 const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -245,9 +250,12 @@ export const anchorOf = (s: Scene): Anchor => (s.anchor === "sunset" || s.anchor
 /** The start window of a trigger scene as the editor shows it (empty = the whole day). */
 export interface StartWindow {
   from: string;
-  /** ``HH:MM``, ``sun`` (the time at the SUN input, e.g. the sunrise) or empty (end of the day). */
+  /** ``HH:MM``, ``sunrise`` (alias ``sun``: the time at the SUN input) or empty (end of the day). */
   to: string;
 }
+
+/** True when the window ends at the sunrise (``sunrise``, or the old alias ``sun``). */
+export const windowToSun = (to: string): boolean => to === "sunrise" || to === "sun";
 
 export function windowOf(s: Scene): StartWindow {
   const w = (s as { window?: { from?: unknown; to?: unknown } }).window;
@@ -299,20 +307,46 @@ export function setPointKeep(set: SceneSet, id: number, lamp: string, i: number,
   });
 }
 
-/** Switch the axis of a time scene; points are moved into the new range (a clock time keeps its minutes, clamped). */
+/** Rising minutes again after clamping: forward pass keeps a gap, then a backward pass pulls back what exceeds the range. */
+function fixRising(pts: CurvePoint[], lo: number, hi: number): void {
+  pts.forEach((p, i) => {
+    p.t = clamp(p.t, lo, hi);
+    if (i > 0 && p.t <= pts[i - 1].t) p.t = pts[i - 1].t + MIN_GAP;
+  });
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const top = i === pts.length - 1 ? hi : pts[i + 1].t - MIN_GAP;
+    if (pts[i].t > top) pts[i].t = top;
+  }
+}
+
+/**
+ * Switch the axis of a time scene. Clock points (``at``) become plain minutes on the clock axis (``t`` = their time,
+ * ``at`` removed) and sit at their time minus the sunset estimate on the sunset axis; the other points are clamped into
+ * the new range and kept rising (a trigger axis shifts a negative curve to start at 0).
+ */
 export function setAnchor(set: SceneSet, id: number, anchor: Anchor): SceneSet {
   return update(set, id, (s) => {
-    if (anchorOf(s) === anchor) return;
+    const old = anchorOf(s);
+    if (old === anchor) return;
     if (anchor === "clock") delete s.anchor;
     else s.anchor = anchor;
     if (anchor !== "trigger") delete (s as { window?: unknown }).window;
     const [lo, hi] = T_RANGE[anchor];
-    for (const e of Object.values(s.lamps))
-      if (isCurve(e))
-        for (const p of e.curve) {
-          p.t = clamp(p.t, lo, hi);
-          if (anchor === "trigger") delete p.at; // (clock times need a day anchor)
-        }
+    for (const e of Object.values(s.lamps)) {
+      if (!isCurve(e)) continue;
+      for (const p of e.curve) {
+        const m = p.at === undefined ? null : hhmm(p.at);
+        if (m !== null && anchor === "clock") p.t = m;
+        else if (m !== null && anchor === "sunset") p.t = m - SUNSET_EST;
+        else if (m !== null) p.t = resolvedT(p, old); // (to trigger: the position the point had)
+        if (anchor !== "sunset") delete p.at; // (clock axis: the time is t; trigger: clock times need a day anchor)
+      }
+      if (anchor === "trigger") {
+        const lowest = Math.min(...e.curve.map((p) => p.t));
+        if (lowest < 0) for (const p of e.curve) p.t -= lowest;
+      }
+      fixRising(e.curve, lo, hi);
+    }
   });
 }
 
@@ -336,27 +370,6 @@ export function parseTimeText(text: string, anchor: Anchor): number | null {
   return s !== "" && Number.isFinite(n) ? n : null;
 }
 
-/** The short form of a lamp entry (``from`` / ``to`` / ``duration`` / ``start``) as a curve; null when it is none. */
-export function shortToCurve(e: unknown): CurveEntry | null {
-  if (typeof e !== "object" || e === null) return null;
-  const o = e as Record<string, unknown>;
-  if (Array.isArray(o.curve) || typeof o.from !== "object" || o.from === null) return null;
-  const level = (v: unknown, tt: number): CurvePoint => {
-    const x = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
-    const bri = fin(x.bri) ? x.bri : x.bri === null ? null : 50;
-    const p: CurvePoint = { t: tt, bri };
-    if (bri !== null) {
-      if (fin(x.ct)) p.ct = x.ct;
-      else if (Array.isArray(x.hs) && x.hs.length === 2) p.hs = [Number(x.hs[0]), Number(x.hs[1])];
-      else if (Array.isArray(x.rgb) && x.rgb.length === 3) p.rgb = [Number(x.rgb[0]), Number(x.rgb[1]), Number(x.rgb[2])];
-    }
-    return p;
-  };
-  const start = fin(o.start) ? o.start : 0;
-  const dur = fin(o.duration) && o.duration > 0 ? o.duration : 60;
-  return { curve: [level(o.from, start), level(o.to ?? o.from, start + dur)] };
-}
-
 /** Convert every short-form entry of the time scenes to a curve (done when the editor opens or an entry is edited). */
 export function normalizeShort(set: SceneSet): SceneSet {
   let changed = false;
@@ -364,7 +377,7 @@ export function normalizeShort(set: SceneSet): SceneSet {
   for (const s of next.scenes) {
     if (s.kind !== "time") continue;
     for (const [lamp, e] of Object.entries(s.lamps)) {
-      const c = shortToCurve(e);
+      const c = shortToCurve(e, anchorOf(s));
       if (c) {
         s.lamps[lamp] = c;
         changed = true;
@@ -379,6 +392,8 @@ const curveOf = (s: Scene, lamp: string): CurvePoint[] | null => {
   return isCurve(e) ? e.curve : null;
 };
 
+const fmtHm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
 /** Minimum distance between two points (minutes). */
 export const MIN_GAP = 1;
 
@@ -391,8 +406,22 @@ export function movePoint(set: SceneSet, id: number, lamp: string, i: number, tt
     const c = curveOf(s, lamp);
     const p = c?.[i];
     if (!c || !p) return;
-    const [lo, hi] = T_RANGE[anchorOf(s)];
-    if (tt !== null && fin(tt)) p.t = Math.round(clamp(tt, Math.max(lo, (c[i - 1]?.t ?? lo - MIN_GAP) + MIN_GAP), Math.min(hi, (c[i + 1]?.t ?? hi + MIN_GAP) - MIN_GAP)));
+    const anchor = anchorOf(s);
+    const [lo, hi] = T_RANGE[anchor];
+    if (tt !== null && fin(tt)) {
+      const prev = c[i - 1] ? resolvedT(c[i - 1], anchor) : lo - MIN_GAP;
+      const next = c[i + 1] ? resolvedT(c[i + 1], anchor) : hi + MIN_GAP;
+      p.t = Math.round(clamp(tt, Math.max(lo, prev + MIN_GAP), Math.min(hi, next - MIN_GAP)));
+      // a clock point follows the drag: its clock time (HH:MM) is what the block uses, ``t`` only its position
+      if (p.at !== undefined && anchor === "sunset") {
+        const m = clamp(p.t + SUNSET_EST, 0, 1439);
+        p.at = fmtHm(m);
+        p.t = m - SUNSET_EST;
+      } else if (p.at !== undefined && anchor === "clock") {
+        if (p.t < 1440) p.at = fmtHm(p.t);
+        else delete p.at;
+      }
+    }
     if (bri !== null && fin(bri) && typeof p.bri === "number") p.bri = Math.round(clamp(bri, 0, 100));
   });
 }
@@ -405,12 +434,13 @@ export function addPoint(set: SceneSet, id: number, lamp: string, tt: number, br
     if (!c || c.length >= MAX_CURVE_POINTS) return;
     const [lo, hi] = T_RANGE[anchorOf(s)];
     const at = Math.round(clamp(tt, lo, hi));
-    if (c.some((q) => q.t === at)) return;
-    const before = [...c].reverse().find((q) => q.t < at && q.bri !== null) ?? c.find((q) => q.bri !== null);
+    const anchor = anchorOf(s);
+    if (c.some((q) => resolvedT(q, anchor) === at)) return;
+    const before = [...c].reverse().find((q) => resolvedT(q, anchor) < at && q.bri !== null) ?? c.find((q) => q.bri !== null);
     const p: CurvePoint = { t: at, bri: Math.round(clamp(bri, 0, 100)) };
     const col = colourOf(before);
     if (col) Object.assign(p, clone(col));
-    const k = c.filter((q) => q.t < at).length;
+    const k = c.filter((q) => resolvedT(q, anchor) < at).length;
     c.splice(k, 0, p);
     index = k;
   });

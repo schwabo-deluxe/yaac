@@ -509,3 +509,18 @@ describe("parseSet with the dialog's text form", () => {
     expect(set!.auto_scene.away).toBe(1);
   });
 });
+
+describe("short form in the matrix editor", () => {
+  const short = () => parseSet([{ id: 1, name: "n", kind: "time", lamps: { a: { from: { bri: "keep", ct: 2200 }, to: { bri: 10 }, duration: 20 } } }], {})!;
+  it("is valid, shown as a curve and kept by a cell click", () => {
+    const s = short();
+    expect(problems(s)).toEqual([]);
+    expect(cellState(s.scenes[0], "a")).toBe("curve");
+    expect(levelText(s.scenes[0].lamps.a)).toBe("Curve, 2 points");
+    expect(setCellState(s, 1, "a", "level").scenes[0].lamps.a).toEqual(s.scenes[0].lamps.a);
+  });
+  it("an invalid duration is a problem", () => {
+    const s = parseSet([{ id: 1, name: "n", kind: "time", lamps: { a: { from: { bri: 5 }, duration: 0 } } }], {})!;
+    expect(problems(s).join()).toContain("duration");
+  });
+});

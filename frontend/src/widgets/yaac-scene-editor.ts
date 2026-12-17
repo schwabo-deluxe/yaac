@@ -362,7 +362,11 @@ export class YaacSceneEditor extends LitElement {
     const e = s.lamps[lamp];
     if (!isCurve(e)) return nothing;
     return html`
-      <div class="muted">${t("x: minutes after the start, y: brightness in %. Linear between the points.")}</div>
+      <div class="muted">${s.anchor === "sunset"
+        ? t("x: minutes from sunset (negative = before), y: brightness in %. Linear between the points.")
+        : s.anchor === "trigger"
+          ? t("x: minutes after the start, y: brightness in %. Linear between the points.")
+          : t("x: minutes after midnight (clock time), y: brightness in %. Linear between the points.")}</div>
       <yaac-curve-editor .value=${curveText(e)} .outside=${"hold"} .picked=${this.curveAct.pick}
         @active=${(ev: CustomEvent<{ index: number | null; x: number | null }>) => (this.curveAct = { x: ev.detail.x, pick: ev.detail.index })}
         @change=${(ev: CustomEvent<{ value: string }>) => this.emit(setCurve(set, s.id, lamp, ev.detail.value))}></yaac-curve-editor>
