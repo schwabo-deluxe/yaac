@@ -120,13 +120,17 @@ export function colourName(c: Colour | null): string {
   const [h, sat] = "hs" in c ? c.hs : rgbToHs(c.rgb);
   if (sat < 12) return t("White");
   const x = ((h % 360) + 360) % 360;
-  if (x < 15 || x >= 340) return t("Red");
-  if (x < 45) return t("Orange");
-  if (x < 70) return t("Yellow");
+  if (x < 8 || x >= 345) return t("Red");
+  if (x < 24) return t("Orange red");
+  if (x < 42) return t("Orange");
+  if (x < 68) return t("Yellow");
+  if (x < 95) return t("Yellow green");
   if (x < 165) return t("Green");
   if (x < 200) return t("Turquoise");
-  if (x < 255) return t("Blue");
+  if (x < 232) return t("Light blue");
+  if (x < 262) return t("Blue");
   if (x < 290) return t("Purple");
+  if (x < 322) return t("Magenta");
   return t("Pink");
 }
 
@@ -377,12 +381,30 @@ export function timeText(tt: number, anchor: Anchor): string {
   return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}${day > 0 ? ` +${day}` : ""}`;
 }
 
-/** Minutes from the text of a clock time (``7:30``) or a number (sunset); null when it is none. */
+/**
+ * Minutes of a typed clock time: ``22:00``, ``22.00``, ``22h00``, ``2200``, ``930``, ``22`` (= 22:00). Null when it
+ * is none; ``maxHour`` is the largest hour accepted (23 for a clock time, 47 on the two-day axis).
+ */
+export function parseClock(text: string, maxHour = 23): number | null {
+  const s = text.trim();
+  const sep = /^(\d{1,2})\s*[:.h]\s*(\d{1,2})$/.exec(s);
+  const packed = /^(\d{3,4})$/.exec(s);
+  const hour = /^(\d{1,2})$/.exec(s);
+  let h: number;
+  let m: number;
+  if (sep) [h, m] = [Number(sep[1]), Number(sep[2])];
+  else if (packed) [h, m] = [Math.floor(Number(packed[1]) / 100), Number(packed[1]) % 100];
+  else if (hour) [h, m] = [Number(hour[1]), 0];
+  else return null;
+  return h > maxHour || m > 59 ? null : h * 60 + m;
+}
+
+/** Minutes from the text of a clock time (``7:30``, ``2200``) or a number (sunset); null when it is none. */
 export function parseTimeText(text: string, anchor: Anchor): number | null {
   const s = text.trim().replace(",", ".");
   if (anchor === "clock") {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(s);
-    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    const c = parseClock(s, 47);
+    if (c !== null) return c;
   }
   const n = Number(s.replace(/\s*min$/i, "").replace("−", "-"));
   return s !== "" && Number.isFinite(n) ? n : null;

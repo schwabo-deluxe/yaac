@@ -13,12 +13,15 @@ import {
   colourAt,
   colourStops,
   drawBriOf,
+  durationText,
   editLanes,
+  extendRange,
   entryOfLanes,
   fitRange,
   gapMiddle,
   ghosts,
   lampPrio,
+  laneHit,
   lanesIn,
   lanesOf,
   lanesSpan,
@@ -26,7 +29,9 @@ import {
   levelAt,
   modesOf,
   moveLanePoint,
+  overlapRange,
   panRange,
+  placePointTime,
   prioOf,
   prioStep,
   removeLamp,
@@ -42,9 +47,12 @@ import {
   setMode,
   shapeF,
   snap,
+  snapBri,
+  snapTime,
   standing,
   stepPrio,
   ticks,
+  transitionOf,
   zoomRange,
 } from "../src/model/scene-lanes";
 import { cellState, isLanes, lanesProblems, levelText, problems, setCellState, setKind, swatch, uniqueSceneName, type Entry, type Lanes, type Scene, type SceneSet } from "../src/model/scenes";
@@ -557,9 +565,12 @@ describe("usability fixes", () => {
   it("names colours in plain words", () => {
     expect(colourName({ ct: 2700 })).toBe("2700 K");
     expect(colourName({ hs: [126, 94] })).toBe("Green");
-    expect(colourName({ hs: [10, 90] })).toBe("Red");
+    expect(colourName({ hs: [3, 90] })).toBe("Red");
+    expect(colourName({ hs: [10, 90] })).toBe("Orange red");
+    expect(colourName({ rgb: [255, 60, 0] })).toBe("Orange red");
     expect(colourName({ hs: [30, 90] })).toBe("Orange");
-    expect(colourName({ hs: [220, 80] })).toBe("Blue");
+    expect(colourName({ hs: [220, 80] })).toBe("Light blue");
+    expect(colourName({ hs: [240, 80] })).toBe("Blue");
     expect(colourName({ hs: [200, 5] })).toBe("White");
     expect(colourName({ rgb: [0, 255, 0] })).toBe("Green");
     expect(colourName(null)).toBe("");
@@ -569,5 +580,107 @@ describe("usability fixes", () => {
     const s = setOf(time({}, { name: "New scene" }), time({}, { id: 2, name: "New scene 2" }));
     expect(uniqueSceneName(s, "New scene")).toBe("New scene 3");
     expect(uniqueSceneName(s, "Other")).toBe("Other");
+  });
+});
+
+describe("second usability round", () => {
+  const evening = (): SceneSet =>
+    setOf(time({ a: { lanes: { bri: [{ t: 1080, bri: 30 }, { t: 1320, bri: 5 }, { t: 1500, bri: 0 }], colour: [{ t: 1080, ct: 2700 }] } } }));
+  const briTimes = (set: SceneSet): number[] => lanesIn(set, 1, "a")!.bri!.map((p) => p.t);
+
+  it("places a typed time inside the gap without re-sorting", () => {
+    const r = placePointTime(evening(), 1, "a", "bri", 1, 1300);
+    expect(r.status).toBe("ok");
+    expect(briTimes(r.set)).toEqual([1080, 1300, 1500]);
+  });
+
+  it("re-sorts when the typed time lies past the neighbour (no silent clamp)", () => {
+    const r = placePointTime(evening(), 1, "a", "bri", 1, 1560);
+    expect(r.status).toBe("reordered");
+    expect(r.index).toBe(2);
+    expect(lanesIn(r.set, 1, "a")!.bri!.map((p) => p.bri)).toEqual([30, 0, 5]);
+    const back = placePointTime(evening(), 1, "a", "bri", 1, 1000);
+    expect(back.index).toBe(0);
+    expect(briTimes(back.set)).toEqual([1000, 1080, 1500]);
+  });
+
+  it("refuses a minute that is taken or off the axis and changes nothing", () => {
+    const set = evening();
+    expect(placePointTime(set, 1, "a", "bri", 1, 1500)).toMatchObject({ status: "taken", set });
+    expect(placePointTime(set, 1, "a", "bri", 1, 5000)).toMatchObject({ status: "range", set });
+    expect(placePointTime(set, 1, "a", "bri", 9, 100)).toMatchObject({ status: "range", set });
+  });
+
+  it("keeps a start-from-current point only as the first one", () => {
+    const set = setOf(time({ a: { lanes: { bri: [{ t: 0, bri: null }, { t: 60, bri: 50 }], colour: [{ t: 0, ct: 2700 }] } } }));
+    const r = placePointTime(set, 1, "a", "bri", 0, 120);
+    expect(r.status).toBe("reordered");
+    expect(lanesIn(r.set, 1, "a")!.bri).toEqual([{ t: 60, bri: 50 }, { t: 120, bri: 50 }]);
+  });
+
+  it("moves a pinned clock point with its pin on the sunset axis", () => {
+    const set = setOf(time({ a: { lanes: { bri: [{ t: 0, bri: 50 }, { t: 240, at: "22:00", bri: 5 }], colour: [{ t: 0, ct: 2700 }] } } }, { anchor: "sunset" }));
+    const r = placePointTime(set, 1, "a", "bri", 1, 100);
+    expect(r.status).toBe("ok");
+    expect(lanesIn(r.set, 1, "a")!.bri![1].at).toBeDefined();
+  });
+
+  it("snaps brightness to 1 % (Shift: 5 %) and time to 5 min (Alt: 1 min)", () => {
+    expect(snapBri(33.6)).toBe(34);
+    expect(snapBri(33.6, true)).toBe(35);
+    expect(snapBri(-4)).toBe(0);
+    expect(snapBri(104, true)).toBe(100);
+    expect(snapTime(1103)).toBe(1105);
+    expect(snapTime(1103, true)).toBe(1103);
+  });
+
+  it("finds the overlap of two spans", () => {
+    expect(overlapRange([0, 100], [50, 200])).toEqual([50, 100]);
+    expect(overlapRange([0, 100], [100, 200])).toBeNull();
+    expect(overlapRange([0, 100], [300, 400])).toBeNull();
+  });
+
+  it("marks a ghost with its real overlap only", () => {
+    const set = setOf(
+      time({ a: { curve: [{ t: 1080, bri: 30, ct: 2700 }, { t: 1320, bri: 5, ct: 2000 }] } }),
+      { ...time({ a: { curve: [{ t: 360, bri: 10, ct: 2000 }, { t: 480, bri: 80, ct: 4000 }] } }), id: 2, name: "Morning" },
+      { ...time({ a: { curve: [{ t: 1200, bri: 10, ct: 2000 }, { t: 1400, bri: 80, ct: 4000 }] } }), id: 3, name: "Late" },
+    );
+    const g = ghosts(set, 1, "a");
+    expect(g.find((x) => x.scene.id === 2)!.overlap).toBeNull();
+    expect(g.find((x) => x.scene.id === 3)!.overlap).toEqual([1200, 1320]);
+  });
+
+  it("formats a duration", () => {
+    expect(durationText(45)).toBe("45 min");
+    expect(durationText(240)).toBe("4 h");
+    expect(durationText(90)).toBe("1 h 30 min");
+  });
+
+  it("hits the brightness line within 8 px and the colour bar, nothing else", () => {
+    const l = lanesOf({ curve: [{ t: 0, bri: 100, ct: 2700 }, { t: 100, bri: 0, ct: 2000 }] })!;
+    const geo = { X: (t: number) => t * 4, unX: (x: number) => x / 4, Y: (b: number) => 100 - b, bar: [9, 22] as [number, number] };
+    expect(laneHit(l, "bri", clock, geo, 200, 50)).toBe(true);
+    expect(laneHit(l, "bri", clock, geo, 200, 55)).toBe(true);
+    expect(laneHit(l, "bri", clock, geo, 200, 80)).toBe(false);
+    expect(laneHit(l, "bri", clock, geo, 500, 50)).toBe(false);
+    expect(laneHit(l, "colour", clock, geo, 200, 20)).toBe(true);
+    expect(laneHit(l, "colour", clock, geo, 200, 60)).toBe(false);
+  });
+
+  it("extends a view only as far as a point needs, never jumps", () => {
+    const r: [number, number] = [1000, 1400];
+    expect(extendRange(r, [1100, 1300], "clock")).toBe(r);
+    expect(extendRange(r, null, "clock")).toBe(r);
+    expect(extendRange(r, [1100, 1500], "clock")).toEqual([1000, 1520]);
+    expect(extendRange(r, [900, 1300], "clock")).toEqual([880, 1400]);
+  });
+
+  it("describes the segment after a point", () => {
+    const l = lanesOf({ lanes: { bri: [{ t: 1080, bri: 30, shape: "hold" }, { t: 1320, bri: 5 }], colour: [{ t: 1080, ct: 2700 }] } })!;
+    expect(transitionOf(l, "bri", 0, clock)).toEqual({ kind: "step", shape: "hold", from: 30, to: 5, minutes: 240 });
+    expect(transitionOf(l, "bri", 1, clock)).toBeNull();
+    const g = lanesOf({ curve: [{ t: 0, bri: 30, ct: 2700 }, { t: 60, bri: 5, ct: 2000 }] })!;
+    expect(transitionOf(g, "colour", 0, clock)).toMatchObject({ kind: "glide", minutes: 60 });
   });
 });

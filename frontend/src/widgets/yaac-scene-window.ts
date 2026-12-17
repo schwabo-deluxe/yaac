@@ -29,6 +29,7 @@ import {
   favColours,
   hsToRgb,
   hsToWheel,
+  parseClock,
   parseTimeText,
   patchCard,
   previewLevel,
@@ -56,19 +57,24 @@ import {
   appendLanePoint,
   axisOf,
   briArea,
+  briAt,
   briSegments,
   clockTextOf,
   colourStops,
   drawBriOf,
+  durationText,
+  extendRange,
   fitRange,
   gapMiddle,
   ghosts,
+  laneHit,
   lanesOf,
   lanesSpan,
   levelAt,
   modesOf,
   moveLanePoint,
   panRange,
+  placePointTime,
   prioOf,
   prioStep,
   removeLamp,
@@ -83,12 +89,16 @@ import {
   setLanesAnchor,
   setMode,
   snap,
+  snapBri,
+  snapTime,
   standing,
   stepPrio,
   ticks,
+  transitionOf,
   zoomRange,
   type Ghost,
   type LaneName,
+  type PlaceStatus,
   type Range,
   type Rival,
 } from "../model/scene-lanes";
@@ -98,6 +108,7 @@ import {
   KEEP,
   KINDS,
   SHAPES,
+  SUNSET_EST,
   addScene,
   autoText,
   columns,
@@ -175,10 +186,10 @@ const ANCHOR_HELP: Record<Anchor, () => string> = {
 };
 
 const SHAPE_LABEL: Record<Shape, () => string> = {
-  linear: () => t("Straight"),
-  hold: () => t("Hold, then jump"),
-  ease_in: () => t("Slow start"),
-  ease_out: () => t("Slow end"),
+  linear: () => t("Evenly"),
+  hold: () => t("Jump right away"),
+  ease_in: () => t("Start slowly"),
+  ease_out: () => t("End slowly"),
   smooth: () => t("Smooth"),
 };
 
@@ -248,6 +259,21 @@ export class YaacSceneWindow extends LitElement {
   /** Small screens: the scene list is folded while a scene is edited. */
   @state() private showList = false;
   @state() private setupOpen = true;
+  /** Value tooltip next to a dragged point (viewport pixels). */
+  @state() private tip: { x: number; y: number; text: string } | null = null;
+  /** The ghost point where a click on a lane would add one (``t`` snapped, ``y`` in lane pixels). */
+  @state() private hover: { lamp: string; lane: LaneName; t: number; y: number } | null = null;
+  @state() private toast: { text: string; undo: boolean } | null = null;
+  /** Why the typed time of the picked point was not taken (for the point ``key``). */
+  @state() private timeMsg: { key: string; field: "t" | "at"; text: string; bad: string } | null = null;
+  @state() private saved = false;
+  /** The shown time axis while it is automatic: kept as it is, only widened when a point leaves it (the ``Fit`` button resets it). */
+  private frozen: { id: number; anchor: Anchor; range: Range } | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private savedTimer: ReturnType<typeof setTimeout> | null = null;
+  private revealKey = "";
+  /** Which time field of the editor the last typed time came from. */
+  private timeField: "t" | "at" = "t";
   private loadedFor = "";
   /** Undo / redo of the edits of this session (the present state is the draft). */
   private hist: Undo<SceneSet> = newUndo<SceneSet>({ scenes: [], auto_scene: {} });
@@ -271,7 +297,7 @@ export class YaacSceneWindow extends LitElement {
       background: color-mix(in srgb, #000 40%, transparent); font: 14px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text);
       --k-manual: var(--yaac-accent); --k-auto: var(--yaac-ok, #22c55e); --k-time: var(--yaac-real, #f59e0b); --k-base: var(--yaac-muted); }
     * { box-sizing: border-box; }
-    .win { display: flex; flex-direction: column; width: calc(100% - 24px); height: calc(100% - 24px - var(--yaac-sab, 0px)); border-radius: 14px;
+    .win { position: relative; display: flex; flex-direction: column; width: calc(100% - 24px); height: calc(100% - 24px - var(--yaac-sab, 0px)); border-radius: 14px;
       background: var(--yaac-surface); box-shadow: 0 24px 64px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); overflow: hidden; }
     header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--yaac-border); }
     header h2 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -398,6 +424,22 @@ export class YaacSceneWindow extends LitElement {
     .insp .head b { font-size: 12.5px; }
     .adds { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; border-top: 1px solid var(--yaac-border); }
     .help { color: var(--yaac-muted); font-size: 11.5px; line-height: 1.4; }
+    svg.lane.addable { cursor: copy; }
+    .hoverpt { fill: var(--yaac-accent); fill-opacity: 0.35; stroke: var(--yaac-accent); stroke-width: 1.5; stroke-dasharray: 3 2; pointer-events: none; }
+    .pop { position: fixed; z-index: 6; width: min(520px, calc(100vw - 24px)); max-height: min(80vh, 640px); overflow: auto; border-radius: 12px; background: var(--yaac-surface);
+      border: 1px solid var(--yaac-border); box-shadow: 0 12px 40px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
+    .pop .insp { border-top: 0; background: none; padding: 12px; }
+    .pop.dragging { opacity: 0; pointer-events: none; }
+    .pop.sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 52vh; border-radius: 14px 14px 0 0; }
+    .tin { width: 8em; }
+    .tin.bad { border-color: var(--yaac-error); }
+    .trans { align-items: center; }
+    .trans .sentence { flex: 1 1 100%; }
+    .colbody { display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; }
+    .tip { position: fixed; z-index: 8; pointer-events: none; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: var(--yaac-text); color: var(--yaac-surface); white-space: nowrap; }
+    .toast { position: absolute; z-index: 9; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 14px;
+      border-radius: 8px; background: var(--yaac-text); color: var(--yaac-surface); font-size: 13px; box-shadow: 0 6px 24px var(--yaac-shadow); max-width: calc(100% - 24px); }
+    .toast button { height: 28px; min-height: 0; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); }
 
     /* static levels */
     .statics { display: flex; flex-direction: column; border: 1px solid var(--yaac-border); border-radius: 10px; overflow: hidden; background: var(--yaac-surface); }
@@ -461,6 +503,8 @@ export class YaacSceneWindow extends LitElement {
   disconnectedCallback(): void {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    if (this.savedTimer !== null) clearTimeout(this.savedTimer);
     this.ro?.disconnect();
     this.ro = null;
     this.observed = null;
@@ -498,6 +542,7 @@ export class YaacSceneWindow extends LitElement {
   }
 
   protected updated(): void {
+    this.placePop();
     if (this.loadedFor !== this.targets) void this.ensurePlans();
     const tl = this.renderRoot.querySelector(".tl");
     if (tl !== this.observed) {
@@ -546,6 +591,13 @@ export class YaacSceneWindow extends LitElement {
     return columns(lampsOf(this.plans, targets), this.draft ?? { scenes: [], auto_scene: {} });
   }
 
+  /** A short message at the bottom; ``undo`` offers to take the last edit back. */
+  private notify(text: string, undo = true): void {
+    this.toast = { text, undo };
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => (this.toast = null), 5000);
+  }
+
   private edit(next: SceneSet, lamp?: string, level?: PreviewLevel | null, key: string | null = this.inputKey): void {
     this.hist = pushUndo(this.hist, next, key);
     this.draft = next;
@@ -563,7 +615,7 @@ export class YaacSceneWindow extends LitElement {
     this.lastTap = null;
     if (!h.present.scenes.some((x) => x.id === this.selId)) {
       this.pick = null;
-      this.view = null;
+      this.refit();
       this.selId = h.present.scenes[0]?.id ?? 0;
       this.showList = !this.selId;
     }
@@ -628,7 +680,7 @@ export class YaacSceneWindow extends LitElement {
     this.releaseAll();
     this.active = "";
     this.pick = null;
-    this.view = null;
+    this.refit();
     this.selId = id;
     this.showList = false;
   }
@@ -738,7 +790,7 @@ export class YaacSceneWindow extends LitElement {
     if (s.kind === kind) return;
     this.releaseAll();
     this.pick = null;
-    this.view = null;
+    this.refit();
     this.edit(setKind(set, s.id, kind));
   }
 
@@ -789,7 +841,7 @@ export class YaacSceneWindow extends LitElement {
   }
 
   private setAxis(set: SceneSet, s: Scene, anchor: Anchor): void {
-    this.view = null;
+    this.refit();
     this.pick = null;
     this.edit(setLanesAnchor(set, s.id, anchor));
   }
@@ -800,13 +852,13 @@ export class YaacSceneWindow extends LitElement {
     return html`<div class="box">
       <div class="row">
         <h3 style="flex:1 1 14em">${t("If several scenes want the same lamp")}</h3>
-        <button type="button" ?disabled=${prioStep(set, s.id, -1) === null} title=${t("Move this scene below the next weaker one")} @click=${() => this.edit(stepPrio(set, s.id, -1))}>▼ ${t("Weaker")}</button>
-        <button type="button" ?disabled=${prioStep(set, s.id, 1) === null} title=${t("Move this scene above the next stronger one")} @click=${() => this.edit(stepPrio(set, s.id, 1))}>▲ ${t("Stronger")}</button>
+        <button type="button" ?disabled=${prioStep(set, s.id, -1) === null} title=${prioStep(set, s.id, -1) === null ? t("There is no weaker scene to go below.") : t("Move this scene below the next weaker one")} @click=${() => this.edit(stepPrio(set, s.id, -1))}>▼ ${t("Weaker")}</button>
+        <button type="button" ?disabled=${prioStep(set, s.id, 1) === null} title=${prioStep(set, s.id, 1) === null ? t("There is no stronger scene to go above.") : t("Move this scene above the next stronger one")} @click=${() => this.edit(stepPrio(set, s.id, 1))}>▲ ${t("Stronger")}</button>
         <button type="button" ?disabled=${s.prio === undefined} title=${t("Back to the usual strength: by hand beats automatic, automatic beats a schedule")} @click=${() => this.edit(setPrio(set, s.id, null))}>${t("Standard")}</button>
       </div>
       <div class="rank">${this.renderRankLine(set, s)}</div>
       <div class="help">${t("Usual order: by hand beats automatic, automatic beats a schedule.")}
-        <span title=${t("Priority (empty: default of the kind)")}>${t("Strength {n}", { n: prioOf(s) })}${std !== undefined && s.prio !== undefined && s.prio !== std ? ` (${t("standard {n}", { n: std })})` : ""}</span></div>
+        <span title=${t("Priority (empty: default of the kind)")}>${t("Strength {n} (the higher number wins)", { n: prioOf(s) })}${std !== undefined && s.prio !== undefined && s.prio !== std ? ` · ${t("usual: {n}", { n: std })}` : ""}</span></div>
     </div>`;
   }
 
@@ -833,9 +885,21 @@ export class YaacSceneWindow extends LitElement {
 
   // -- timeline (scheduled scenes) -------------------------------------------------------------------------
 
+  /** Back to the automatic fit (the ``Fit`` button, a new scene, a new axis). */
+  private refit(): void {
+    this.view = null;
+    this.frozen = null;
+    this.requestUpdate();
+  }
+
   private axis(s: Scene): Axis {
     const anchor = anchorOf(s);
-    const range = this.view ?? fitRange(s);
+    let range = this.view;
+    if (!range) {
+      const f = this.frozen;
+      range = extendRange(f && f.id === s.id && f.anchor === anchor ? f.range : fitRange(s), sceneSpan(s), anchor);
+      this.frozen = { id: s.id, anchor, range };
+    }
     const narrow = this.tlW > 0 && this.tlW < NARROW;
     const w = Math.max(120, (this.tlW || 900) - (narrow ? 0 : HEAD_W));
     const span = range[1] - range[0];
@@ -867,7 +931,7 @@ export class YaacSceneWindow extends LitElement {
       <div class="lh">
         <button type="button" class="icon" title=${t("Zoom out")} aria-label=${t("Zoom out")} @click=${() => zoom(1.6)}>−</button>
         <button type="button" class="icon" title=${t("Zoom in")} aria-label=${t("Zoom in")} @click=${() => zoom(1 / 1.6)}>+</button>
-        <button type="button" ?disabled=${this.view === null} title=${t("Show the whole scene")} @click=${() => (this.view = null)}>${t("Fit")}</button>
+        <button type="button" title=${t("Show the whole scene")} @click=${() => this.refit()}>${t("Fit")}</button>
         <span class="muted">${ANCHOR_LABEL[ax.anchor]()}</span>
       </div>
       <svg class="lane rule" width=${ax.w} height=${RULER_H} viewBox="0 0 ${ax.w} ${RULER_H}" role="img" aria-label=${t("Time axis; drag to move, Ctrl + wheel to zoom")}
@@ -911,7 +975,7 @@ export class YaacSceneWindow extends LitElement {
         ${inScene.length === 0 ? html`<div class="adds muted">${t("No lamp follows this schedule yet. Add one below.")}</div>` : nothing}
         ${rest.length
           ? html`<div class="adds"><span class="muted">${t("Add a lamp:")}</span>
-              ${rest.map((l) => html`<button type="button" @click=${() => { this.edit(addLaneLamp(set, s.id, l.lamp)); this.view = null; }}>+ ${l.name}</button>`)}</div>`
+              ${rest.map((l) => html`<button type="button" @click=${() => { this.edit(addLaneLamp(set, s.id, l.lamp)); this.refit(); }}>+ ${l.name}</button>`)}</div>`
           : nothing}
       </div>
       <div class="help">${typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches
@@ -985,7 +1049,6 @@ export class YaacSceneWindow extends LitElement {
     const label = lane === "bri" ? t("Brightness") : t("Colour");
     const tOf = axisOf(ax.anchor);
     const canOff = lane === "bri" ? true : (lanes.bri?.length ?? 0) >= 2;
-    const picked = this.pick && this.pick.lamp === l.lamp && this.pick.lane === lane && pts[this.pick.i] ? this.pick.i : -1;
     return html`<div class="tlrow" @pointerdown=${() => this.activate(l.lamp)}>
         <div class="lh">
           <button type="button" class="icon flat" aria-expanded=${!closed} title=${closed ? t("Open the lane") : t("Fold the lane")} aria-label=${closed ? t("Open the lane") : t("Fold the lane")}
@@ -1001,8 +1064,7 @@ export class YaacSceneWindow extends LitElement {
           <span class="val">${this.laneValue(lanes, lane, l.lamp, ax)}</span>
         </div>
         ${closed ? this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, true) : this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, false)}
-      </div>
-      ${picked >= 0 && !closed ? this.renderInspector(set, s, l, lane, picked, lanes, ax.anchor) : nothing}`;
+      </div>`;
   }
 
   private local(ev: MouseEvent, el: Element): { x: number; y: number } {
@@ -1019,17 +1081,30 @@ export class YaacSceneWindow extends LitElement {
     const unY = (py: number) => ((h - pad - py) / (h - 2 * pad)) * 100;
     const coarse = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
     const r = coarse ? 8 : 6;
-    const add = (ev: MouseEvent) => {
+    const barTop = mini ? 5 : 9;
+    const barH = mini ? MINI_H - 10 : COL_H - 22;
+    const geo = { X: ax.X, unX: ax.unX, Y, bar: [barTop, barH] as [number, number] };
+    const tol = coarse ? 12 : 8;
+    const hits = (x: number, y: number): boolean => laneHit(lanes, lane, tOf, geo, x, y, tol);
+    // a click on the line / bar (within a few px) adds a point right there; a click beside the first or last point adds one there; elsewhere it only closes the editor
+    const click = (ev: MouseEvent) => {
+      if ((ev.target as Element).closest(".pt")) return;
       if (Date.now() < this.noAddUntil) return;
       const p = this.local(ev, ev.currentTarget as Element);
-      const b = unY(p.y);
-      this.addAt(s, l, lane, snap(ax.unX(p.x), ev.altKey ? 1 : 5), lane === "bri" ? (b < 4 ? 0 : b) : undefined);
+      const has = (lane === "bri" ? lanes.bri : lanes.colour)?.length;
+      if (hits(p.x, p.y) || (has && (p.x > ax.X(to) + 8 || p.x < ax.X(from) - 8))) {
+        this.hover = null;
+        this.addAt(s, l, lane, snapTime(ax.unX(p.x), ev.altKey));
+      } else if (this.pick) this.pick = null;
     };
-    // a click beside the first or last point of the lane adds a point there
-    const tail = (ev: MouseEvent) => {
-      if ((ev.target as Element).closest(".pt, .hit, .strip") || !(lane === "bri" ? lanes.bri : lanes.colour)?.length) return;
-      const x = this.local(ev, ev.currentTarget as Element).x;
-      if (x > ax.X(to) + 8 || x < ax.X(from) - 8) add(ev);
+    const hov = (ev: PointerEvent) => {
+      if (ev.pointerType === "touch" || this.drag || (ev.target as Element).closest(".pt")) return this.clearHover(l.lamp, lane);
+      const p = this.local(ev, ev.currentTarget as Element);
+      if (!hits(p.x, p.y)) return this.clearHover(l.lamp, lane);
+      const t0 = snapTime(ax.unX(p.x), ev.altKey);
+      const y = lane === "bri" ? Y(briAt(lanes, t0, tOf).bri) : barTop + barH / 2;
+      const h = this.hover;
+      if (!h || h.lamp !== l.lamp || h.lane !== lane || h.t !== t0 || Math.abs(h.y - y) > 0.5) this.hover = { lamp: l.lamp, lane, t: t0, y };
     };
     const sel = (i: number) => this.pick !== null && this.pick.lamp === l.lamp && this.pick.lane === lane && this.pick.i === i;
     const point = (p: BriPoint | ColPoint, i: number, cx: number, cy: number, fill: string, soft: boolean) => svg`<g class="pt ${sel(i) ? "sel" : ""} ${soft ? "soft" : ""} ${p.at !== undefined && ax.anchor === "sunset" ? "clock" : ""}"
@@ -1039,27 +1114,30 @@ export class YaacSceneWindow extends LitElement {
         @keydown=${(ev: KeyboardEvent) => this.onPointKey(ev, s, l, lane, i)}
         @pointerdown=${(ev: PointerEvent) => this.onPointDown(ev, s, l, lane, i)}
         @pointermove=${(ev: PointerEvent) => this.onPointMove(ev, s, l, lane, i, ax, unY)}
-        @pointerup=${() => (this.drag = null)} @pointercancel=${() => (this.drag = null)}>
-        <circle class="halo" cx=${cx} cy=${cy} r=${r + 8}></circle><circle class="knob" cx=${cx} cy=${cy} r=${r} style=${fill ? `fill:${fill}` : ""}></circle></g>`;
+        @pointerup=${() => this.endDrag()} @pointercancel=${() => this.endDrag()}>
+        <circle class="halo" cx=${cx} cy=${cy} r="20"></circle><circle class="knob" cx=${cx} cy=${cy} r=${r} style=${fill ? `fill:${fill}` : ""}></circle></g>`;
     const ghostsSvg = mini ? nothing : gh.map((g, gi) => {
       const x0 = ax.X(g.span[0]);
       const x1 = ax.X(g.span[1]);
-      const over = g.relation === "loses";
-      const text = `${this.sceneName(g.scene)}${g.approx ? " ≈" : ""} · ${over ? t("wins here") : g.relation === "tie" ? t("same strength") : t("loses here")}`;
+      const ov = g.overlap;
+      const over = g.relation === "loses" && ov !== null;
+      const text = `${this.sceneName(g.scene)}${g.approx ? " ≈" : ""} · ${ov === null ? t("never at the same time") : g.relation === "loses" ? t("wins here") : g.relation === "tie" ? t("same strength") : t("loses here")}`;
       // (the label stays inside the lane: cut with an ellipsis, right-aligned when it would run over the edge)
       const maxCh = Math.max(4, Math.floor((ax.w - 8) / 5.6));
       const shown = text.length > maxCh ? `${text.slice(0, maxCh - 1)}…` : text;
       const endAnchor = x0 + 4 + shown.length * 5.6 > ax.w - 2;
       const lx = endAnchor ? Math.min(ax.w - 4, Math.max(x1 - 4, shown.length * 5.6 + 4)) : Math.max(lane === "bri" ? 32 : 4, x0 + 4);
-      return svg`<rect class="gspan ${over ? "over" : ""}" x=${x0} y="0" width=${Math.max(1, x1 - x0)} height=${h}><title>${text}</title></rect>
+      return svg`<rect class="gspan" x=${x0} y="0" width=${Math.max(1, x1 - x0)} height=${h}><title>${text}</title></rect>
+        ${over ? svg`<rect class="gspan over" x=${ax.X(ov![0])} y="0" width=${Math.max(1, ax.X(ov![1]) - ax.X(ov![0]))} height=${h}></rect>` : nothing}
         ${lane === "bri"
           ? svg`${briSegments(g.lanes.bri ?? [], g.tOf, ax.X, Y, g.span[0], g.span[1]).map((sg) => svg`<path class="ghost" d=${sg.d}></path>`)}
               <text class="glabel ${over ? "over" : ""}" x=${lx} y=${11 + gi * 11} text-anchor=${endAnchor ? "end" : "start"}>${shown}</text>`
           : svg`<defs><linearGradient id="g${k}_${gi}" gradientUnits="userSpaceOnUse" x1=${x0} x2=${x1} y1="0" y2="0">${colourStops(g.lanes.colour ?? [], g.tOf, g.span[0], g.span[1]).map((st) => svg`<stop offset=${st.offset} stop-color=${st.css}></stop>`)}</linearGradient></defs>
               ${g.lanes.colour?.length ? svg`<rect x=${x0} y=${h - 6 - gi * 5} width=${Math.max(1, x1 - x0)} height="4" rx="2" fill="url(#g${k}_${gi})" opacity="0.8"></rect>` : nothing}`}`;
     });
-    const frame = (body: unknown) => svg`<svg class="lane" width=${ax.w} height=${h} viewBox="0 0 ${ax.w} ${h}" role="group" aria-label=${t("{lane} of {lamp} over the time axis", { lane: lane === "bri" ? t("Brightness") : t("Colour"), lamp: l.name })}
-        @click=${mini ? undefined : tail} @dblclick=${mini ? undefined : add}>
+    const hv = this.hover && this.hover.lamp === l.lamp && this.hover.lane === lane && !mini ? this.hover : null;
+    const frame = (body: unknown) => svg`<svg class="lane ${hv ? "addable" : ""}" width=${ax.w} height=${h} viewBox="0 0 ${ax.w} ${h}" role="group" aria-label=${t("{lane} of {lamp} over the time axis", { lane: lane === "bri" ? t("Brightness") : t("Colour"), lamp: l.name })}
+        @click=${mini ? undefined : click} @pointermove=${mini ? undefined : hov} @pointerleave=${() => this.clearHover(l.lamp, lane)}>
         <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="color-mix(in srgb, var(--yaac-error) 7%, transparent)"></rect><line x1="0" y1="0" x2="0" y2="7" stroke="var(--yaac-error)" stroke-width="1.5" opacity="0.28"></line></pattern></defs>
         ${this.renderGrid(ax, h)}${ghostsSvg}${body}</svg>`;
     if (lane === "bri") {
@@ -1070,18 +1148,28 @@ export class YaacSceneWindow extends LitElement {
         ${mini ? nothing : [0, 50, 100].map((b) => svg`<line class="grid h" x1="0" x2=${ax.w} y1=${Y(b)} y2=${Y(b)}></line><text x="3" y=${Y(b) + (b === 100 ? 10 : -2)}>${b} %</text>`)}
         <path class="area" d=${briArea(pts, tOf, ax.X, Y, from, to)}></path>
         ${segs.map((sg) => svg`<path class="line ${sg.soft ? "soft" : ""}" d=${sg.d}></path>`)}
-        ${mini ? nothing : segs.map((sg) => svg`<path class="hit" d=${sg.d} @click=${add}><title>${t("Click to add a point")}</title></path>`)}
-        ${mini ? nothing : pts.map((p, i) => point(p, i, ax.X(tOf(p)), Y(drawBriOf(pts, i)), "", typeof p.bri !== "number"))}`);
+        ${mini ? nothing : pts.map((p, i) => point(p, i, ax.X(tOf(p)), Y(drawBriOf(pts, i)), "", typeof p.bri !== "number"))}
+        ${hv ? svg`<circle class="hoverpt" cx=${ax.X(hv.t)} cy=${hv.y} r=${r}><title>${t("Click to add a point")}</title></circle>` : nothing}`);
     }
     const pts = lanes.colour ?? [];
     if (!pts.length) return frame(svg`<text class="off" x="10" y=${h / 2 + 4}>${t("The lamp keeps its colour: this scene changes only the brightness.")}</text>`);
     const stops = colourStops(pts, tOf, from, to);
-    const top = mini ? 5 : 9;
-    const bh = mini ? MINI_H - 10 : COL_H - 22;
+    const top = barTop;
+    const bh = barH;
     return frame(svg`
       <defs><linearGradient id="c${k}" gradientUnits="userSpaceOnUse" x1=${ax.X(from)} x2=${ax.X(to)} y1="0" y2="0">${stops.map((st) => svg`<stop offset=${st.offset} stop-color=${st.css}></stop>`)}</linearGradient></defs>
-      <rect class="strip" x=${ax.X(from)} y=${top} width=${Math.max(1, ax.X(to) - ax.X(from))} height=${bh} rx="6" fill="url(#c${k})" style="cursor:copy" @click=${mini ? undefined : add}><title>${t("Click to add a point")}</title></rect>
-      ${mini ? nothing : pts.map((p, i) => point(p, i, ax.X(tOf(p)), top + bh / 2, colourCss(colourOf(p), ctColor), false))}`);
+      <rect class="strip" x=${ax.X(from)} y=${top} width=${Math.max(1, ax.X(to) - ax.X(from))} height=${bh} rx="6" fill="url(#c${k})"></rect>
+      ${mini ? nothing : pts.map((p, i) => point(p, i, ax.X(tOf(p)), top + bh / 2, colourCss(colourOf(p), ctColor), false))}
+      ${hv ? svg`<circle class="hoverpt" cx=${ax.X(hv.t)} cy=${hv.y} r=${r}><title>${t("Click to add a point")}</title></circle>` : nothing}`);
+  }
+
+  private clearHover(lamp: string, lane: LaneName): void {
+    if (this.hover && this.hover.lamp === lamp && this.hover.lane === lane) this.hover = null;
+  }
+
+  private endDrag(): void {
+    this.drag = null;
+    this.tip = null;
   }
 
   private addAt(s: Scene, l: LampInfo, lane: LaneName, tt: number, bri?: number): void {
@@ -1102,9 +1190,10 @@ export class YaacSceneWindow extends LitElement {
     const p = (lane === "bri" ? lanes?.bri : lanes?.colour)?.[r.index];
     if (this.view && p) {
       const pos = axisOf(anchorOf(s))(p);
-      if (pos < this.view[0] || pos > this.view[1]) this.view = null; // (back to the fit, which includes the new point)
+      if (pos < this.view[0] || pos > this.view[1]) this.view = extendRange(this.view, [pos, pos], anchorOf(s)); // (widened, not jumped)
     }
     this.edit(r.set, l.lamp, this.pointPreview(r.set, s.id, l, lane, r.index));
+    this.notify(t("Point added"));
   }
 
   /** What the lamp shows at the time of a point (brightness and colour of both lanes there). */
@@ -1142,8 +1231,13 @@ export class YaacSceneWindow extends LitElement {
     d.moved = true;
     this.lastTap = null;
     const p = this.local(ev, ev.currentTarget as Element);
-    const next = moveLanePoint(this.set, s.id, l.lamp, lane, i, snap(ax.unX(p.x), ev.altKey ? 1 : 5), lane === "bri" ? unY(p.y) : null);
+    const next = moveLanePoint(this.set, s.id, l.lamp, lane, i, snapTime(ax.unX(p.x), ev.altKey), lane === "bri" ? snapBri(unY(p.y), ev.shiftKey) : null);
     if (next !== this.set) this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i), `!drag${this.dragSeq}`);
+    const q = (lane === "bri" ? lanesOf(next.scenes.find((x) => x.id === s.id)?.lamps[l.lamp], ax.anchor)?.bri : lanesOf(next.scenes.find((x) => x.id === s.id)?.lamps[l.lamp], ax.anchor)?.colour)?.[i];
+    if (q) {
+      const bri = lane === "bri" && typeof (q as BriPoint).bri === "number" ? ` · ${(q as BriPoint).bri} %` : lane === "colour" ? ` · ${this.colourText(colourOf(q as ColPoint))}` : "";
+      this.tip = { x: ev.clientX + 14, y: ev.clientY - 34, text: `${this.tickLabel(Math.round(axisOf(ax.anchor)(q)), ax.anchor)}${bri}` };
+    }
   }
 
   private onPointKey(ev: KeyboardEvent, s: Scene, l: LampInfo, lane: LaneName, i: number): void {
@@ -1172,8 +1266,135 @@ export class YaacSceneWindow extends LitElement {
     const next = removeLanePoint(this.set, s.id, l.lamp, lane, i);
     if (next === this.set) return;
     this.pick = null;
-    this.drag = null;
+    this.endDrag();
     this.edit(next, l.lamp, null);
+  }
+
+  private isSheet(): boolean {
+    return typeof matchMedia !== "undefined" && matchMedia("(max-width: 800px)").matches;
+  }
+
+  /** Put the editor of the picked point next to the point (below, above, right or left: where it fits inside the window); a bottom sheet on small screens. */
+  private placePop(): void {
+    const pop = this.renderRoot.querySelector<HTMLElement>(".pop");
+    if (!pop) {
+      this.revealKey = "";
+      return;
+    }
+    const knob = this.renderRoot.querySelector(".pt.sel .knob");
+    const right = this.renderRoot.querySelector(".right")?.getBoundingClientRect();
+    const win = this.renderRoot.querySelector(".win")!.getBoundingClientRect();
+    if (!knob || !right) {
+      pop.style.visibility = "hidden";
+      return;
+    }
+    const k = knob.getBoundingClientRect();
+    const sheet = this.isSheet();
+    const key = `${this.selId}/${this.pick?.lamp}/${this.pick?.lane}/${this.pick?.i}`;
+    // the picked point must be in view (under the bottom sheet, or after "+" put it off screen): scroll it in, smoothly
+    if (key !== this.revealKey) {
+      this.revealKey = key;
+      const top = right.top + 40;
+      const bottom = (sheet ? win.bottom - pop.offsetHeight : right.bottom) - 12;
+      const dy = k.top < top ? k.top - top - 20 : k.bottom > bottom ? k.bottom - bottom + 20 : 0;
+      if (dy) this.renderRoot.querySelector(".right")?.scrollBy({ top: dy, behavior: "smooth" });
+    }
+    const out = k.bottom < right.top + 26 || k.top > right.bottom || k.right < right.left || k.left > right.right;
+    pop.style.visibility = out && !sheet ? "hidden" : "";
+    if (sheet) {
+      pop.style.left = pop.style.top = "";
+      return;
+    }
+    const w = pop.offsetWidth;
+    const h = pop.offsetHeight;
+    const m = 8;
+    const gap = 14;
+    const cx = k.left + k.width / 2;
+    const cy = k.top + k.height / 2;
+    const xr: Range = [win.left + m, win.right - m - w];
+    const yr: Range = [win.top + m, win.bottom - m - h];
+    const cl = (v: number, r: Range): number => Math.min(Math.max(v, r[0]), Math.max(r[0], r[1]));
+    const fitY = (y: number): boolean => y >= yr[0] - 1 && y <= yr[1] + 1;
+    const fitX = (x: number): boolean => x >= xr[0] - 1 && x <= xr[1] + 1;
+    let x = cl(cx - w / 2, xr);
+    let y = k.bottom + gap;
+    if (!fitY(y)) {
+      y = k.top - gap - h;
+      if (!fitY(y)) {
+        // (neither below nor above: beside the point)
+        if (fitX(k.right + gap)) [x, y] = [k.right + gap, cl(cy - h / 2, yr)];
+        else if (fitX(k.left - gap - w)) [x, y] = [k.left - gap - w, cl(cy - h / 2, yr)];
+        else y = cl(k.bottom + gap, yr);
+      }
+    }
+    pop.style.left = `${Math.round(x)}px`;
+    pop.style.top = `${Math.round(y)}px`;
+  }
+
+  /** The editor of the picked point, as a popover. */
+  private renderPopover(set: SceneSet, lamps: LampInfo[]) {
+    const s = set.scenes.find((x) => x.id === this.selId);
+    const pk = this.pick;
+    if (!s || s.kind !== "time" || !pk || this.folded.has(`${pk.lamp}/${pk.lane}`) || this.folded.has(pk.lamp)) return nothing;
+    const l = lamps.find((x) => x.lamp === pk.lamp);
+    const lanes = l ? lanesOf(s.lamps[l.lamp], anchorOf(s)) : null;
+    const pts = lanes ? ((pk.lane === "bri" ? lanes.bri : lanes.colour) ?? []) : [];
+    if (!l || !lanes || !pts[pk.i]) return nothing;
+    return html`<div class="pop ${this.isSheet() ? "sheet" : ""} ${this.drag?.moved ? "dragging" : ""}" role="dialog" aria-label=${pk.lane === "bri" ? t("Brightness point") : t("Colour point")}
+      @pointerdown=${(e: Event) => e.stopPropagation()}>${this.renderInspector(set, s, l, pk.lane, pk.i, lanes, anchorOf(s))}</div>`;
+  }
+
+  /** Put the picked point at a typed minute: in its gap, past a neighbour (re-sorted, with a note) or refused with the reason. */
+  private placeTime(set: SceneSet, s: Scene, l: LampInfo, lane: LaneName, i: number, want: number, anchor: Anchor): void {
+    const key = `${l.lamp}/${lane}/${i}`;
+    const r = placePointTime(set, s.id, l.lamp, lane, i, want);
+    const label = timeText(want, anchor);
+    const why: Partial<Record<PlaceStatus, string>> = {
+      taken: t("There is already a point at {time}. Pick another time.", { time: label }),
+      range: t("{time} is outside the time axis ({from} .. {to}).", { time: label, from: timeText(T_RANGE[anchor][0], anchor), to: timeText(T_RANGE[anchor][1], anchor) }),
+    };
+    if (r.status === "taken" || r.status === "range") {
+      this.timeMsg = { key, field: this.timeField, text: why[r.status]!, bad: label };
+      return;
+    }
+    this.timeMsg = null;
+    this.pick = { lamp: l.lamp, lane, i: r.index };
+    this.edit(r.set, l.lamp, this.pointPreview(r.set, s.id, l, lane, r.index));
+    if (r.status === "reordered") this.notify(t("Moved to {time}; the points are in order again.", { time: label }));
+  }
+
+  private renderTransition(set: SceneSet, s: Scene, l: LampInfo, lane: LaneName, i: number, lanes: Lanes, anchor: Anchor, apply: (n: SceneSet) => void) {
+    const p = ((lane === "bri" ? lanes.bri : lanes.colour) ?? [])[i];
+    const tr = transitionOf(lanes, lane, i, axisOf(anchor));
+    if (!tr) return nothing;
+    const d = durationText(tr.minutes);
+    const sentence =
+      lane === "bri" && tr.from !== null && tr.to !== null
+        ? tr.kind === "glide"
+          ? t("Glides from {a} % to {b} % over {d}.", { a: tr.from, b: tr.to, d })
+          : t("Stays at {a} % for {d}, then jumps to {b} %.", { a: tr.from, b: tr.to, d })
+        : tr.kind === "glide"
+          ? t("The colour glides over {d}.", { d })
+          : t("The colour stays for {d}, then jumps to the next one.", { d });
+    const set1 = (shape: Shape) => apply(setLaneShape(set, s.id, l.lamp, lane, i, shape));
+    return html`<div class="row trans">
+      <b>${t("Transition to the next point")}</b>
+      <span class="seg" role="radiogroup" aria-label=${t("Transition to the next point")}>
+        <button type="button" role="radio" aria-checked=${tr.kind === "glide"} class=${tr.kind === "glide" ? "on" : ""} title=${t("The value changes slowly from this point to the next one.")}
+          @click=${() => tr.kind !== "glide" && set1("linear")}>
+          <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true" style="vertical-align:-1px"><path d="M1 8L15 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg> ${t("Glide")}</button>
+        <button type="button" role="radio" aria-checked=${tr.kind === "step"} class=${tr.kind === "step" ? "on" : ""} title=${t("The value stays as it is and jumps to the next one when that point is reached.")}
+          @click=${() => tr.kind !== "step" && set1("hold")}>
+          <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true" style="vertical-align:-1px"><path d="M1 8H10V2H15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> ${t("Jump right away")}</button>
+      </span>
+      ${tr.kind === "glide"
+        ? html`<label class="chk" title=${t("How the glide is shaped")}>${t("Shape")}
+            <select aria-label=${t("Shape")} @change=${(ev: Event) => set1((ev.target as HTMLSelectElement).value as Shape)}>
+              ${SHAPES.filter((sh) => sh !== "hold").map((sh) => html`<option value=${sh} ?selected=${(p.shape ?? "linear") === sh}>${SHAPE_LABEL[sh]()}</option>`)}
+            </select></label>`
+        : nothing}
+      <span class="muted sentence">${sentence}</span>
+    </div>`;
   }
 
   private renderInspector(set: SceneSet, s: Scene, l: LampInfo, lane: LaneName, i: number, lanes: Lanes, anchor: Anchor) {
@@ -1187,38 +1408,50 @@ export class YaacSceneWindow extends LitElement {
     const bp = p as BriPoint;
     const kind = lane !== "bri" ? "" : bp.bri === KEEP ? "keep" : bp.bri === null ? "cur" : bp.bri === 0 ? "off" : "num";
     const canRemove = removeLanePoint(set, s.id, l.lamp, lane, i) !== set;
+    const key = `${l.lamp}/${lane}/${i}`;
+    const msg = this.timeMsg && this.timeMsg.key === key ? this.timeMsg : null;
+    const typed = (ev: Event, field: "t" | "at", parse: (v: string) => number | null, toAxis: (m: number) => number) => {
+      const el = ev.target as HTMLInputElement;
+      const m = parse(el.value);
+      this.timeField = field;
+      if (m === null) {
+        this.timeMsg = { key, field, text: anchor === "clock" || p.at !== undefined ? t("That is not a time. Type it like 22:00 or 2200.") : t("That is not a number of minutes. Type it like -30 or 90."), bad: el.value };
+        return;
+      }
+      this.placeTime(set, s, l, lane, i, toAxis(m), anchor);
+    };
     return html`<div class="insp">
       <div class="head">
         <b>${lane === "bri" ? t("Brightness point") : t("Colour point")} ${i + 1}/${pts.length}</b>
+        <span style="flex:1"></span>
+        <button type="button" class="icon flat" title=${t("Close")} aria-label=${t("Close")} @click=${() => (this.pick = null)}>✕</button>
+      </div>
+      <div class="row">
         <label class="chk">${anchor === "clock" ? t("Time") : anchor === "trigger" ? t("Minutes after the start") : t("Minutes from sunset")}
-          <input type="text" style="width:6.5em" ?disabled=${p.at !== undefined && anchor !== "clock"} .value=${timeText(pos, anchor)} title=${`${timeText(lo, anchor)} .. ${timeText(hi, anchor)}`}
-            @change=${(ev: Event) => {
-              const v = parseTimeText((ev.target as HTMLInputElement).value, anchor);
-              if (v !== null) apply(moveLanePoint(set, s.id, l.lamp, lane, i, v));
-              else (ev.target as HTMLInputElement).value = timeText(pos, anchor);
-            }} /></label>
+          <input type="text" class="tin ${msg?.field === "t" ? "bad" : ""}" inputmode=${anchor === "clock" ? "numeric" : "text"} autocomplete="off" ?disabled=${p.at !== undefined && anchor !== "clock"}
+            .value=${msg && msg.field === "t" ? msg.bad : timeText(pos, anchor)} title=${`${timeText(lo, anchor)} .. ${timeText(hi, anchor)}`} aria-invalid=${msg ? "true" : "false"}
+            @input=${() => (this.timeMsg = null)}
+            @change=${(ev: Event) => typed(ev, "t", (v) => parseTimeText(v, anchor), (m) => m)} /></label>
         ${anchor === "sunset"
           ? html`<label class="chk" title=${t("The point is at this clock time every day, whatever the sunset is.")}><input type="checkbox" .checked=${p.at !== undefined}
               @change=${(ev: Event) => apply(setLaneClock(set, s.id, l.lamp, lane, i, (ev.target as HTMLInputElement).checked ? clockTextOf(pos, anchor) : null))} /> ${t("Fixed clock time")}</label>
             ${p.at !== undefined
-              ? html`<input type="text" style="width:5em" aria-label=${t("Clock time")} .value=${p.at} @change=${(ev: Event) => apply(setLaneClock(set, s.id, l.lamp, lane, i, (ev.target as HTMLInputElement).value))} />`
+              ? html`<input type="text" class="tin ${msg?.field === "at" ? "bad" : ""}" inputmode="numeric" autocomplete="off" aria-label=${t("Clock time")} .value=${msg && msg.field === "at" ? msg.bad : p.at}
+                  @input=${() => (this.timeMsg = null)} @change=${(ev: Event) => typed(ev, "at", (v) => parseClock(v), (m) => m - SUNSET_EST)} />`
               : nothing}`
           : nothing}
-        ${i < pts.length - 1
-          ? html`<label class="chk" title=${t("How the value moves from this point to the next one of this lane")}>${t("Then")}
-              <select @change=${(ev: Event) => apply(setLaneShape(set, s.id, l.lamp, lane, i, (ev.target as HTMLSelectElement).value as Shape))}>
-                ${SHAPES.map((sh) => html`<option value=${sh} ?selected=${(p.shape ?? "linear") === sh}>${SHAPE_LABEL[sh]()}</option>`)}
-              </select></label>`
-          : nothing}
-        <span style="flex:1"></span>
+      </div>
+      ${msg ? html`<div class="err" role="alert">${msg.text}</div>` : nothing}
+      ${this.renderTransition(set, s, l, lane, i, lanes, anchor, apply)}
+      <div class="row">
         <button type="button" ?disabled=${!cur || (lane === "colour" && !colourOf(cur))} title=${cur ? t("Take the lamp's current brightness and colour") : t("The lamp's state is not available (no entity or unavailable)")}
           @click=${() => {
             if (!cur) return;
             const c = colourOf(cur);
             apply(lane === "bri" ? setLaneBri(set, s.id, l.lamp, i, cur.bri) : c ? setLaneColour(set, s.id, l.lamp, i, c) : set);
           }}>${t("Use the lamp's current state")}</button>
+        <span style="flex:1"></span>
         <button type="button" class="danger" ?disabled=${!canRemove} @click=${() => this.removePoint(s, l, lane, i)}>${t("Remove point")}</button>
-        <button type="button" class="icon flat" title=${t("Close")} aria-label=${t("Close")} @click=${() => (this.pick = null)}>✕</button>
       </div>
       ${lane === "bri"
         ? html`<div class="row">
@@ -1234,7 +1467,7 @@ export class YaacSceneWindow extends LitElement {
             </span>
             ${kind === "num" || kind === "off"
               ? html`<input type="range" min="0" max="100" .value=${String(bp.bri)} aria-label=${t("Brightness")} @input=${(ev: Event) => apply(setLaneBri(set, s.id, l.lamp, i, Number((ev.target as HTMLInputElement).value)))} />
-                  ${this.num(bp.bri as number, { min: 0, max: 100, label: t("Brightness") }, (v) => apply(setLaneBri(set, s.id, l.lamp, i, v)))} %`
+                  <span style="white-space:nowrap">${this.num(bp.bri as number, { min: 0, max: 100, label: t("Brightness") }, (v) => apply(setLaneBri(set, s.id, l.lamp, i, v)))} %</span>`
               : nothing}
           </div>`
         : this.renderColour(colourOf(p as ColPoint), (c) => c && apply(setLaneColour(set, s.id, l.lamp, i, c)), false, this.favs[l.entity] ?? [], 120)}
@@ -1282,7 +1515,7 @@ export class YaacSceneWindow extends LitElement {
             ${card.cycle
               ? card.cycle.slice(0, 4).map((c) => html`<span class="sw" style="background:${colourCss(c.colour, ctColor)}"></span>`)
               : html`<span class="sw" style="background:${css1 || "var(--yaac-surface-2)"}"></span>`}
-            ${card.cycle ? t("Cycle through colours") : card.colour ? this.colourText(card.colour) : t("Lamp colour")} ${open ? "▴" : "▾"}</button>`
+            ${card.cycle ? t("Cycle through colours") : card.colour ? this.colourText(card.colour) : t("Colour unchanged")} ${open ? "▴" : "▾"}</button>`
         : card.state === "off" && s.kind === "manual"
           ? html`<button type="button" aria-expanded=${open} @click=${() => this.toggle(`+${l.lamp}`)}>${t("More")} ${open ? "▴" : "▾"}</button>`
           : html`<span></span>`}
@@ -1387,18 +1620,23 @@ export class YaacSceneWindow extends LitElement {
     const mode = modeOf(colour);
     const to = (m: ColourMode) => {
       if (m === mode) return;
-      if (m === "none") change(null);
+      if (m === "none") {
+        change(null);
+        this.notify(t("This scene no longer sets a colour."));
+      }
       else if (m === "ct") change({ ct: 2700 });
       else if (m === "hs") change(colour && "rgb" in colour ? { hs: rgbToHs(colour.rgb) } : { hs: [30, 80] });
       else change(colour && "hs" in colour ? { rgb: hsToRgb(colour.hs[0], colour.hs[1]) } : { rgb: [255, 255, 255] });
     };
     return html`<div style="display:flex;flex-direction:column;gap:6px">
       <span class="seg">
-        ${allowNone ? html`<button type="button" class=${mode === "none" ? "on" : ""} @click=${() => to("none")}>${t("Lamp colour")}</button>` : nothing}
+        ${allowNone ? html`<button type="button" class=${mode === "none" ? "on" : ""} title=${t("This scene leaves the colour of the lamp as it is.")} @click=${() => to("none")}>${t("Don't change colour")}</button>` : nothing}
         <button type="button" class=${mode === "ct" ? "on" : ""} @click=${() => to("ct")}>${t("White")}</button>
         <button type="button" class=${mode === "hs" ? "on" : ""} @click=${() => to("hs")}>${t("Colour wheel")}</button>
         <button type="button" class=${mode === "rgb" ? "on" : ""} @click=${() => to("rgb")}>RGB</button>
       </span>
+      <div class="colbody" style="min-height:${size + 8}px">
+      ${mode === "none" ? html`<div class="help">${t("This scene leaves the colour of the lamp as it is.")}</div>` : nothing}
       ${colour && "ct" in colour
         ? html`<div class="row"><input type="range" class="ct" min="1500" max="6500" step="50" style="--ct0:${ctColor(1500)};--ct1:${ctColor(6500)}" .value=${String(colour.ct)} aria-label=${t("White")}
               @input=${(e: Event) => change({ ct: Number((e.target as HTMLInputElement).value) })} />
@@ -1411,6 +1649,7 @@ export class YaacSceneWindow extends LitElement {
             change({ rgb: [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)] });
           }} /><span class="muted">${rgbHex(colour.rgb)}</span></div>`
         : nothing}
+      </div>
       ${favs.length
         ? html`<div class="favs" title=${t("Recent colours of this lamp")}><span class="muted">${t("Recent")}</span>
             ${favs.map((f) => html`<button type="button" class="sw ${sameColour(f, colour) ? "cur" : ""}" style="background:${colourCss(f, ctColor)}" aria-label=${t("Use this colour")}
@@ -1445,6 +1684,9 @@ export class YaacSceneWindow extends LitElement {
   private save(set: SceneSet): void {
     this.releaseAll();
     this.dispatchEvent(new CustomEvent("save", { detail: { scenes: scenesText(set), auto_scene: autoText(set) } }));
+    this.saved = true;
+    if (this.savedTimer !== null) clearTimeout(this.savedTimer);
+    this.savedTimer = setTimeout(() => (this.saved = false), 2500);
   }
 
   private close(): void {
@@ -1457,7 +1699,10 @@ export class YaacSceneWindow extends LitElement {
     return html`<div class="win" role="dialog" aria-modal="true" aria-label=${t("Scenes")} @pointerdown=${(e: Event) => e.stopPropagation()}
         @keydown=${(e: KeyboardEvent) => {
           const el = e.target as HTMLInputElement;
-          if (e.key === "Escape") this.close();
+          if (e.key === "Escape") {
+            if (this.pick) this.pick = null;
+            else this.close();
+          }
           // Enter in a field commits it (the change event fires on blur)
           else if (e.key === "Enter" && el instanceof HTMLInputElement && (el.type === "text" || el.type === "number")) el.blur();
         }}>
@@ -1477,8 +1722,15 @@ export class YaacSceneWindow extends LitElement {
         <span class="grow"></span>
         ${set ? this.renderProblems(set) : nothing}
         <button type="button" @click=${() => this.close()}>${t("Cancel")}</button>
-        <button type="button" class="primary" ?disabled=${!set || problems(set).length > 0} @click=${() => set && this.save(set)}>${t("Save")}</button>
+        <button type="button" class="primary" ?disabled=${!set || problems(set).length > 0} @click=${() => set && this.save(set)} aria-live="polite">${this.saved ? `✓ ${t("Saved")}` : t("Save")}</button>
       </footer>
+      ${set ? this.renderPopover(set, this.lamps()) : nothing}
+      ${this.toast
+        ? html`<div class="toast" role="status"><span>${this.toast.text}</span>${this.toast.undo
+            ? html`<button type="button" @click=${() => { this.toast = null; this.stepHistory(-1); }}>${t("Undo")}</button>`
+            : nothing}</div>`
+        : nothing}
+      ${this.tip ? html`<div class="tip" style="left:${this.tip.x}px;top:${this.tip.y}px">${this.tip.text}</div>` : nothing}
     </div>`;
   }
 
@@ -1497,7 +1749,7 @@ export class YaacSceneWindow extends LitElement {
     const learned = learnedOf(this.status);
     return html`<div class="main">
       <div class="left ${this.showList || !sel ? "" : "closed"}">${this.renderList(set)}</div>
-      <div class="right">
+      <div class="right" @scroll=${() => this.placePop()}>
         ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
         ${sel
           ? html`${this.renderSetup(set, sel)}

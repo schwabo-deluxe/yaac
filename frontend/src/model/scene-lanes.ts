@@ -385,6 +385,122 @@ export function appendLanePoint(set: SceneSet, id: number, lamp: string, lane: L
   return at > last ? addLanePoint(set, id, lamp, lane, at, bri) : null;
 }
 
+/** Put a point at minute ``tt`` of the axis; a clock pin follows with its clock time. */
+function setPointT(p: AnyPoint, tt: number, anchor: Anchor): void {
+  p.t = Math.round(tt);
+  if (p.at !== undefined && anchor === "sunset") {
+    const m = clamp(p.t + SUNSET_EST, 0, 1439);
+    p.at = fmtHm(m);
+    p.t = m - SUNSET_EST;
+  } else if (p.at !== undefined && anchor === "clock") {
+    if (p.t < 1440) p.at = fmtHm(p.t);
+    else delete p.at;
+  } else if (p.at !== undefined) delete p.at;
+}
+
+/** How a typed time for a point turned out: placed in its gap, placed after re-sorting, a point is already there, off the axis. */
+export type PlaceStatus = "ok" | "reordered" | "taken" | "range";
+
+/**
+ * Put point ``i`` of a lane at minute ``want``. Inside its gap it just moves; past a neighbour it is placed there and the
+ * lane is re-sorted (``reordered``, the new place is ``index``); a minute that already holds a point (``taken``) or lies
+ * off the axis (``range``) changes nothing.
+ */
+export function placePointTime(set: SceneSet, id: number, lamp: string, lane: LaneName, i: number, want: number): { set: SceneSet; status: PlaceStatus; index: number } {
+  const s = set.scenes.find((x) => x.id === id);
+  const l = s && s.kind === "time" ? lanesOf(s.lamps[lamp], anchorOf(s)) : null;
+  const pts = l ? laneOf(l, lane) : [];
+  if (!s || !l || !pts[i] || !fin(want)) return { set, status: "range", index: i };
+  const anchor = anchorOf(s);
+  const tOf = axisOf(anchor);
+  const [lo, hi] = T_RANGE[anchor];
+  const at = Math.round(want);
+  if (at < lo || at > hi) return { set, status: "range", index: i };
+  if (pts.some((q, j) => j !== i && Math.round(tOf(q)) === at)) return { set, status: "taken", index: i };
+  const prev = pts[i - 1] ? tOf(pts[i - 1]) : -Infinity;
+  const nxt = pts[i + 1] ? tOf(pts[i + 1]) : Infinity;
+  if (at > prev && at < nxt) return { set: moveLanePoint(set, id, lamp, lane, i, at), status: "ok", index: i };
+  let index = i;
+  const next = editLanes(set, id, lamp, (ls, anc) => {
+    const arr = laneOf(ls, lane);
+    const [p] = arr.splice(i, 1);
+    setPointT(p, at, anc);
+    index = arr.filter((q) => tOf(q) < at).length;
+    arr.splice(index, 0, p);
+    // (a start-from-current point is only valid as the first one)
+    arr.forEach((q, k) => {
+      if (k > 0 && (q as BriPoint).bri === null) (q as BriPoint).bri = drawBriOf(arr as BriPoint[], k);
+    });
+  });
+  return next === set ? { set, status: "range", index: i } : { set: next, status: "reordered", index };
+}
+
+/** Snap a dragged brightness to 1 % (``coarse``: 5 %). */
+export const snapBri = (v: number, coarse = false): number => clamp(coarse ? Math.round(v / 5) * 5 : Math.round(v), 0, 100);
+
+/** Snap a dragged time to 5 minutes (``free``: to the minute). */
+export const snapTime = (tt: number, free = false): number => snap(tt, free ? 1 : 5);
+
+/** The overlap of two spans (null when they do not share a minute). */
+export function overlapRange(a: Range, b: Range): Range | null {
+  const lo = Math.max(a[0], b[0]);
+  const hi = Math.min(a[1], b[1]);
+  return lo < hi ? [lo, hi] : null;
+}
+
+/** Readable length of a number of minutes: "45 min", "4 h", "1 h 30 min". */
+export function durationText(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+}
+
+/**
+ * Where a pointer at (``x``, ``y``) hits a lane: the brightness line (within ``tol`` px, also where it jumps) or the
+ * colour bar (``bar`` = its top and height). ``X``/``Y`` are the lane's scales; ``unX`` maps a pixel back to a minute.
+ */
+export function laneHit(
+  lanes: Lanes,
+  lane: LaneName,
+  tOf: TOf,
+  geo: { X: (t: number) => number; unX: (px: number) => number; Y: (bri: number) => number; bar: [number, number] },
+  x: number,
+  y: number,
+  tol = 8,
+): boolean {
+  const span = lanesSpan(lanes, tOf);
+  if (!span || x < geo.X(span[0]) - 1 || x > geo.X(span[1]) + 1) return false;
+  if (lane === "colour") return (lanes.colour?.length ?? 0) > 0 && y >= geo.bar[0] - 2 && y <= geo.bar[0] + geo.bar[1] + 2;
+  if (!lanes.bri?.length) return false;
+  for (let dx = -tol; dx <= tol; dx += tol / 2) {
+    const tt = geo.unX(x + dx);
+    if (tt < span[0] || tt > span[1]) continue;
+    if (Math.abs(geo.Y(briAt(lanes, tt, tOf).bri) - y) <= tol) return true;
+  }
+  return false;
+}
+
+/** A view that also holds ``span``: the view itself while it does (no jump), else widened just enough (plus a margin). */
+export function extendRange(r: Range, span: Range | null, anchor: Anchor): Range {
+  if (!span) return r;
+  const pad = 20;
+  const a = span[0] < r[0] ? span[0] - pad : r[0];
+  const b = span[1] > r[1] ? span[1] + pad : r[1];
+  return a === r[0] && b === r[1] ? r : within([a, b], anchor);
+}
+
+/** What the segment after point ``i`` of a lane does, for a sentence: its kind, the values and its length in minutes. */
+export function transitionOf(lanes: Lanes, lane: LaneName, i: number, tOf: TOf): { kind: "glide" | "step"; shape: Shape; from: number | null; to: number | null; minutes: number } | null {
+  const pts = (lane === "bri" ? lanes.bri : lanes.colour) ?? [];
+  const a = pts[i];
+  const b = pts[i + 1];
+  if (!a || !b) return null;
+  const shape = a.shape ?? "linear";
+  const num = (idx: number): number | null => (lane === "bri" ? Math.round(drawBriOf(lanes.bri ?? [], idx)) : null);
+  return { kind: shape === "hold" ? "step" : "glide", shape, from: num(i), to: num(i + 1), minutes: Math.round(tOf(b) - tOf(a)) };
+}
+
 /**
  * Move point ``i`` of a lane to minute ``tt`` (null keeps it; it stays between its neighbours and on the axis) and,
  * in the brightness lane, to ``bri`` (null keeps it). A clock point follows the drag with its clock time.
@@ -399,15 +515,7 @@ export function moveLanePoint(set: SceneSet, id: number, lamp: string, lane: Lan
     if (tt !== null && fin(tt)) {
       const prev = pts[i - 1] ? tOf(pts[i - 1]) : lo - GAP;
       const nxt = pts[i + 1] ? tOf(pts[i + 1]) : hi + GAP;
-      p.t = Math.round(clamp(tt, Math.max(lo, prev + GAP), Math.min(hi, nxt - GAP)));
-      if (p.at !== undefined && anchor === "sunset") {
-        const m = clamp(p.t + SUNSET_EST, 0, 1439);
-        p.at = fmtHm(m);
-        p.t = m - SUNSET_EST;
-      } else if (p.at !== undefined && anchor === "clock") {
-        if (p.t < 1440) p.at = fmtHm(p.t);
-        else delete p.at;
-      } else if (p.at !== undefined) delete p.at;
+      setPointT(p, clamp(tt, Math.max(lo, prev + GAP), Math.min(hi, nxt - GAP)), anchor);
     }
     if (lane === "bri" && bri !== null && fin(bri) && typeof (p as BriPoint).bri === "number") (p as BriPoint).bri = Math.round(clamp(bri, 0, 100));
   });
@@ -686,6 +794,8 @@ export interface Ghost {
   tOf: TOf;
   span: [number, number];
   relation: Relation;
+  /** Where this lamp's own lanes and the ghost really share minutes (null: they never overlap, nothing to win or lose). */
+  overlap: Range | null;
   /** The position is an estimate (clock <-> sunset by an assumed sunset at 18:00). */
   approx: boolean;
 }
@@ -699,6 +809,8 @@ export function ghosts(set: SceneSet, id: number, lamp: string): Ghost[] {
   if (!me || me.kind !== "time") return [];
   const mine = anchorOf(me);
   const out: Ghost[] = [];
+  const own = lanesOf(me.lamps[lamp], mine);
+  const ownSpan = own ? lanesSpan(own, axisOf(mine)) : null;
   for (const r of rivals(set, id, lamp)) {
     const s = r.scene;
     if (s.kind !== "time") continue;
@@ -709,7 +821,7 @@ export function ghosts(set: SceneSet, id: number, lamp: string): Ghost[] {
     const offset = mine === theirs ? 0 : mine === "clock" ? SUNSET_EST : -SUNSET_EST;
     const tOf = axisOf(theirs, offset);
     const span = lanesSpan(lanes, tOf);
-    if (span) out.push({ scene: s, lanes, tOf, span, relation: r.relation, approx: mine !== theirs || mine === "trigger" });
+    if (span) out.push({ scene: s, lanes, tOf, span, overlap: ownSpan ? overlapRange(ownSpan, span) : null, relation: r.relation, approx: mine !== theirs || mine === "trigger" });
   }
   return out;
 }

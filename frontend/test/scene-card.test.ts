@@ -15,6 +15,7 @@ import {
   movePoint,
   normalizeShort,
   parseTimeText,
+  parseClock,
   patchCard,
   pointLevel,
   previewLevel,
@@ -233,6 +234,9 @@ describe("time curves", () => {
     expect(parseTimeText("7:30", "clock")).toBe(450);
     expect(parseTimeText("−45 min", "sunset")).toBe(-45);
     expect(parseTimeText("abc", "clock")).toBeNull();
+    expect(parseTimeText("2200", "clock")).toBe(1320);
+    expect(parseTimeText("22.00", "clock")).toBe(1320);
+    expect(parseTimeText("930", "clock")).toBe(570);
   });
 });
 
@@ -411,5 +415,17 @@ describe("live preview", () => {
     th.push(null);
     th.release();
     expect(sent).toEqual([]);
+  });
+});
+
+describe("parseClock", () => {
+  it("reads the usual ways to type a time", () => {
+    for (const v of ["22:00", "22.00", "2200", "22", "22h00", " 22:0 "]) expect(parseClock(v)).toBe(1320);
+    expect(parseClock("7:05")).toBe(425);
+    expect(parseClock("930")).toBe(570);
+  });
+  it("rejects what is no time", () => {
+    for (const v of ["", "abc", "25:00", "22:60", "99", "12345"]) expect(parseClock(v)).toBeNull();
+    expect(parseClock("24:30", 47)).toBe(1470);
   });
 });
