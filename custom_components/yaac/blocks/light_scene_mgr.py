@@ -103,6 +103,7 @@ class LightSceneMgr(SelectHost, Block):
         "MOT": B,
         "LUX": R,
         "SUN": R,
+        "RISE": R,
         "SCENE": R,
         "TAP": B,
         "END": B,
@@ -175,13 +176,18 @@ class LightSceneMgr(SelectHost, Block):
         "lang": {"options": list(LANGS), "desc": "language of WHY and of the select"},
         "LUX": {"unit": "lx"},
         "SUN": {"unit": "h", "desc": "sunset in hours of the day (SET of a SUN block)"},
+        "RISE": {
+            "unit": "h",
+            "desc": "sunrise in hours of the day (RISE of a SUN block): end of a trigger window "
+            "with to: sunrise",
+        },
         "SCENE": {"desc": "id of a manual scene to start (0 = back to automatic)"},
         "TAP": {"desc": "toggles the last manual scene and automatic"},
         "END": {"desc": "ends the manual scene"},
         "LEARN": {"desc": "LEARN output of the LAMP blocks (a change at a lamp)"},
         "CLEAR_LEARN": {"desc": "drops all learned levels"},
         "START": {
-            "desc": "rising edge starts the time scenes with anchor trigger (once per day, "
+            "desc": "while true, starts the time scenes with anchor trigger (once per day, "
             "inside their window)"
         },
     }
@@ -194,7 +200,7 @@ class LightSceneMgr(SelectHost, Block):
         self._scene_now = 0
         self._manual_now: int | None = None
         self._claims: list[dict[str, Any]] = []
-        self._learn_seen: str = ""
+        self._learn_seen: set[str] = set()
         self._clear_reqs: list[tuple[int | None, str | None]] = []
         self._dbg: dict[str, Any] | None = None
         self._events: list[dict[str, Any]] = []
@@ -357,12 +363,14 @@ class LightSceneMgr(SelectHost, Block):
         msgs = raw if isinstance(raw, list) else [raw]
         mine = f"{self.plan_id}/{self.id}"
         out: list[dict[str, Any]] = []
+        seen: set[str] = set()
         for m in msgs:
             if isinstance(m, dict) and str(m.get("src")) == mine:
                 sig = repr(sorted(m.items(), key=lambda kv: kv[0]))
-                if sig != self._learn_seen:
-                    self._learn_seen = sig
+                seen.add(sig)
+                if sig not in self._learn_seen:  # (one signature per message of a list)
                     out.append(m)
+        self._learn_seen = seen
         return out
 
     def execute(self, inp: Inputs, dt: float) -> Outputs:
@@ -379,6 +387,7 @@ class LightSceneMgr(SelectHost, Block):
             mot=mot if isinstance(mot, bool) else None,
             lux=core.num(self._in(inp, "LUX")),
             sunset=core.num(self._in(inp, "SUN")),
+            sunrise=core.num(self._in(inp, "RISE")),
             house=house_view(inp.get("_house")),
             en=inp.get("EN") is not False and self.ha_auto,
             scene_in=core.num(self._in(inp, "SCENE")),

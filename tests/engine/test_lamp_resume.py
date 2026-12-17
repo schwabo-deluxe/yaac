@@ -119,9 +119,40 @@ def test_save_keeps_the_hand_change_and_a_later_resume_does_not_revert() -> None
     r.hand(55)
     m = r.mgrs["room"]
     o = resume(r, save=True)
-    assert o.hand is True and o.learn is None and o.ask is False
+    # SAVE tells the manager to forget what a revert would have brought back
+    assert o.hand is True and o.learn["commit"] is True and o.ask is False
+    r.run()
+    assert m.learn_prev == {}
     o = resume(r)
     assert o.resumed is True and o.learn is None
+    assert m.learned["1"][LAMP]["level"]["bri"] == 55.0
+
+
+def test_save_then_another_hand_change_then_resume_keeps_the_saved_change() -> None:
+    r = manual_rig()
+    r.hand(55)
+    m = r.mgrs["room"]
+    resume(r, save=True)
+    r.run(dt=30.0)
+    o = r.hand(70)  # a new hand change after SAVE is a fresh one for the manager
+    assert o.learn is None or o.learn.get("fresh") is True
+    assert m.learned["1"][LAMP]["level"]["bri"] == 70.0
+    o = resume(r)
+    assert o.resumed is True and o.learn["revert"] is True
+    r.run()
+    assert m.learned["1"][LAMP]["level"]["bri"] == 55.0  # only the second change is taken back
+
+
+def test_a_pause_that_ends_by_itself_commits_so_no_stale_revert_is_kept() -> None:
+    m = room(False)
+    msg = {"source": "manual", "src": "room", "scene": 1, "lamp": LAMP, "level": {"bri": 55.0}}
+    m.step(sm.Ev(now=T0, pick=1))
+    m.step(sm.Ev(now=T0 + 5, learn=[msg]))
+    assert m.learn_prev["1"][LAMP]["kind"] == "level"
+    m.step(sm.Ev(now=T0 + 10, learn=[{**msg, "commit": True}]))  # the pause ended without revert
+    assert m.learn_prev == {} and m.learned["1"][LAMP]["level"]["bri"] == 55.0
+    # a later revert (of another pause that never learned) finds nothing to bring back
+    m.step(sm.Ev(now=T0 + 20, learn=[{**msg, "revert": True}]))
     assert m.learned["1"][LAMP]["level"]["bri"] == 55.0
 
 

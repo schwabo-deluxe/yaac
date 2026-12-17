@@ -22,19 +22,23 @@ A hand change inside that first segment is not adopted (plain hand pause).
 
 Clock point: a curve point may carry ``"at": "HH:MM"`` (local clock) instead of ``t``. Each day it
 is resolved against the real clock of that day (DST-safe), so a sunset curve can end at a fixed
-time (``at: "22:00"``) while its start follows the sunset. A point whose clock time lies before
-the point before it is clamped to that point's time (it then takes effect at once). Not with
-anchor ``trigger``.
+time (``at: "22:00"``) while its start follows the sunset. A clock time more than 12 h before the
+point before it belongs to the next day (``22:00`` then ``00:30``); a smaller step back (the sunset
+moved behind the clock point) is clamped to the point before (it then takes effect at once). Not
+with anchor ``trigger``.
 
 Colour-only point: ``"bri": "keep"`` (with a colour). A segment that has such a point at either
 end changes the colour only: the claim carries ``keep_bri: true`` and a level without brightness,
 and the ``LAMP`` applies it only while the lamp is on (it never switches the lamp on and keeps
 the current brightness).
 
-Trigger scene: ``anchor: "trigger"``: ``t`` = minutes after the start, which is the first rising
-edge of the ``START`` input inside the optional window ``{"from": "HH:MM", "to": "HH:MM" |
-"sun"}`` (``sun`` = the ``SUN`` input as a clock time, e.g. the sunrise), once per local day
-(retained). Before the start the scene does not claim; a running curve is not restarted.
+Trigger scene: ``anchor: "trigger"``: ``t`` = minutes after the start, which is the first moment
+``START`` is true inside the optional window ``{"from": "HH:MM", "to": "HH:MM" | "sunrise"}``
+(``sunrise`` = the ``RISE`` input as a clock time, fallback 07:00; ``sun`` is the old name), once
+per local day (retained; a ``START`` that is already true when the window opens starts it, one that
+comes outside the window, while the automation is off or the house gate blocks is not kept for
+later). Before the start the scene does not claim; a running curve (also past midnight) is not
+restarted.
 
 Hand change during a time claim (``LEARN`` of the lamp): the user's colour is taken over for the
 whole curve and the curve is scaled by ``factor = hand brightness / curve brightness now`` (result
@@ -69,7 +73,7 @@ from typing import Any, TypeGuard
 
 from ..engine import calendar as cal
 from . import light_core as core
-from .light_colour import blend, colour_of_data
+from .light_colour import blend, colour_of_data, rgb_distance
 
 #: a curve brightness below this cannot be the reference of a hand scale (percent)
 SCALE_REF_MIN = 2.0
@@ -98,7 +102,11 @@ T_RANGE = {
 #: brightness of a colour-only curve point
 KEEP = "keep"
 MAX_WAKE_S = 3600.0
+#: a clock point more than this many minutes before the point before it belongs to the next day
+AT_ROLL_MIN = 720.0
 DEFAULT_SUNSET_H = 19.0
+#: sunrise (hours) for a trigger window ``to: sunrise`` while ``RISE`` is not wired / invalid
+DEFAULT_SUNRISE_H = 7.0
 _DATA_COLOUR = {"color_temp_kelvin": "ct", "hs_color": "hs", "rgb_color": "rgb"}
 LEVEL_KEYS = ("bri", *core.COLOR_KEYS)
 #: colour cycle of a manual / auto lamp entry: default and minimum seconds per colour
@@ -218,7 +226,7 @@ def _check_time_scene(where: str, s: dict[str, Any], lamps: dict[str, Any]) -> l
 
 
 def parse_window(raw: Any) -> tuple[float, float | str] | None:
-    """The start window of a trigger scene: (from minute of day, to minute of day | ``"sun"``);
+    """The start window of a trigger scene: (from minute of day, to minute of day | ``"sunrise"``);
     None when it is missing or malformed."""
     if not isinstance(raw, dict):
         return None
@@ -228,8 +236,8 @@ def parse_window(raw: Any) -> tuple[float, float | str] | None:
         to = raw.get("to")
         if to in (None, ""):
             return lo, 1440.0
-        if to == "sun":
-            return lo, "sun"
+        if to in ("sunrise", "sun"):  # (``sun`` is the old name)
+            return lo, "sunrise"
         h, m = cal.parse_time(str(to))
         return lo, float(h * 60 + m)
     except (ValueError, TypeError):
@@ -240,7 +248,7 @@ def _check_window(where: str, raw: Any, trigger: bool) -> list[str]:
     if not trigger:
         return [f"{where}.window: only with anchor trigger"]
     if parse_window(raw) is None:
-        return [f"{where}.window must be {{from: HH:MM, to: HH:MM | sun}}"]
+        return [f"{where}.window must be {{from: HH:MM, to: HH:MM | sunrise}}"]
     return []
 
 
@@ -270,6 +278,7 @@ def check_curve(where: str, pts: list[Any], anchor: str = "clock") -> list[str]:
     lo, hi = T_RANGE.get(anchor, T_RANGE["clock"])
     prev: float | None = None
     prev_at: float | None = None
+    day_off = 0
     for i, pt in enumerate(pts, 1):
         here = f"{where}[{i}]"
         if not isinstance(pt, dict):
@@ -282,6 +291,10 @@ def check_curve(where: str, pts: list[Any], anchor: str = "clock") -> list[str]:
             elif a is None:
                 out.append(f"{here}.at must be a time HH:MM")
             else:
+                a += day_off * 1440.0
+                if prev_at is not None and prev_at - a > AT_ROLL_MIN:
+                    day_off += 1  # after midnight: the next day (22:00, then 00:30)
+                    a += 1440.0
                 if prev_at is not None and a <= prev_at:
                     out.append(f"{here}.at must be later than the clock point before (sorted)")
                 prev_at = a
@@ -403,7 +416,7 @@ class Scene:
     anchor: str = "clock"
     days: frozenset[int] = cal.ALL_DAYS
     active: bool = True
-    #: trigger scene: (from minute of day, to minute of day | "sun") of the start window
+    #: trigger scene: (from minute of day, to minute of day | "sunrise") of the start window
     window: tuple[float, float | str] | None = None
 
 
@@ -545,7 +558,8 @@ def _curve_level(pts: list[dict[str, Any]], m: float) -> dict[str, Any] | None:
 
 
 def _colour_span(a: dict[str, Any], b: dict[str, Any]) -> float:
-    """How many colour steps lie between two levels (0 without colours of one mode)."""
+    """How many colour steps lie between two levels (0 without a colour at one of them). Colours
+    of different modes are compared as RGB (that is what the blend between them is)."""
     for k in ("ct", "hs", "rgb"):
         if a.get(k) is not None and b.get(k) is not None:
             va, vb = a[k], b[k]
@@ -554,6 +568,10 @@ def _colour_span(a: dict[str, Any], b: dict[str, Any]) -> float:
                 max(abs(float(x) - float(y)) for x, y in zip(va, vb, strict=False))
                 / (COLOUR_STEP[k])
             )
+    ca = colour_of_data(core.circuit_data(a, 0.0, bri=100.0))
+    cb = colour_of_data(core.circuit_data(b, 0.0, bri=100.0))
+    if ca is not None and cb is not None:  # different modes
+        return rgb_distance(ca, cb) / COLOUR_STEP["rgb"]
     return 0.0
 
 
@@ -584,6 +602,12 @@ def resolve_curve(pts: list[dict[str, Any]], day: date | None, base: float) -> l
         if "at" in p and day is not None:
             h, m = divmod(int(p["at"]), 60)
             t = (cal.at(day, (h, m)) - base) / 60.0
+            # a clock time that lies far before the point before it is after midnight (22:00 ->
+            # 00:30): the next day
+            for k in (1, 2):
+                if prev is None or prev - t <= AT_ROLL_MIN:
+                    break
+                t = (cal.at(day + timedelta(days=k), (h, m)) - base) / 60.0
         if prev is not None and t < prev:
             t = prev
         out.append(p if t == p["t"] else {**p, "t": t})
@@ -768,6 +792,8 @@ class Ev:
     learn: list[dict[str, Any]] = field(default_factory=list)
     #: sunset in hours of the local day (the ``SET`` output of ``SUN``); None = not wired / invalid
     sunset: float | None = None
+    #: sunrise in hours of the local day (the ``RISE`` output of ``SUN``); None = not wired
+    sunrise: float | None = None
     #: requests to drop learned levels: (scene id | None = all, lamp | None = all lamps)
     clear_some: list[tuple[int | None, str | None]] = field(default_factory=list)
     #: the ``START`` input (None = unwired): its rising edge starts the trigger scenes
@@ -903,7 +929,11 @@ class MgrLogic:
             sc = self.cfg.scenes[sid]
             for lamp, lev in list(levels.items()):
                 ad = self._time_adapt_of(sc, lamp, start)
-                if ad is None or lev.get("keep"):
+                if ad is None:
+                    continue
+                if lev.get("keep"):  # colour only: no brightness to scale, the learned colour holds
+                    if ad.get("col"):
+                        levels[lamp] = {"keep": True, **ad["col"]}
                     continue
                 bri = float(max(0.0, min(100.0, round(float(lev.get("bri", 0.0)) * ad["scale"]))))
                 new: dict[str, Any] = {"bri": bri}
@@ -995,6 +1025,14 @@ class MgrLogic:
             ent = {"kind": "level", "old": _copy(self.learned.get(sid, {}).get(lamp))}
         self.learn_prev.setdefault(sid, {})[lamp] = ent
 
+    def _commit(self, sc: Scene, lamp: str) -> None:
+        """The hand change stays (SAVE, or the pause ended by itself): forget what a revert would
+        have brought back."""
+        sid = str(sc.id)
+        self.learn_prev.get(sid, {}).pop(lamp, None)
+        if not self.learn_prev.get(sid, True):
+            del self.learn_prev[sid]
+
     def _revert(self, sc: Scene, lamp: str) -> bool:
         """Undo the hand change of the running pause: the learned level (or the time factor and
         colour of this window and the stored factor) is what it was before; True if known."""
@@ -1044,14 +1082,17 @@ class MgrLogic:
         sc = self.cfg.scenes.get(v)
         return v if sc is not None and sc.kind == "auto" else 0
 
-    def _start_triggers(self, ev: Ev, sun_h: float) -> None:
-        """Rising edge of ``START`` (not at the first run): start every enabled trigger scene whose
-        window holds the time now, once per local day; drop the runs of scenes that are gone."""
+    def _start_triggers(self, ev: Ev, rise_h: float, gated: bool = False) -> None:
+        """``START`` is true: start every enabled trigger scene whose window holds the time now,
+        once per local day (level-triggered: a ``START`` that is already true when the window opens
+        starts it; an edge that comes while the automation is off, the house gate blocks or the
+        time is outside the window is not kept for later); drop the runs of scenes that are gone.
+        A run that is still running (also past midnight) is never restarted."""
         for sid in list(self.trig):
             sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
             if sc is None or sc.kind != "time" or sc.anchor != "trigger":
                 del self.trig[sid]
-        if not self._edge("start", ev.start is True) or not ev.en:
+        if ev.start is not True or not ev.en or gated:
             return
         loc = cal.local(ev.now)
         minute = loc.hour * 60 + loc.minute + loc.second / 60.0
@@ -1059,11 +1100,16 @@ class MgrLogic:
         for sc in self.cfg.scenes.values():
             if sc.kind != "time" or sc.anchor != "trigger" or not sc.active or not sc.lamps:
                 continue
-            if loc.weekday() not in sc.days or self.trig.get(str(sc.id), {}).get("day") == today:
+            run = self.trig.get(str(sc.id))
+            if run is not None:
+                end = float(run["ts"]) + max(e["curve"][-1]["t"] for e in sc.lamps.values()) * 60.0
+                if run.get("day") == today or ev.now < end:
+                    continue  # started today, or still running (a run past midnight)
+            if loc.weekday() not in sc.days:
                 continue
             lo, hi = sc.window if sc.window is not None else (0.0, 1440.0)
-            if hi == "sun":
-                hi = sun_h * 60.0
+            if hi == "sunrise":
+                hi = rise_h * 60.0
             inside = lo <= minute < hi if lo <= hi else (minute >= lo or minute < hi)  # type: ignore[operator]
             if inside:
                 self.trig[str(sc.id)] = {"ts": ev.now, "day": today}
@@ -1191,7 +1237,12 @@ class MgrLogic:
         self._prune_learned()
         sun = valid_sunset(ev.sunset)
         sun_h = sun if sun is not None else cfg.sunset_fallback
-        self._start_triggers(ev, sun_h)
+        rise = valid_sunset(ev.sunrise)
+        self._start_triggers(
+            ev,
+            rise if rise is not None else DEFAULT_SUNRISE_H,
+            cfg.time_gate == "house" and house_is_away(ev.house),
+        )
         view = time_view(
             cfg.scenes,
             now,
@@ -1212,6 +1263,10 @@ class MgrLogic:
             sc = cfg.scenes.get(sid) if is_id(sid) else None
             lamp = str(m.get("lamp") or "")
             lev = core.level_from_data(m.get("level"))
+            if m.get("commit") is True:  # the pause ended without a revert: keep what was learned
+                if sc is not None:
+                    self._commit(sc, lamp)
+                continue
             if m.get("revert") is True:  # RESUME of the lamp: the hand change is not kept
                 if sc is not None and self._revert(sc, lamp):
                     why, args = "learn_reverted", {"scene": sc.name, "lamp": lamp}

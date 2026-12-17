@@ -103,6 +103,7 @@ NAMES: dict[str, dict[str, str]] = {
         "MOT": "Bewegung",
         "LUX": "Helligkeit",
         "SUN": "Sonnenuntergang",
+        "RISE": "Sonnenaufgang",
         "SCENE": "Szene",
         "TAP": "Taster",
         "END": "Manuelle Szene beenden",

@@ -9340,13 +9340,14 @@
    "MOT": "Motion sensor: like presence, with the run-on",
    "LUX": "Illuminance in lux: the automatic scene switches on only below the limit",
    "SUN": "Sunset in hours of the day (SET of a SUN block): anchor of time scenes with anchor sunset",
+   "RISE": "Sunrise in hours of the day (RISE of a SUN block): end of a trigger window with to: sunrise",
    "SCENE": "Input: id of a manual scene to start (0 = back to automatic). Output: id of the active scene (0 = none)",
    "TAP": "Button: toggles the last manual scene and automatic",
    "END": "Ends the manual scene (back to automatic)",
    "EN": "Off: no claims at all",
    "LEARN": "LEARN output of the LAMP blocks (a change at a lamp)",
    "CLEAR_LEARN": "A rising edge drops all learned levels",
-   "START": "A rising edge starts the time scenes with anchor trigger (once per day, inside their window)",
+   "START": "While true, starts the time scenes with anchor trigger (once per day, inside their window)",
    "WHY": "Reason for the current scene in words",
    "STATUS": "Status bundle: manual, auto, present, claims, learned levels, active time scenes, sunset source",
    "title": "Name of the scene manager in Home Assistant entities and lists",
@@ -9372,13 +9373,14 @@
      "MOT": "Bewegungsmelder: wie Präsenz, mit Nachlauf",
      "LUX": "Helligkeit in Lux: die Automatikszene schaltet nur unterhalb der Grenze ein",
      "SUN": "Sonnenuntergang in Stunden des Tages (SET eines SUN-Bausteins): Anker der Zeitszenen mit anchor sunset",
+     "RISE": "Sonnenaufgang in Stunden des Tages (RISE eines SUN-Bausteins): Ende eines Startfensters mit to: sunrise",
      "SCENE": "Eingang: ID einer manuellen Szene, die gestartet wird (0 = zurück auf Automatik). Ausgang: ID der aktiven Szene (0 = keine)",
      "TAP": "Taster: schaltet zwischen der letzten manuellen Szene und Automatik um",
      "END": "Beendet die manuelle Szene (zurück auf Automatik)",
      "EN": "Aus: gar keine Ansprüche",
      "LEARN": "LEARN-Ausgang der LAMP-Bausteine (eine Änderung an einer Lampe)",
      "CLEAR_LEARN": "Eine steigende Flanke löscht alle gelernten Werte",
-     "START": "Eine steigende Flanke startet die Zeitszenen mit Anker trigger (einmal pro Tag, innerhalb ihres Fensters)",
+     "START": "Solange wahr, startet die Zeitszenen mit Anker trigger (einmal pro Tag, innerhalb ihres Fensters)",
      "WHY": "Grund für die aktuelle Szene in Worten",
      "STATUS": "Statusbündel: manuell, Automatik, Präsenz, Ansprüche, gelernte Werte, aktive Zeitszenen, Quelle des Sonnenuntergangs",
      "title": "Name des Szenenmanagers in Home-Assistant-Entitäten und Listen",
@@ -9402,6 +9404,7 @@
    "MOT": "BOOL",
    "LUX": "REAL",
    "SUN": "REAL",
+   "RISE": "REAL",
    "SCENE": "REAL",
    "TAP": "BOOL",
    "END": "BOOL",
@@ -9447,6 +9450,10 @@
     "unit": "h",
     "desc": "sunset in hours of the day (SET of a SUN block)"
    },
+   "RISE": {
+    "unit": "h",
+    "desc": "sunrise in hours of the day (RISE of a SUN block): end of a trigger window with to: sunrise"
+   },
    "SCENE": {
     "desc": "id of a manual scene to start (0 = back to automatic)"
    },
@@ -9463,7 +9470,7 @@
     "desc": "drops all learned levels"
    },
    "START": {
-    "desc": "rising edge starts the time scenes with anchor trigger (once per day, inside their window)"
+    "desc": "while true, starts the time scenes with anchor trigger (once per day, inside their window)"
    },
    "title": {
     "desc": "name of the scene manager in Home Assistant entities and lists"

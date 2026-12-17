@@ -490,6 +490,13 @@ class LampLogic:
     lamp_on: bool = False
     #: timestamp of the last daily hand reset that was handled (``hand_reset_at``)
     reset_done: float = 0.0
+    #: the lamp was taken over by a colour-only (keep) claim, i.e. it was on without us: nobody
+    #: wrote its level, so the end of the claim writes nothing back (the lamp stays as it is)
+    keep_owned: bool = False
+    #: claims (``src|source|ts``, no level) that were running when the daily reset found the lamp
+    #: switched off by hand: they stay suppressed until a new start (new ``ts``) so the reset never
+    #: switches the lamp on
+    off_hold: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         self.fader.mode = self.cfg.fade_mode
@@ -528,6 +535,8 @@ class LampLogic:
             "last_up": self.last_up,
             "last_down": self.last_down,
             "reset_done": self.reset_done,
+            "keep_owned": self.keep_owned,
+            "off_hold": sorted(self.off_hold),
         }
 
     def set_state(self, st: Any) -> None:
@@ -574,6 +583,9 @@ class LampLogic:
         self.cur_level = core.level_from_data(cl) if isinstance(cl, dict) else None
         self.last_up, self.last_down = core.num(st.get("last_up")), core.num(st.get("last_down"))
         self.reset_done = core.num(st.get("reset_done")) or 0.0
+        self.keep_owned = st.get("keep_owned") is True and self.owned
+        oh = st.get("off_hold")
+        self.off_hold = {s for s in oh if isinstance(s, str)} if isinstance(oh, list) else set()
         if self.cur_level is not None and self.owned:
             self.exp_bri = core.num(self.cur_level.get("bri")) or 0.0
             self.exp_col = level_colour(self.cur_level)
@@ -603,10 +615,11 @@ class LampLogic:
         return None, None
 
     def _is_on(self, ev: Ev) -> bool:
-        """The lamp is on: we drive it on (a switch-off by hand is a hand change first, not an
-        end of the claim), else the read-back says so."""
-        if self.owned and (self.exp_bri or 0.0) > 0.5:
-            return True
+        """The lamp is on without us (what a colour-only claim needs): it was on when a keep claim
+        took it over and we still drive it on, or we do not own it and the read-back says so. A
+        lamp that another claim, the preview or the central switched on does not count."""
+        if self.owned:
+            return self.keep_owned and (self.exp_bri or 0.0) > 0.5
         rb, _ = self._read(ev)
         return rb is not None and rb > 0.5
 
@@ -662,7 +675,11 @@ class LampLogic:
             and not c.follow
         ):
             return True
-        return c.sig in self.hand_sigs
+        return c.sig in self.hand_sigs or self._hold_id(c) in self.off_hold
+
+    @staticmethod
+    def _hold_id(c: Claim) -> str:
+        return f"{c.src}|{c.source}|{c.ts}"
 
     @staticmethod
     def _yielded(c: Claim) -> bool:
@@ -701,6 +718,7 @@ class LampLogic:
         # themselves stay (they are not released); the manager is told to drop what it learned
         resumed = False
         revert: dict[str, Any] | None = None
+        commit: dict[str, Any] | None = None
         if ev.resume and self.paused:
             resumed = True
             if self.last_learn is not None:
@@ -713,9 +731,17 @@ class LampLogic:
             self.hand_level = None
             self.dev_since = None
         elif ev.save and self.paused:  # the hand change stays: no revert later, no more question
+            if self.last_learn is not None:
+                commit = {**self.last_learn, "commit": True}
             self.last_learn = None
             self.ask_on, self.asked = False, True
         if self._daily_reset(now, wakes):  # (``hand_reset_at``: no revert, claims stay)
+            hl = self.hand_level
+            if hl is not None and (core.num(hl.get("bri")) or 0.0) <= 0.0:
+                # switched off by hand: the reset never switches it on; the running claims stay
+                # kept back until a new start and the lamp stays off (the base is "off")
+                self.off_hold = {self._hold_id(c) for c in self.claims.values() if c.has_level}
+                self.base = {"bri": 0.0}
             self.paused = False
             self.hand_open = False
             self.hand_sigs = set()
@@ -752,9 +778,14 @@ class LampLogic:
             k: v for k, v in self.ack.items() if k in {f"{c.key}" for c in self.claims.values()}
         }
         self.hand_sigs &= {c.sig for c in self.claims.values()}
+        self.off_hold &= {self._hold_id(c) for c in self.claims.values()}
         self.hand_yield &= self.hand_sigs
         if not self.paused:
             self.hand_open = False
+            if self.last_learn is not None and not resumed:
+                # the pause ended without a revert (room empty, daily reset, claims gone): the
+                # manager may forget what it kept for a revert
+                commit = {**self.last_learn, "commit": True}
             self.last_learn = None
             self.hand_t, self.ask_on, self.asked = None, False, False
         held = [c for c in self.claims.values() if c.has_level]
@@ -763,7 +794,7 @@ class LampLogic:
 
         active, win = self._arbitrate()
         if self.owned and not locked and prev is None:
-            lev = self._detect_hand(ev, wakes)
+            lev = self._detect_hand(ev, wakes, win)
             if lev is not None:
                 if win is not None and win.scene not in (None, ""):
                     learn = {
@@ -773,11 +804,11 @@ class LampLogic:
                         "lamp": self.cfg.lamp,
                         "level": lev,
                         # the first learn of a pause: the manager keeps what it had before
-                        "fresh": not self.paused,
+                        "fresh": self.last_learn is None,
                     }
                     self.last_learn = learn
                 self.hand_t, self.ask_on, self.asked = now, False, False
-                if not any(c.has_level for c in self.claims.values()):
+                if self.keep_owned or not any(c.has_level for c in self.claims.values()):
                     self.base = lev  # nothing holds the lamp: the hand level is the new base
                 self.hand_level, self.paused = lev, True
                 self.hand_empty = {**self.hand_empty, **self.empty_srcs}
@@ -832,6 +863,10 @@ class LampLogic:
             self.owned and self.hand_level is not None and any(self._suppressed(c) for c in held)
         ):  # the claims that hold the lamp are paused by the hand: keep the hand level
             target, why = self.hand_level, "hand"
+        elif self.owned and self.keep_owned:
+            # the lamp was on without us and a colour-only claim followed it: nothing to write back
+            self.owned = self.keep_owned = False
+            why = "base"
         elif self.owned:
             target, from_base = self.base or {"bri": 0.0}, True
             why = "base"
@@ -844,11 +879,15 @@ class LampLogic:
             if not self.owned:
                 self.base = self._snapshot(ev)
                 self.owned = True
+                self.keep_owned = use is not None and use.keep and why == "claim"
                 kb, _ = self._read(ev)
                 if kb is not None:
                     self.fader.cur = kb
                 self.fader.held, self.fader.ramp, self.cur_level = None, None, None
             data = self._write(ev, target, use, wakes, starting)
+            if why in ("claim", "preview") or why.startswith("central"):
+                if use is None or not use.keep:
+                    self.keep_owned = False
             if from_base and self.fader.ramp is None:
                 self.owned = False  # back at the base: the lamp is not ours any more
             owner = use.owner if use is not None else "central" if why.startswith("central") else ""
@@ -878,7 +917,7 @@ class LampLogic:
             why=why,
             args=args,
             status=status,
-            learn=learn if learn is not None else revert,
+            learn=learn if learn is not None else revert if revert is not None else commit,
             wake=wake,
             resumed=resumed,
             ask=self.ask_on,
@@ -950,7 +989,9 @@ class LampLogic:
         if key != self._state_key:
             self._state_key, self.state_t = key, ev.now
 
-    def _detect_hand(self, ev: Ev, wakes: list[float]) -> dict[str, Any] | None:
+    def _detect_hand(
+        self, ev: Ev, wakes: list[float], win: Claim | None = None
+    ) -> dict[str, Any] | None:
         """A change at the lamp (read back vs. what we commanded) that stays for a few seconds:
         the new level, else None."""
         cfg, now = self.cfg, ev.now
@@ -966,6 +1007,19 @@ class LampLogic:
             self.dev_since = None  # no read-back, or a stale one (unchanged since the write)
             return None
         col = colour_of_state(s) if s is not None else None
+        if (
+            win is not None
+            and win.keep
+            and rb > cfg.hand_tol
+            and self.exp_bri > 0
+            and abs(rb - self.exp_bri) > cfg.hand_tol
+        ):
+            # a colour-only claim follows the brightness of the lamp: a change of it by hand is
+            # taken over silently (only the colour or switching off is a hand change)
+            self.exp_bri = rb
+            self.fader.cur = rb
+            if self.cur_level is not None:
+                self.cur_level = {**self.cur_level, "bri": rb}
         dev = abs(rb - self.exp_bri) > cfg.hand_tol or (
             rb > cfg.hand_tol and self.exp_bri > 0 and _col_dev(col, self.exp_col)
         )

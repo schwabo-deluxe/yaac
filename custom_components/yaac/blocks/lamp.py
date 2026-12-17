@@ -361,7 +361,7 @@ class Lamp(Block):
         self._dbg = {"res": res, "ev": ev}
         if res.resumed:
             self._events.append({"kind": "resume", "reverted": bool(res.learn)})
-        if res.learn is not None and not res.learn.get("revert"):
+        if res.learn is not None and not res.learn.get("revert") and not res.learn.get("commit"):
             self._events.append(
                 {
                     "kind": "learn",

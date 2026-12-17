@@ -6,7 +6,7 @@ with FakeClock."""
 from __future__ import annotations
 
 import zoneinfo
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -115,6 +115,44 @@ def test_clock_point_is_dst_safe() -> None:
         assert lg.step(sm.Ev(now=cal.at(day, (20, 1)), sunset=19.0)).claims == []
     finally:
         cal.SITE.tz = old
+
+
+def test_clock_point_after_midnight_belongs_to_the_next_day() -> None:
+    curve = [{"t": 0, "bri": 10, "ct": 2000}, {"at": "22:00", "bri": 40, "ct": 3000},
+             {"at": "00:30", "bri": 5, "ct": 2200}]  # fmt: skip
+    assert sm.check_scenes([tscene(curve, "sunset")]) == []
+    pts = sm.parse_scenes([tscene(curve, "sunset")])[1].lamps[LAMP]["curve"]
+    res = sm.resolve_curve(pts, DAY0, at_ts(19))  # sunset 19:00
+    assert [p["t"] for p in res] == [0.0, 180.0, 330.0]  # 00:30 is 5.5 h after 19:00
+    lg = mgr_of([tscene(curve, "sunset")])
+    assert bri_at(lg, at_ts(23), sunset=19.0) == 26.0  # on the way down from 40 to 5 (not clamped)
+    day2 = DAY0 + timedelta(days=1)
+    assert lg.step(sm.Ev(now=at_ts(0, 31, day2), sunset=19.0)).claims == []  # over after 00:30
+    # a step back of less than 12 h is still a clamp, and unsorted clock points are rejected
+    assert sm.check_scenes([tscene([{"at": "21:00", "bri": 1}, {"at": "20:00", "bri": 1}])]) != []
+    assert sm.check_scenes([tscene([{"at": "22:00", "bri": 1}, {"at": "00:30", "bri": 1},
+                                    {"at": "00:10", "bri": 1}])]) != []  # fmt: skip
+
+
+def test_keep_segment_between_different_colour_modes_wakes_in_colour_steps() -> None:
+    curve = [{"t": M0 - 10, "bri": "keep", "ct": 2000},
+             {"t": M0 + 110, "bri": "keep", "rgb": [255, 100, 0]},
+             {"t": M0 + 120, "bri": 10}]  # fmt: skip
+    lg = mgr_of([tscene(curve)])
+    out = lg.step(sm.Ev(now=T0))
+    assert out.wake is not None and out.wake < 600.0  # not an hourly wake
+
+
+def test_learned_time_colour_holds_in_a_colour_only_segment_too() -> None:
+    lg = mgr_of([tscene(KEEP_CURVE)])
+    sc = lg.cfg.scenes[1]
+    lg.t_learned = {"1": {LAMP: {"sig": sm.time_sig(sc.lamps[LAMP]), "scale": 2.0,
+                                 "col": {"ct": 2700}}}}  # fmt: skip
+    out = lg.step(sm.Ev(now=T0))
+    c = out.claims[0]
+    assert c["keep_bri"] is True and c["level"] == {"ct": 2700}
+    out = lg.step(sm.Ev(now=T0 + 31 * 60 + 30))  # the numeric segment has the same colour
+    assert out.claims[0]["level"]["ct"] == 2700
 
 
 def test_checks_for_clock_points() -> None:
@@ -263,24 +301,58 @@ def test_trigger_scene_waits_for_the_first_rising_edge_in_the_window() -> None:
     assert lg.step(sm.Ev(now=t + 3600 + 1801, start=True)).claims == []  # curve over
 
 
-def test_trigger_first_run_true_is_no_edge_and_the_window_is_checked() -> None:
+def test_trigger_start_true_at_the_first_run_inside_the_window_starts() -> None:
     lg = trig_logic(window={"from": "04:00", "to": "07:00"})
-    assert lg.step(sm.Ev(now=at_ts(5), start=True)).claims == []  # already true at the start
-    lg.step(sm.Ev(now=at_ts(5, 1), start=False))
-    assert lg.step(sm.Ev(now=at_ts(7, 5), start=True)).claims == []  # after the window
-    lg.step(sm.Ev(now=at_ts(7, 6), start=False))
-    assert lg.step(sm.Ev(now=at_ts(3, 5, DAY0), start=True)).claims == []  # before it
-    lg.step(sm.Ev(now=at_ts(3, 6), start=False))
-    assert lg.step(sm.Ev(now=at_ts(4, 30), start=True)).claims != []  # inside (clock jumped back)
+    assert lg.step(sm.Ev(now=at_ts(5), start=True)).claims != []  # level-triggered, once per day
 
 
-def test_trigger_window_until_sun_uses_the_sun_input() -> None:
-    lg = trig_logic(window={"from": "04:00", "to": "sun"})
-    kw = {"sunset": 7.5}  # the SUN input wired to the sunrise: 07:30
-    lg.step(sm.Ev(now=at_ts(7, 31), start=False, **kw))
+def test_trigger_window_is_checked_and_nothing_is_consumed_outside() -> None:
+    lg = trig_logic(window={"from": "04:00", "to": "07:00"})
+    assert lg.step(sm.Ev(now=at_ts(3, 5), start=True)).claims == []  # before the window
+    assert lg.step(sm.Ev(now=at_ts(7, 5), start=True)).claims == []  # after it
+    lg2 = trig_logic(window={"from": "04:00", "to": "07:00"})
+    # START is already true when the window opens: that is the start (not consumed before)
+    assert lg2.step(sm.Ev(now=at_ts(3, 59), start=True)).claims == []
+    out = lg2.step(sm.Ev(now=at_ts(4, 0), start=True))
+    assert out.claims != [] and out.claims[0]["ts"] == at_ts(4, 0)
+
+
+def test_trigger_edge_while_the_gate_or_en_blocks_is_not_consumed() -> None:
+    scenes = [tscene(TRIG, "trigger")]
+    lg = sm.MgrLogic(sm.Cfg(scenes=sm.parse_scenes(scenes), time_gate="house"))
+    away = {"known": True, "mode": "away", "class": "away"}
+    t = at_ts(5)
+    assert lg.step(sm.Ev(now=t, start=True, house=away)).claims == []  # gate blocks: no run
+    assert lg.trig == {}
+    out = lg.step(sm.Ev(now=t + 60, start=True))  # present again, START still true
+    assert out.claims != [] and out.claims[0]["ts"] == t + 60
+
+
+def test_trigger_run_past_midnight_is_not_restarted_by_the_next_day() -> None:
+    curve = [{"t": 0, "bri": 10, "ct": 2000}, {"t": 120, "bri": 50, "ct": 3000}]
+    lg = mgr_of([tscene(curve, "trigger")])
+    t = at_ts(23)
+    assert lg.step(sm.Ev(now=t, start=True)).claims[0]["ts"] == t
+    # 00:30 the next day: the new local day, the run is still going (ends 01:00)
+    out = lg.step(sm.Ev(now=t + 5400, start=True))
+    assert out.claims != [] and out.claims[0]["ts"] == t
+    # after it ended the next day's start is a new run
+    out = lg.step(sm.Ev(now=t + 3 * 3600, start=True))
+    assert out.claims != [] and out.claims[0]["ts"] == t + 3 * 3600
+
+
+def test_trigger_window_until_sunrise_uses_the_rise_input_not_the_sunset() -> None:
+    lg = trig_logic(window={"from": "04:00", "to": "sunrise"})
+    kw = {"sunset": 21.0, "sunrise": 7.5}  # sunset input 21:00, sunrise 07:30
     assert lg.step(sm.Ev(now=at_ts(7, 32), start=True, **kw)).claims == []
-    lg.step(sm.Ev(now=at_ts(7, 33), start=False, **kw))
     assert lg.step(sm.Ev(now=at_ts(7, 20), start=True, **kw)).claims != []
+    lg = trig_logic(window={"from": "04:00", "to": "sun"})  # the old name is an alias
+    assert sm.parse_window({"from": "04:00", "to": "sun"}) == (240.0, "sunrise")
+    assert lg.step(sm.Ev(now=at_ts(7, 32), start=True, **kw)).claims == []
+    assert lg.step(sm.Ev(now=at_ts(6, 0), start=True, **kw)).claims != []
+    # without RISE the fallback is 07:00
+    lg = trig_logic(window={"from": "04:00", "to": "sunrise"})
+    assert lg.step(sm.Ev(now=at_ts(7, 10), start=True)).claims == []
 
 
 def test_trigger_once_per_day_and_again_the_next_day_and_en_gate() -> None:
@@ -372,32 +444,32 @@ def test_trigger_end_to_end_with_the_start_input_and_a_restart() -> None:
 HOLD = [{"t": M0 - 30, "bri": 15, "ct": 2000}, {"t": M0 + 20 * 60, "bri": 15, "ct": 2000}]
 
 
-def hand_rig(reset: float | None) -> Rig:
+def hand_rig(reset: float | None, hand_bri: float = 0.0) -> Rig:
     r = Rig(("time", mgr_of([tscene(HOLD)])))
     r.lamp = LampLogic(LampCfg(lamp=LAMP, up_s=0.0, down_s=0.0, hand_reset=reset))
     out = r.run()
     assert out.bri == 15
     r.show(15, 2000)
     r.run(dt=20.0)
-    r.hand(0)  # switched off by hand: not adopted, the time claim is paused
+    r.hand(hand_bri)  # off / dimmed by hand: not adopted, the time claim is paused
     assert r.lamp.paused is True
     return r
 
 
 def test_hand_pause_ends_at_the_reset_time_once_a_day() -> None:
-    r = hand_rig(22.0)
+    r = hand_rig(22.0, 30)  # changed to 30 % by hand
     out = r.run(dt=3600.0)  # 15:00 -> still paused
     assert out.hand is True
     out = r.run(dt=8 * 3600.0)  # past 22:00
-    assert out.hand is False and r.lamp.paused is False
-    assert out.bri == 15 or out.args.get("claim")  # the time claim holds the lamp again
-    r.show(0)
-    r.hand(0)  # a new hand change the same evening stays until the next reset
+    assert out.hand is False and r.lamp.paused is False and out.owner == "time:1"  # the claim again
+    r.show(15, 2000)
+    r.run(dt=20.0)
+    r.hand(40)  # a new hand change the same evening stays until the next reset
     assert r.lamp.paused is True
     out = r.run(dt=3600.0)
     assert out.hand is True
     out = r.run(dt=23 * 3600.0)  # next day 22:00 passed
-    assert out.hand is False
+    assert out.hand is False and out.owner == "time:1"
 
 
 def test_no_reset_without_the_parameter_and_a_restart_does_not_reset_early() -> None:
@@ -417,6 +489,97 @@ def test_hand_reset_param_checks_and_parse() -> None:
     assert Lamp.check_params({"lamp": "x", "hand_reset_at": ""}) == []
     assert Lamp.check_params({"lamp": "x", "hand_reset_at": "25:00"}) != []
     assert Lamp._reset_hours("04:30") == 4.5 and Lamp._reset_hours("") is None
+
+
+def test_daily_reset_keeps_a_lamp_switched_off_by_hand_off_until_a_new_start() -> None:
+    r = hand_rig(22.0)
+    out = r.run(dt=9 * 3600.0)  # 22:00 passed, the time claim (until the end of the window) runs
+    assert out.hand is False and out.bri == 0.0 and out.owner == ""
+    out = r.run(dt=3600.0)  # the claim changes nothing, the lamp stays off
+    assert out.bri == 0.0 and r.lamp.owned is False
+    # a new start of the scene (a new ts) holds the lamp again
+    later = r.t + 7200.0
+    r.mgrs["time"] = mgr_of([tscene([{"t": (later - MID) / 60.0 - 5, "bri": 20, "ct": 2000},
+                                     {"t": (later - MID) / 60.0 + 600, "bri": 20, "ct": 2000}])])  # fmt: skip
+    out = r.run(dt=7200.0)
+    assert out.bri == 20.0
+
+
+# -- 5. keep claims: ownership, hand changes, other claims -------------------------------------
+def rgb_state(on: bool, bri: float = 40) -> dict[str, Any]:
+    return {"on": on, "bri": bri if on else 0, "mode": "rgb", "ct": None, "hs": None,
+            "rgb": [255, 100, 0] if on else None}  # fmt: skip
+
+
+KEEP_RAW = {"src": "m", "source": "time1", "scene": 1, "kind": "time", "prio": 10.0,
+            "level": {"rgb": [255, 100, 0]}, "keep_bri": True, "ts": T0}  # fmt: skip
+
+
+def keep_lamp() -> LampLogic:
+    return LampLogic(LampCfg(lamp=LAMP, up_s=0.0, down_s=0.0))
+
+
+def test_keep_claim_end_releases_the_lamp_without_writing_the_base_back() -> None:
+    lg = keep_lamp()
+    out = lg.step(LampEv(now=T0, state=lev(True, 80), claims=[KEEP_RAW]))
+    assert out.owner == "m:1" and lg.owned and lg.keep_owned
+    first = out.data
+    out = lg.step(LampEv(now=T0 + 3600, state=rgb_state(True, 80), claims=[]))  # scene over
+    assert lg.owned is False and out.owner == "" and out.data == first  # (no new write)
+
+
+def test_keep_claim_end_after_the_user_dimmed_does_not_jump_back_to_the_old_level() -> None:
+    lg = keep_lamp()
+    first = lg.step(LampEv(now=T0, state=lev(True, 80), claims=[KEEP_RAW])).data
+    for k in range(1, 8):  # the user dims to 30 %: taken over silently
+        out = lg.step(LampEv(now=T0 + 10 * k, state=rgb_state(True, 30), claims=[KEEP_RAW]))
+    assert out.hand is False and out.ask is False and lg.paused is False
+    assert lg.exp_bri == 30.0
+    out = lg.step(LampEv(now=T0 + 300, state=rgb_state(True, 30), claims=[]))
+    assert lg.owned is False and out.data == first and lg.base != {"bri": 80.0}
+
+
+def test_hand_off_during_a_keep_claim_stays_off_when_the_claim_ends() -> None:
+    lg = keep_lamp()
+    lg.step(LampEv(now=T0, state=lev(True, 80), claims=[KEEP_RAW]))
+    for k in range(1, 9):
+        out = lg.step(LampEv(now=T0 + 10 * k, state=rgb_state(False), claims=[KEEP_RAW]))
+    assert out.hand is True and out.bri == 0.0 and lg.base == {"bri": 0.0}
+    off = out.data
+    out = lg.step(LampEv(now=T0 + 3600, state=rgb_state(False), claims=[]))
+    assert out.bri == 0.0 and lg.owned is False and out.data == off  # (nothing is written)
+
+
+def test_hand_off_during_a_keep_claim_is_not_undone_by_the_daily_reset() -> None:
+    lg = LampLogic(LampCfg(lamp=LAMP, up_s=0.0, down_s=0.0, hand_reset=22.0))
+    day = cal.local(T0).date()
+    t = cal.at(day, (12, 0))
+    raw = {**KEEP_RAW, "ts": t}
+    lg.step(LampEv(now=t, state=lev(True, 80), claims=[raw]))
+    lg.reset_done = cal.at(day, (4, 0))  # (the first run only notes the time)
+    for k in range(1, 9):
+        lg.step(LampEv(now=t + 10 * k, state=rgb_state(False), claims=[raw]))
+    assert lg.paused is True
+    out = lg.step(LampEv(now=cal.at(day, (22, 1)), state=rgb_state(False), claims=[raw]))
+    assert out.hand is False and out.bri == 0.0 and lg.owned is False
+
+
+def test_keep_claim_does_not_keep_a_lamp_that_another_claim_switched_on() -> None:
+    lg = keep_lamp()
+    auto = {"src": "m", "source": "auto", "scene": 2, "kind": "auto", "prio": 20.0,
+            "level": {"bri": 60}, "ts": T0}  # fmt: skip
+    out = lg.step(LampEv(now=T0, state=lev(False), claims=[auto, KEEP_RAW]))
+    assert out.owner == "m:2" and out.bri == 60.0
+    out = lg.step(LampEv(now=T0 + 30, state=lev(True, 60), claims=[auto, KEEP_RAW]))
+    assert out.owner == "m:2"
+    out = lg.step(LampEv(now=T0 + 600, state=lev(True, 60), claims=[KEEP_RAW]))  # motion over
+    assert out.bri == 0.0 and out.owner == ""  # back to the base (off), not kept on at 60 %
+    # a preview does not make the lamp "on without us" either
+    lg2 = keep_lamp()
+    lg2.set_preview({"bri": 50}, T0 + 10)
+    lg2.step(LampEv(now=T0, state=lev(False), claims=[KEEP_RAW]))
+    out = lg2.step(LampEv(now=T0 + 20, state=lev(True, 50), claims=[KEEP_RAW]))
+    assert out.bri == 0.0
 
 
 # -- helpers for the end-to-end tests ------------------------------------------------------------
@@ -459,9 +622,22 @@ def test_manager_params_accept_the_new_scene_forms() -> None:
                     "lamps": {"a": {"curve": [{"t": 0, "bri": "keep", "ct": 2000},
                                               {"t": 1, "bri": 10}]}}}]  # fmt: skip
     assert LightSceneMgr.check_params(mgr_params(scenes=sc)) == []
-    assert "START" in LightSceneMgr.inputs
+    assert "START" in LightSceneMgr.inputs and "RISE" in LightSceneMgr.inputs
 
 
 @pytest.mark.parametrize("hm", ["00:00", "23:59"])
 def test_clock_point_range(hm: str) -> None:
     assert sm.check_scenes([tscene([{"t": 0, "bri": 1}, {"at": hm, "bri": 1}], "sunset")]) == []
+
+
+def test_learn_list_from_several_lamps_is_processed_once_per_message() -> None:
+    mgr, _io, _clock = boot_ext(SCENES)
+    blk: Any = mgr.plans["room"].runtime.blocks["m"]
+    blk._in = lambda inp, name: inp.get(name)  # (the test feeds the port directly)
+    mine = f"{blk.plan_id}/{blk.id}"
+    a = {"src": mine, "scene": 1, "lamp": "a", "level": {"bri": 30.0}, "ts": 1.0}
+    b = {"src": mine, "scene": 1, "lamp": "b", "level": {"bri": 40.0}, "ts": 2.0}
+    assert blk._learn_msgs({"LEARN": [a, b]}) == [a, b]
+    assert blk._learn_msgs({"LEARN": [a, b]}) == []  # the same list again: nothing new
+    c = {**b, "level": {"bri": 50.0}, "ts": 3.0}
+    assert blk._learn_msgs({"LEARN": [a, c]}) == [c]
