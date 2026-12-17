@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
+import * as jsyaml from "js-yaml";
+import { dataText, setYaml } from "../src/model/data-text";
 import {
   addScene,
   applyState,
@@ -488,5 +490,22 @@ describe("start from the current level (bri null)", () => {
     expect(curveFromText(e, "0:5; 30:now").curve[1].bri).toBe(50);
     const off = setPointFromCurrent(on, 4, "a", false);
     expect((off.scenes[0].lamps.a as CurveEntry).curve[0].bri).toBe(50);
+  });
+});
+
+describe("parseSet with the dialog's text form", () => {
+  const scenes = [
+    { id: 1, name: "Kino", kind: "manual", lamps: { kuche_retro: { bri: 20, rgb: [100, 50, 255], up_s: 5, down_s: 10, yield: true } } },
+    { id: 2, name: "Party", kind: "manual", lamps: { kuche_retro: { bri: 70, period_s: 30, cycle: [{ rgb: [255, 0, 120] }, { rgb: [140, 0, 255] }] } } },
+  ];
+  afterEach(() => setYaml(null));
+  it("accepts auto_scene as dataText (YAML) and scenes as text", () => {
+    setYaml(jsyaml as never);
+    const auto = dataText({ present: 0, sleep: 0, away: 1 } as never);
+    expect(auto).toContain("\n");
+    const set = parseSet(dataText(scenes as never), auto);
+    expect(set).not.toBeNull();
+    expect(set!.scenes).toHaveLength(2);
+    expect(set!.auto_scene.away).toBe(1);
   });
 });

@@ -6,6 +6,7 @@
  */
 
 import { t } from "../i18n";
+import { parseData } from "./data-text";
 import type { Value } from "./types";
 
 export const LIGHT_SCENE_MGR = "LIGHT_SCENE_MGR";
@@ -107,11 +108,9 @@ function autoOf(a: unknown): AutoMap {
 }
 
 function safeJson(text: string): unknown {
-  try {
-    return text.trim() ? JSON.parse(text) : undefined;
-  } catch {
-    return null;
-  }
+  if (!text.trim()) return undefined;
+  const p = parseData(text); // JSON, or the YAML-like text the dialog shows for dicts (dataText)
+  return p.ok ? p.value : null;
 }
 
 /** Value of the `scenes` param (JSON-able). */
