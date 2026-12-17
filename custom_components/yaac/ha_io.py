@@ -297,6 +297,18 @@ class HassIO:
 
         self.hass.async_create_task(run(), eager_start=True)
 
+    def favorite_colors(self, entity_id: str, colours: list[dict[str, Any]]) -> None:
+        """Write the favourite colours of a light entity (entity registry option ``light`` /
+        ``favorite_colors``, the other light options stay); nothing for an unregistered entity."""
+        reg = er.async_get(self.hass)
+        entry = reg.async_get(entity_id)
+        if entry is None or not colours:
+            return
+        opts = dict(entry.options.get("light") or {})
+        if opts.get("favorite_colors") == colours:
+            return
+        reg.async_update_entity_options(entity_id, "light", {**opts, "favorite_colors": colours})
+
     async def _prices(self, req: pr.PriceRequest) -> tuple[list[tuple[float, float]], str] | None:
         """Raw ``(points, unit)``: ``auto`` picks the source from the platform of the entity
         (``tibber`` / ``nordpool`` = their actions, anything else = attributes)."""

@@ -422,6 +422,12 @@
       },
       "central_reset": {
         "name": "{name} Handpausen beenden"
+      },
+      "central_lamp_resume": {
+        "name": "{name} fortsetzen"
+      },
+      "central_lamp_save": {
+        "name": "{name} speichern"
       }
     },
     "select": {

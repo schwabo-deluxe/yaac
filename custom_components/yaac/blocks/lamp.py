@@ -6,6 +6,7 @@ The rules live in ``lamp_core``; this block wires them to ports, texts and retai
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, ClassVar
 
 from ..engine import calendar as cal
@@ -27,6 +28,8 @@ _WHY: dict[str, dict[str, str]] = {
         "base": "No claim left: back to the state before",
         "hand": "Changed by hand: kept until the room is empty",
         "idle": "No claim: the lamp is not driven",
+        "resume_claim": "Resumed: {claim} (priority {prio:g})",
+        "resume_base": "Resumed: no claim left, back to the state before",
     },
     "de": {
         "lock": "Zentrale Sperre: die Lampe ändert sich nicht",
@@ -37,6 +40,8 @@ _WHY: dict[str, dict[str, str]] = {
         "base": "Kein Anspruch mehr: zurück auf den Zustand davor",
         "hand": "Von Hand geändert: bleibt, bis der Raum leer ist",
         "idle": "Kein Anspruch: die Lampe wird nicht gesteuert",
+        "resume_claim": "Fortgesetzt: {claim} (Priorität {prio:g})",
+        "resume_base": "Fortgesetzt: kein Anspruch mehr, zurück auf den Zustand davor",
     },
 }
 
@@ -52,7 +57,7 @@ class Lamp(Block):
     retain = True
     events = True
     central = CentralCaps("lamp", frozenset({"claims", "lock", "off", "on"}))
-    hidden_ports: ClassVar[tuple[str, ...]] = ("_central",)
+    hidden_ports: ClassVar[tuple[str, ...]] = ("_central", "_ha")
     debug_kind: ClassVar[str | None] = "lamp"
     debug_coarse: ClassVar[frozenset[str]] = frozenset({"BRI"})
     debug_fields: ClassVar[dict[str, dict[str, Any]]] = {
@@ -72,7 +77,10 @@ class Lamp(Block):
         "STATE": D,
         "ACT": R,
         "EN": B,
+        "RESUME": B,
+        "SAVE": B,
         "_central": D,
+        "_ha": D,
     }
     input_defaults: ClassVar[dict[str, Any]] = {"EN": True}
     outputs: ClassVar[dict[str, PortType]] = {
@@ -80,6 +88,7 @@ class Lamp(Block):
         "BRI": R,
         "ON": B,
         "HAND": B,
+        "ASK": B,
         "OWNER": T,
         "WHY": T,
         "LEARN": D,
@@ -96,6 +105,10 @@ class Lamp(Block):
         "fade_step_s": 0.5,
         "hand_tol_pct": 5.0,
         "hand_settle_s": 10.0,
+        "hand_ask_s": 60.0,
+        "recent_colors": True,
+        "recent_min_s": 900.0,
+        "expose": True,
         "lang": "en",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
@@ -129,7 +142,39 @@ class Lamp(Block):
             "min": 0,
             "desc": "no hand detection this long after a write",
         },
+        "hand_ask_s": {
+            "unit": "s",
+            "min": 0,
+            "desc": "ASK goes true when the last hand change is this old (0 = never)",
+        },
+        "recent_colors": {
+            "kind": "bool",
+            "desc": "remember the colours that stayed on the lamp and offer them as the "
+            "favourite colours of the light entity in Home Assistant (needs entity)",
+        },
+        "recent_min_s": {
+            "unit": "s",
+            "min": 0,
+            "desc": "a colour must stay unchanged and on this long to be remembered",
+        },
+        "expose": {
+            "kind": "bool",
+            "desc": "offer the buttons Resume (ends the hand pause) and Save (keeps the hand "
+            "change) to Home Assistant",
+        },
         "lang": {"options": list(LANGS), "desc": "language of WHY"},
+        "RESUME": {
+            "desc": "rising edge ends the hand pause: the lamp fades to the winning claim again "
+            "and what the pause learned is dropped"
+        },
+        "SAVE": {
+            "desc": "rising edge keeps the hand change: it stays learned and the question ASK "
+            "ends; the hand pause goes on as before"
+        },
+        "ASK": {
+            "desc": "true while a hand pause is on and the last hand change is hand_ask_s old "
+            "and not yet answered (wire to the TRIG of an ASK block)"
+        },
         "STATE": {"desc": "state of the lamp (IN_LIGHT bundle)"},
         "ACT": {"unit": "%", "min": 0, "max": 100},
     }
@@ -140,6 +185,12 @@ class Lamp(Block):
         self._learn: dict[str, Any] | None = None
         self._dbg: dict[str, Any] | None = None
         self._events: list[dict[str, Any]] = []
+        self._resume_prev: dict[str, bool] = {}
+        self._ha_seen: dict[str, Any] = {}
+        self._ha_init = False
+        #: set by the manager: called with the favourite colours (HA form) when they change
+        self.on_favorites: Callable[[list[dict[str, Any]]], None] | None = None
+        self._fav_sent: list[dict[str, Any]] | None = None
 
     def _cfg(self) -> core.Cfg:
         p = {**type(self).params, **self.p}
@@ -158,6 +209,9 @@ class Lamp(Block):
             fade_step=min(max(f("fade_step_s"), 0.2), 5.0),
             hand_tol=f("hand_tol_pct"),
             hand_settle=f("hand_settle_s"),
+            hand_ask=f("hand_ask_s"),
+            recent=p.get("recent_colors") is not False,
+            recent_min=f("recent_min_s"),
         )
 
     def update_params(self, params: dict[str, Any]) -> None:
@@ -173,7 +227,7 @@ class Lamp(Block):
         ent = str(p.get("entity") or "").strip()
         if ent and not ent.startswith("light."):
             out.append("entity must be a light entity (light.*)")
-        for k in ("up_s", "down_s", "hand_tol_pct", "hand_settle_s"):
+        for k in ("up_s", "down_s", "hand_tol_pct", "hand_settle_s", "hand_ask_s", "recent_min_s"):
             v = lcore.num(p.get(k))
             if v is None or v < 0:
                 out.append(f"{k} must be a number >= 0")
@@ -198,6 +252,38 @@ class Lamp(Block):
         lg = self.logic
         return {"owner": lg.owner, "hand": lg.paused, "claims": len(lg.claims)}
 
+    # -- recent colours --
+    def favorite_colors(self) -> list[dict[str, Any]]:
+        """The remembered colours, newest first (empty when the feature is off)."""
+        return list(self.logic.recent.colours) if self.logic.cfg.recent else []
+
+    def _favorites(self) -> None:
+        cols = self.favorite_colors()
+        if cols and cols != self._fav_sent:
+            self._fav_sent = cols
+            if self.on_favorites is not None:
+                self.on_favorites(cols)
+
+    # -- resume --
+    def _edges(self, inp: Inputs) -> tuple[bool, bool]:
+        """(resume, save): a rising edge of ``RESUME`` / ``SAVE`` (the value of the first run is
+        no edge) or a press of the Home Assistant button (``_ha`` = {"resume": counter, "save":
+        counter}, a new counter is a press)."""
+        ha = inp.get("_ha")
+        out: list[bool] = []
+        for name in ("resume", "save"):
+            port = name.upper()
+            cur = inp.get(port) is True if port in self.wired_inputs else False
+            was = self._resume_prev.get(name, cur)
+            self._resume_prev[name] = cur
+            seq = ha.get(name) if isinstance(ha, dict) else None
+            pressed = self._ha_init and seq is not None and seq != self._ha_seen.get(name)
+            if seq is not None:
+                self._ha_seen[name] = seq
+            out.append((cur and not was) or pressed)
+        self._ha_init = True  # (a counter left over from before a restart is no press)
+        return out[0], out[1]
+
     # -- run --
     def execute(self, inp: Inputs, dt: float) -> Outputs:
         raw = inp.get("_central")
@@ -212,6 +298,7 @@ class Lamp(Block):
                 if isinstance(c, dict) and str(c.get("lamp") or mine) == mine
             ]
             central = {k: raw.get(k) is True for k in ("lock", "off", "on")}
+        resume, save = self._edges(inp)
         ev = core.Ev(
             now=cal.wall(self.clock),
             state=inp.get("STATE") if "STATE" in self.wired_inputs else None,
@@ -219,8 +306,11 @@ class Lamp(Block):
             claims=claims,
             central=central,
             en=inp.get("EN") is not False,
+            resume=resume,
+            save=save,
         )
         res = self.logic.step(ev)
+        self._favorites()
         if res.wake is not None:
             self.schedule(res.wake)
         self.fired = False
@@ -228,9 +318,14 @@ class Lamp(Block):
             self._learn = {**res.learn, "ts": ev.now}
             self.fired = True
         tx = _WHY.get(str(self.p.get("lang", "en")), _WHY["en"])
-        why = tx.get(res.why, res.why).format(**{"claim": "", "prio": 0.0, **res.args})
+        why_key = res.why
+        if res.resumed and why_key in ("claim", "base"):
+            why_key = "resume_claim" if why_key == "claim" else "resume_base"
+        why = tx.get(why_key, why_key).format(**{"claim": "", "prio": 0.0, **res.args})
         self._dbg = {"res": res, "ev": ev}
-        if res.learn is not None:
+        if res.resumed:
+            self._events.append({"kind": "resume", "reverted": bool(res.learn)})
+        if res.learn is not None and not res.learn.get("revert"):
             self._events.append(
                 {
                     "kind": "learn",
@@ -244,6 +339,7 @@ class Lamp(Block):
             "BRI": res.bri,
             "ON": res.on,
             "HAND": res.hand,
+            "ASK": res.ask,
             "OWNER": res.owner,
             "WHY": why,
             "LEARN": self._learn,

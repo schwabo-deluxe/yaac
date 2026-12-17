@@ -68,6 +68,12 @@
       },
       "central_reset": {
         "default": "mdi:hand-back-right-off"
+      },
+      "central_lamp_resume": {
+        "default": "mdi:play-circle-outline"
+      },
+      "central_lamp_save": {
+        "default": "mdi:content-save-outline"
       }
     },
     "select": {

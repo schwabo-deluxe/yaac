@@ -422,6 +422,12 @@
       },
       "central_reset": {
         "name": "{name} end manual pauses"
+      },
+      "central_lamp_resume": {
+        "name": "{name} resume"
+      },
+      "central_lamp_save": {
+        "name": "{name} save"
       }
     },
     "select": {

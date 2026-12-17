@@ -8589,13 +8589,16 @@
    "STATE": "State of the lamp (bundle of an IN_LIGHT), for the base state and the hand detection",
    "ACT": "Read-back brightness in percent (instead of STATE)",
    "EN": "Off: the lamp does not change",
+   "RESUME": "A rising edge ends the hand pause: the lamp fades to the winning claim again (scene, time curve value or the state before) and the hand change is not learned",
+   "SAVE": "A rising edge keeps the hand change (it stays learned) and ends the question at ASK; the hand pause goes on",
    "OUT": "light.turn_on data for an OUT_DATA block (brightness, colour, transition)",
    "BRI": "Brightness the block commanded, in percent",
    "ON": "The commanded brightness is above 0",
    "HAND": "A change at the lamp pauses the automatic claims",
+   "ASK": "True when a hand pause is on and the last hand change is hand_ask_s old and not answered: wire it to TRIG of an ASK block",
    "OWNER": "Who holds the lamp: plan/block:scene of the winning claim",
    "WHY": "Reason for the current light in words",
-   "LEARN": "A change at the lamp during a scene: {src, source, scene, lamp, level}, wire it to LEARN of the scene manager",
+   "LEARN": "A change at the lamp during a scene: {src, source, scene, lamp, level}, wire it to LEARN of the scene manager. RESUME sends the same message again with revert: true",
    "STATUS": "Status bundle: owner, priority, claims, hand, lock, base",
    "title": "Name of the lamp in lists",
    "lamp": "Lamp id, unique over all plans (the scene managers address it)",
@@ -8606,6 +8609,10 @@
    "fade_step_s": "Steps mode: shortest time between two steps in seconds (0.2 to 5)",
    "hand_tol_pct": "Read-back deviation in percent that counts as a change at the lamp",
    "hand_settle_s": "No hand detection this many seconds after a write",
+   "hand_ask_s": "ASK goes true when the last hand change is this many seconds old (0 = never)",
+   "recent_colors": "Remember the colours that stayed on the lamp and offer them as the favourite colours of the light entity in Home Assistant (needs entity)",
+   "recent_min_s": "A colour must stay unchanged and on this many seconds to be remembered",
+   "expose": "Offer the buttons Resume and Save to Home Assistant (like the RESUME and SAVE inputs)",
    "lang": "Language of WHY"
   },
   "i18n": {
@@ -8616,13 +8623,16 @@
      "STATE": "Zustand der Lampe (Bündel eines IN_LIGHT) für Basiszustand und Handerkennung",
      "ACT": "Rückgemeldete Helligkeit in Prozent (statt STATE)",
      "EN": "Aus: die Lampe ändert sich nicht",
+     "RESUME": "Eine steigende Flanke beendet die Handpause: die Lampe blendet wieder auf den gewinnenden Anspruch (Szene, Wert der Zeitkurve oder den Zustand davor) und die Handänderung wird nicht gelernt",
+     "SAVE": "Eine steigende Flanke behält die Handänderung (sie bleibt gelernt) und beendet die Frage an ASK; die Handpause läuft weiter",
      "OUT": "light.turn_on-Daten für einen OUT_DATA-Baustein (Helligkeit, Farbe, Übergang)",
      "BRI": "Vom Baustein befohlene Helligkeit in Prozent",
      "ON": "Die befohlene Helligkeit ist größer als 0",
      "HAND": "Eine Änderung an der Lampe pausiert die automatischen Ansprüche",
+     "ASK": "Wahr, wenn eine Handpause läuft, die letzte Handänderung hand_ask_s alt und unbeantwortet ist: an TRIG eines ASK-Bausteins verdrahten",
      "OWNER": "Wer die Lampe hält: Plan/Baustein:Szene des gewinnenden Anspruchs",
      "WHY": "Grund für das aktuelle Licht in Worten",
-     "LEARN": "Eine Änderung an der Lampe während einer Szene: {src, source, scene, lamp, level}, an LEARN des Szenenmanagers verdrahten",
+     "LEARN": "Eine Änderung an der Lampe während einer Szene: {src, source, scene, lamp, level}, an LEARN des Szenenmanagers verdrahten. RESUME sendet dieselbe Meldung nochmals mit revert: true",
      "STATUS": "Statusbündel: Besitzer, Priorität, Ansprüche, Hand, Sperre, Basis",
      "title": "Name der Lampe in Listen",
      "lamp": "Lampen-ID, über alle Pläne eindeutig (die Szenenmanager sprechen sie an)",
@@ -8633,6 +8643,10 @@
      "fade_step_s": "Schrittmodus: kürzester Abstand zwischen zwei Schritten in Sekunden (0,2 bis 5)",
      "hand_tol_pct": "Abweichung der Rückmeldung in Prozent, die als Änderung an der Lampe gilt",
      "hand_settle_s": "So viele Sekunden nach einem Schreiben keine Handerkennung",
+     "hand_ask_s": "ASK wird wahr, wenn die letzte Handänderung so viele Sekunden alt ist (0 = nie)",
+     "recent_colors": "Farben merken, die auf der Lampe geblieben sind, und sie als Lieblingsfarben der Licht-Entität in Home Assistant anbieten (braucht entity)",
+     "recent_min_s": "Eine Farbe muss so viele Sekunden unverändert und an bleiben, um gemerkt zu werden",
+     "expose": "Die Knöpfe Fortsetzen und Speichern in Home Assistant anbieten (wie die Eingänge RESUME und SAVE)",
      "lang": "Sprache von WHY"
     }
    }
@@ -8640,13 +8654,16 @@
   "inputs": {
    "STATE": "DATA",
    "ACT": "REAL",
-   "EN": "BOOL"
+   "EN": "BOOL",
+   "RESUME": "BOOL",
+   "SAVE": "BOOL"
   },
   "outputs": {
    "OUT": "DATA",
    "BRI": "REAL",
    "ON": "BOOL",
    "HAND": "BOOL",
+   "ASK": "BOOL",
    "OWNER": "TEXT",
    "WHY": "TEXT",
    "LEARN": "DATA",
@@ -8662,6 +8679,10 @@
    "fade_step_s": 0.5,
    "hand_tol_pct": 5.0,
    "hand_settle_s": 10.0,
+   "hand_ask_s": 60.0,
+   "recent_colors": true,
+   "recent_min_s": 900.0,
+   "expose": true,
    "lang": "en"
   },
   "input_defaults": {
@@ -8675,6 +8696,15 @@
     "unit": "%",
     "min": 0,
     "max": 100
+   },
+   "RESUME": {
+    "desc": "rising edge ends the hand pause: the lamp fades to the winning claim again and what the pause learned is dropped"
+   },
+   "SAVE": {
+    "desc": "rising edge keeps the hand change: it stays learned and the question ASK ends; the hand pause goes on as before"
+   },
+   "ASK": {
+    "desc": "true while a hand pause is on and the last hand change is hand_ask_s old and not yet answered (wire to the TRIG of an ASK block)"
    },
    "title": {
     "desc": "name of the lamp in lists"
@@ -8717,6 +8747,24 @@
     "unit": "s",
     "min": 0,
     "desc": "no hand detection this long after a write"
+   },
+   "hand_ask_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "ASK goes true when the last hand change is this old (0 = never)"
+   },
+   "recent_colors": {
+    "kind": "bool",
+    "desc": "remember the colours that stayed on the lamp and offer them as the favourite colours of the light entity in Home Assistant (needs entity)"
+   },
+   "recent_min_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "a colour must stay unchanged and on this long to be remembered"
+   },
+   "expose": {
+    "kind": "bool",
+    "desc": "offer the buttons Resume (ends the hand pause) and Save (keeps the hand change) to Home Assistant"
    },
    "lang": {
     "options": [

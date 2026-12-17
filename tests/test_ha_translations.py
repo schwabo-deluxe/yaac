@@ -73,6 +73,8 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
         "central_auto",
         "central_shade_now",
         "central_reset",
+        "central_lamp_resume",
+        "central_lamp_save",
     }
     used["select"] = set(re.findall(r'_attr_translation_key = "(\w+)"', _code()["select"]))
     assert used["select"] == {"block_select"}
@@ -98,6 +100,8 @@ def test_every_entity_name_and_icon_has_a_text() -> None:
             "central_auto",
             "central_shade_now",
             "central_reset",
+            "central_lamp_resume",
+            "central_lamp_save",
         },
         "select": {"block_select"},
     }

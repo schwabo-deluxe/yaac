@@ -100,23 +100,36 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "When the hand pause starts while a claim with a scene was active, **LEARN** carries `{src, source, scene, lamp, level}` (`level` is the new brightness and colour). Wire it to **LEARN** of the [[LIGHT_SCENE_MGR]] that sent the claim: it stores the level as the scene's level for this lamp.",
             },
             {
+                "title": "Resume",
+                "text": "After a short change by hand during a scene the scene keeps running in the background. A rising edge at **RESUME** (or the button *Resume* of the lamp in Home Assistant, offered unless `expose` is off) ends the hand pause at once: the claims that were held back count again and the lamp fades, with its normal fade times, to the claim that wins now: the manual scene, the automatic scene, the current value of the time curve, or the state from before if no claim is left. The claims are not released (unlike a room that is empty). Without a hand pause nothing happens.\n\nQuestion on the phone: once the last hand change is `hand_ask_s` old (default 60 s, so short colour changes while searching restart the timer; 0 = never) and a claim still holds the lamp, **ASK** goes true (one edge per hand change, false again on resume, save or the end of the pause). Wire **ASK** to **TRIG** of an [[ASK]] block with the buttons *Resume* and *Save*, **YES** (or the button for resume) to **RESUME** and the other to **SAVE**. **SAVE** keeps the hand change: it stays learned, a later **RESUME** no longer takes it back, **ASK** ends and the hand pause goes on as before. No answer changes nothing. With `expose` the lamp also has the button *Save* in Home Assistant.\n\nThe hand change is not kept: if the pause had sent a message at **LEARN**, **LEARN** sends the same `{src, source, scene, lamp, level}` again with `revert` = true. The [[LIGHT_SCENE_MGR]] then brings back what it had before that change: the level of the scene and lamp that existed before (or none), and for a time scene the factor and colour of the current window and the stored factor. Without a wire at **LEARN** nothing more happens. If the hand changed several times in one pause, only the first change is taken back.",
+            },
+            {
+                "title": "Recent colours",
+                "text": "With `recent_colors` (default on) and a light `entity` the lamp remembers every colour that stayed unchanged and on for at least `recent_min_s` (default 900 s = 15 min), whoever set it: hand, scene or program. The brightness is ignored. A change of colour restarts the timer, an off lamp or one without a colour (brightness only) resets it. Newest first, at most 8; colours that differ by less than 20 K (colour temperature), 3 degrees hue and 3 % saturation (hs) or 8 per channel (rgb) are the same and are merged. The list is retained. Whenever it changes it is written as the favourite colours of the light entity in Home Assistant (all 8 circles of the colour dialog; the fixed defaults are replaced, other options of the entity stay). Nothing is written while the list is empty or when the entity is not in the entity registry.",
+            },
+            {
                 "title": "Fading",
                 "text": "`fade_mode` `transition`: the lamp fades itself with the `transition` of the claim (`up_s` / `down_s`, else the defaults of the block). `steps`: the block ramps brightness and colour in small steps of at least `fade_step_s`, for lamps that shorten the transition.",
             },
         ],
         "example": [
             {
+                "title": "Question after a hand change",
+                "text": '`hand_ask_s` = 60. **ASK** to **TRIG** of an ASK block (`message` e.g. "Keep the light as it is?", `yes_label` Save, `no_label` Resume); **YES** to **SAVE**, **NO** to **RESUME**.',
+            },
+            {
                 "title": "One lamp in the living room plan",
                 "text": "`lamp` = `wz_stehleuchte`, **STATE** from an IN_LIGHT, **OUT** to an OUT_DATA with `light.turn_on`. A scene manager in another plan lists this block in its `targets` and has the lamp in its scenes: the lamp follows its claims.",
-            }
+            },
         ],
         "port_notes": {
             "OWNER": "`plan/block:scene` of the winning claim, empty when the lamp is not driven.",
-            "LEARN": "A message: the same change twice arrives once.",
+            "LEARN": "A message: the same change twice arrives once. A message with `revert` = true takes back the last learned change (after **RESUME**); `fresh` = true marks the first change of a pause.",
+            "RESUME": "Rising edge, like the Home Assistant button. The value at the start is no edge.",
         },
         "invalid": "An invalid **STATE** or **ACT** means no hand detection and no base state from the read-back. Malformed claims are ignored.",
         "start": "The base state, hand pause and the claim table are retained. After a restart the claims wait up to 30 s for the scene managers; if nobody delivers, they are dropped. A running fade does not survive a restart.",
-        "see": ["LIGHT_SCENE_MGR", "IN_LIGHT", "OUT_DATA", "LIGHT_CTRL"],
+        "see": ["LIGHT_SCENE_MGR", "IN_LIGHT", "OUT_DATA", "LIGHT_CTRL", "ASK"],
     },
     "LIGHT_SCENE_MGR": {
         "description": 'LIGHT_SCENE_MGR holds the scenes of a room or a group of rooms and decides which lamps get which level. It never writes a lamp: it sends one claim per lamp of the active scenes to the [[LAMP]] blocks listed in `targets` (any plan), over the central bus. Presence, house mode and brightness choose the automatic scene; a manual scene (select in Home Assistant, **SCENE**, **TAP**) wins where it has the lamp. A lamp that is not in the active scene gets no claim and stays as it is; "off" is an explicit `bri: 0`.',

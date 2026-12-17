@@ -100,23 +100,36 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "Beginnt die Handpause, während ein Anspruch mit Szene aktiv war, trägt **LEARN** `{src, source, scene, lamp, level}` (`level` ist die neue Helligkeit mit Farbe). An **LEARN** des [[LIGHT_SCENE_MGR]] verdrahten, der den Anspruch gesendet hat: er speichert den Wert als Wert der Szene für diese Lampe.",
             },
             {
+                "title": "Fortsetzen",
+                "text": "Nach einer kurzen Änderung von Hand während einer Szene läuft die Szene im Hintergrund weiter. Eine steigende Flanke an **RESUME** (oder der Knopf *Fortsetzen* der Lampe in Home Assistant, angeboten solange `expose` nicht aus ist) beendet die Handpause sofort: die zurückgehaltenen Ansprüche zählen wieder und die Lampe blendet mit ihren normalen Überblendzeiten auf den Anspruch, der jetzt gewinnt: die manuelle Szene, die Automatikszene, den aktuellen Wert der Zeitkurve oder, wenn kein Anspruch mehr da ist, den Zustand von vorher. Die Ansprüche werden dabei nicht freigegeben (anders als bei einem leeren Raum). Ohne Handpause passiert nichts.\n\nFrage aufs Handy: ist die letzte Handänderung `hand_ask_s` alt (Standard 60 s, kurze Farbwechsel beim Suchen starten den Zeitgeber neu; 0 = nie) und hält noch ein Anspruch die Lampe, wird **ASK** wahr (eine Flanke je Handänderung, wieder falsch bei Fortsetzen, Speichern oder am Ende der Pause). **ASK** an **TRIG** eines [[ASK]]-Bausteins mit den Knöpfen *Fortsetzen* und *Speichern* verdrahten, den Knopf für Fortsetzen an **RESUME**, den anderen an **SAVE**. **SAVE** behält die Handänderung: sie bleibt gelernt, ein späteres **RESUME** nimmt sie nicht mehr zurück, **ASK** endet und die Handpause läuft wie bisher weiter. Ohne Antwort ändert sich nichts. Mit `expose` hat die Lampe in Home Assistant auch den Knopf *Speichern*.\n\nDie Handänderung bleibt nicht erhalten: hatte die Pause eine Meldung an **LEARN** gesendet, sendet **LEARN** dieselbe `{src, source, scene, lamp, level}` nochmals mit `revert` = true. Der [[LIGHT_SCENE_MGR]] stellt dann wieder her, was er vor dieser Änderung hatte: den Wert von Szene und Lampe, der vorher galt (oder keinen), bei einer Zeitszene den Faktor und die Farbe des aktuellen Fensters und den gespeicherten Faktor. Ohne Leitung an **LEARN** passiert nichts weiter. Wurde in einer Pause mehrmals von Hand geändert, wird nur die erste Änderung zurückgenommen.",
+            },
+            {
+                "title": "Letzte Farben",
+                "text": "Mit `recent_colors` (Standard an) und einer Licht-`entity` merkt sich die Lampe jede Farbe, die mindestens `recent_min_s` (Standard 900 s = 15 min) unverändert und an geblieben ist, egal wer sie gesetzt hat: Hand, Szene oder Programm. Die Helligkeit zählt nicht. Ein Farbwechsel startet den Zeitgeber neu, eine ausgeschaltete Lampe oder eine ohne Farbe (nur Helligkeit) setzt ihn zurück. Neueste zuerst, höchstens 8; Farben, die sich um weniger als 20 K (Farbtemperatur), 3 Grad Farbton und 3 % Sättigung (hs) oder 8 je Kanal (rgb) unterscheiden, gelten als gleich und werden zusammengefasst. Die Liste wird gespeichert. Bei jeder Änderung wird sie als Lieblingsfarben der Licht-Entität in Home Assistant geschrieben (alle 8 Kreise des Farbdialogs; die festen Vorgaben werden ersetzt, andere Optionen der Entität bleiben). Solange die Liste leer ist oder die Entität nicht in der Entitätsregistrierung steht, wird nichts geschrieben.",
+            },
+            {
                 "title": "Überblenden",
                 "text": "`fade_mode` `transition`: die Lampe blendet selbst mit dem `transition` des Anspruchs (`up_s` / `down_s`, sonst die Standardwerte des Bausteins). `steps`: der Baustein fährt Helligkeit und Farbe in kleinen Schritten von mindestens `fade_step_s`, für Lampen, die den Übergang verkürzen.",
             },
         ],
         "example": [
             {
+                "title": "Frage nach einer Handänderung",
+                "text": '`hand_ask_s` = 60. **ASK** an **TRIG** eines ASK-Bausteins (`message` z. B. "Licht so lassen?", `yes_label` Speichern, `no_label` Fortsetzen); **YES** an **SAVE**, **NO** an **RESUME**.',
+            },
+            {
                 "title": "Eine Lampe im Wohnzimmerplan",
                 "text": "`lamp` = `wz_stehleuchte`, **STATE** von einem IN_LIGHT, **OUT** an einen OUT_DATA mit `light.turn_on`. Ein Szenenmanager in einem anderen Plan führt diesen Baustein in seinen `targets` und hat die Lampe in seinen Szenen: die Lampe folgt seinen Ansprüchen.",
-            }
+            },
         ],
         "port_notes": {
             "OWNER": "`Plan/Baustein:Szene` des gewinnenden Anspruchs, leer wenn die Lampe nicht gesteuert wird.",
-            "LEARN": "Eine Nachricht: dieselbe Änderung zweimal kommt einmal an.",
+            "LEARN": "Eine Nachricht: dieselbe Änderung zweimal kommt einmal an. Eine Meldung mit `revert` = true nimmt die zuletzt gelernte Änderung zurück (nach **RESUME**); `fresh` = true kennzeichnet die erste Änderung einer Pause.",
+            "RESUME": "Steigende Flanke, wie der Knopf in Home Assistant. Der Wert beim Start ist keine Flanke.",
         },
         "invalid": "Ein ungültiger **STATE** oder **ACT** heißt: keine Handerkennung und kein Basiszustand aus der Rückmeldung. Fehlerhafte Ansprüche werden ignoriert.",
         "start": "Basiszustand, Handpause und die Anspruchstabelle werden gespeichert. Nach einem Neustart warten die Ansprüche bis zu 30 s auf die Szenenmanager; liefert niemand, werden sie verworfen. Eine laufende Überblendung übersteht keinen Neustart.",
-        "see": ["LIGHT_SCENE_MGR", "IN_LIGHT", "OUT_DATA", "LIGHT_CTRL"],
+        "see": ["LIGHT_SCENE_MGR", "IN_LIGHT", "OUT_DATA", "LIGHT_CTRL", "ASK"],
     },
     "LIGHT_SCENE_MGR": {
         "description": 'LIGHT_SCENE_MGR hält die Szenen eines Raums oder mehrerer Räume und entscheidet, welche Lampen welchen Wert bekommen. Er schreibt nie eine Lampe: er sendet je Lampe der aktiven Szenen einen Anspruch über die zentrale Schiene an die in `targets` gelisteten [[LAMP]]-Bausteine (in beliebigen Plänen). Präsenz, Hausmodus und Helligkeit wählen die Automatikszene; eine manuelle Szene (Auswahl in Home Assistant, **SCENE**, **TAP**) gewinnt dort, wo sie die Lampe hat. Eine Lampe, die nicht in der aktiven Szene steht, bekommt keinen Anspruch und bleibt, wie sie ist; "aus" ist ausdrücklich `bri: 0`.',

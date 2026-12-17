@@ -40,6 +40,7 @@ from .light_colour import (
     same_colour,
     to_rgb,
 )
+from .recent_colours import DEFAULT_MIN_S, RecentColours, entry_of_state
 
 KINDS = ("manual", "auto", "time")
 #: claim kinds a hand pause suppresses
@@ -52,6 +53,10 @@ FADE_MODES = core.FADE_MODES
 RESTORE_GRACE_S = 30.0
 #: how far a colour read back may differ from the commanded one before it counts as a hand change
 COL_TOL = {"ct": 250.0, "hs": 12.0, "rgb": 40.0, "rgbww": 40.0}
+
+
+def num_or_none(v: Any) -> float | None:
+    return core.num(v)
 
 
 def _jsonable(level: dict[str, Any]) -> str:
@@ -354,6 +359,11 @@ class Cfg:
     fade_step: float = 0.5
     hand_tol: float = 5.0
     hand_settle: float = 10.0
+    #: seconds without a further hand change until ``ASK`` goes true (0 = never)
+    hand_ask: float = 60.0
+    #: remember the colours that stayed on the lamp for ``recent_min`` seconds
+    recent: bool = True
+    recent_min: float = DEFAULT_MIN_S
 
 
 @dataclass
@@ -367,6 +377,10 @@ class Ev:
     #: central ``{lock, off, on}`` (None = no central)
     central: dict[str, bool] | None = None
     en: bool = True
+    #: rising edge of ``RESUME`` / the Home Assistant button: end the hand pause at once
+    resume: bool = False
+    #: rising edge of ``SAVE`` / the Home Assistant button: the hand change is kept
+    save: bool = False
 
 
 @dataclass
@@ -381,6 +395,10 @@ class Out:
     status: dict[str, Any]
     learn: dict[str, Any] | None
     wake: float | None
+    #: the hand pause was ended by ``Ev.resume`` in this step
+    resumed: bool = False
+    #: the hand change has settled and nobody has answered yet (the ``ASK`` output)
+    ask: bool = False
 
 
 @dataclass
@@ -400,6 +418,14 @@ class LampLogic:
     #: the winner of the last hand change was a yielded manual claim: a new automatic claim may
     #: override it again although the hand pause is on
     hand_open: bool = False
+    #: the LEARN message of the hand change of the running pause (without ``ts``): ``resume``
+    #: sends it again with ``revert`` so the manager drops what it learned
+    last_learn: dict[str, Any] | None = None
+    #: time of the last hand change of the running pause; ``ask_on``: ``ASK`` is true;
+    #: ``asked``: ``ASK`` was raised (or answered with save) for that change
+    hand_t: float | None = None
+    ask_on: bool = False
+    asked: bool = False
     #: bus source -> ``t`` of its last ``room_empty`` claim, until the same source sends a new
     #: automatic claim with a level (the room is occupied again); survives the short claim
     empty_srcs: dict[str, float] = field(default_factory=dict)
@@ -412,6 +438,7 @@ class LampLogic:
     #: (sig, time) per claim: arrival time when the claim has no ``ts``
     arr: dict[tuple[str, str], tuple[str, float]] = field(default_factory=dict)
     fader: Fader = field(default_factory=Fader)
+    recent: RecentColours = field(default_factory=RecentColours)
     #: what we last commanded: brightness, colour, level
     exp_bri: float | None = None
     exp_col: Colour | None = None
@@ -448,6 +475,11 @@ class LampLogic:
             "hand_sigs": sorted(self.hand_sigs),
             "hand_yield": sorted(self.hand_yield),
             "hand_open": self.hand_open,
+            "last_learn": self.last_learn,
+            "recent": self.recent.get_state(),
+            "hand_t": self.hand_t,
+            "ask_on": self.ask_on,
+            "asked": self.asked,
             "empty_srcs": self.empty_srcs,
             "hand_empty": self.hand_empty,
             "ack": {f"{k}": v for k, v in self.ack.items()},
@@ -473,6 +505,16 @@ class LampLogic:
         hy = st.get("hand_yield")
         self.hand_yield = {s for s in hy if s in self.hand_sigs} if isinstance(hy, list) else set()
         self.hand_open = st.get("hand_open") is True and self.paused
+        self.recent.set_state(st.get("recent"))
+        self.hand_t = num_or_none(st.get("hand_t")) if self.paused else None
+        self.ask_on = st.get("ask_on") is True and self.paused
+        self.asked = st.get("asked") is True and self.paused
+        ll = st.get("last_learn")
+        self.last_learn = (
+            dict(ll)
+            if self.paused and isinstance(ll, dict) and core.level_from_data(ll.get("level"))
+            else None
+        )
         self.empty_srcs = _num_map(st.get("empty_srcs"))
         self.hand_empty = _num_map(st.get("hand_empty")) if self.paused else {}
         ack = st.get("ack")
@@ -561,10 +603,32 @@ class LampLogic:
             self.t0 = now
         self._take_claims(ev, wakes)
         self._track_state(ev)
+        if self.cfg.recent:
+            left = self.recent.observe(now, entry_of_state(ev.state), self.cfg.recent_min)
+            if left is not None:
+                wakes.append(left)
         learn: dict[str, Any] | None = None
         cen = ev.central or {}
         locked = cen.get("lock") is True or not ev.en
 
+        # RESUME ends the pause at once: every claim that was kept back counts again, the claims
+        # themselves stay (they are not released); the manager is told to drop what it learned
+        resumed = False
+        revert: dict[str, Any] | None = None
+        if ev.resume and self.paused:
+            resumed = True
+            if self.last_learn is not None:
+                revert = {**self.last_learn, "revert": True}
+            self.paused = False
+            self.hand_open = False
+            self.hand_sigs = set()
+            self.hand_yield = set()
+            self.hand_empty = {}
+            self.hand_level = None
+            self.dev_since = None
+        elif ev.save and self.paused:  # the hand change stays: no revert later, no more question
+            self.last_learn = None
+            self.ask_on, self.asked = False, True
         # the pause ends with a claim that says the room was empty
         for c in self.claims.values():
             if c.room_empty and self.ack.get(f"{c.key}") != c.t:
@@ -597,6 +661,8 @@ class LampLogic:
         self.hand_yield &= self.hand_sigs
         if not self.paused:
             self.hand_open = False
+            self.last_learn = None
+            self.hand_t, self.ask_on, self.asked = None, False, False
         held = [c for c in self.claims.values() if c.has_level]
         if not held:
             self.hand_level = None
@@ -612,7 +678,11 @@ class LampLogic:
                         "scene": win.scene,
                         "lamp": self.cfg.lamp,
                         "level": lev,
+                        # the first learn of a pause: the manager keeps what it had before
+                        "fresh": not self.paused,
                     }
+                    self.last_learn = learn
+                self.hand_t, self.ask_on, self.asked = now, False, False
                 if not any(c.has_level for c in self.claims.values()):
                     self.base = lev  # nothing holds the lamp: the hand level is the new base
                 self.hand_level, self.paused = lev, True
@@ -628,6 +698,19 @@ class LampLogic:
                 self.t_write, self.lag = now, 0.0
                 self.fader.adopt(lev)
                 active, win = self._arbitrate()
+
+        if (
+            self.paused
+            and self.hand_t is not None
+            and not self.asked
+            and self.cfg.hand_ask > 0
+            and any(c.has_level for c in self.claims.values())
+        ):
+            due = self.hand_t + self.cfg.hand_ask
+            if now >= due:
+                self.ask_on = self.asked = True
+            else:
+                wakes.append(due - now)
 
         why, args = "", {}
         target: dict[str, Any] | None = None
@@ -696,8 +779,10 @@ class LampLogic:
             why=why,
             args=args,
             status=status,
-            learn=learn,
+            learn=learn if learn is not None else revert,
             wake=wake,
+            resumed=resumed,
+            ask=self.ask_on,
         )
 
     def _take_claims(self, ev: Ev, wakes: list[float]) -> None:

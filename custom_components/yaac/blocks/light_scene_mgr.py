@@ -36,6 +36,7 @@ _WHY: dict[str, dict[str, str]] = {
         "end": "End input: manual scene ended",
         "learned": "Learned: {lamp} in scene {scene}",
         "learn_cleared": "Learned levels cleared",
+        "learn_reverted": "Resume: hand change at {lamp} in scene {scene} dropped",
         "learn_time": "Not adopted: hand change at {lamp} in time scene {scene}",
         "learned_time": "Time scene {scene}: {lamp} scaled to the hand level",
         "time": "Time scene {scene}",
@@ -57,6 +58,7 @@ _WHY: dict[str, dict[str, str]] = {
         "end": "Eingang END: manuelle Szene beendet",
         "learned": "Gelernt: {lamp} in Szene {scene}",
         "learn_cleared": "Gelernte Werte gelöscht",
+        "learn_reverted": "Fortsetzen: Handänderung an {lamp} in Szene {scene} verworfen",
         "learn_time": "Nicht übernommen: Handänderung an {lamp} in Zeitszene {scene}",
         "learned_time": "Zeitszene {scene}: {lamp} auf den Handwert skaliert",
         "time": "Zeitszene {scene}",
@@ -397,6 +399,14 @@ class LightSceneMgr(SelectHost, Block):
             )
         elif res.why == "learn_cleared":
             self._events.append({"kind": "learn_cleared"})
+        elif res.why == "learn_reverted":
+            self._events.append(
+                {
+                    "kind": "learn_reverted",
+                    "scene": res.args.get("scene"),
+                    "lamp": res.args.get("lamp"),
+                }
+            )
         return {"SCENE": float(res.scene), "WHY": why, "STATUS": res.status}
 
     # -- debug view --

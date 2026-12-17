@@ -23,6 +23,7 @@ from ..blocks.central_heat import CentralHeat
 from ..blocks.house import HouseMode
 from ..blocks.inout import Forecast, OutData, _EntityIn, _In, _Out
 from ..blocks.jumps import JumpIn, JumpOut
+from ..blocks.lamp import Lamp
 from ..blocks.light import LightCtrl
 from ..blocks.light_scene_mgr import LightSceneMgr
 from ..blocks.net import NetBlock
@@ -657,6 +658,11 @@ class Manager:
             self._start_poll(state, rt, spec.id, block)
         elif isinstance(block, Ask):
             self._start_ask(state, rt, spec.id, block)
+        elif isinstance(block, Lamp):
+            fav = getattr(self.io, "favorite_colors", None)
+            lamp_entity = str(spec.params.get("entity") or "").strip()
+            if fav is not None and lamp_entity.startswith("light."):
+                block.on_favorites = lambda colours, e=lamp_entity: fav(e, colours)
         elif isinstance(block, RefIn):
             # a channel delivers only new messages, not the last one again
             block.value = (
@@ -1322,6 +1328,19 @@ class Manager:
                         }
                     )
                     continue
+                if issubclass(cls, Lamp):  # the button Resume: end the hand pause of the lamp
+                    for func in ("resume", "save"):
+                        out.append(
+                            {
+                                "key": f"{plan.id}.{spec.id}.central_lamp_{func}",
+                                "plan_id": plan.id,
+                                "block_id": spec.id,
+                                "port": f"lamp_{func}",
+                                "type": "BUTTON",
+                                "name": str(spec.params.get("title") or plan.name or plan.id),
+                            }
+                        )
+                    continue
                 if issubclass(cls, LightCtrl | LightSceneMgr):  # the switch "light automatic" (EN)
                     out.append(
                         {
@@ -1359,6 +1378,8 @@ class Manager:
         """The state of a central switch or the last position (None: not running)."""
         if self._house_block(plan_id, block_id) is not None:
             return True
+        if self._lamp_block(plan_id, block_id) is not None:
+            return True
         light = self._light_block(plan_id, block_id)
         if light is not None:
             return light.ha_auto
@@ -1383,6 +1404,12 @@ class Manager:
         rt = state.runtime if state else None
         block = rt.blocks.get(block_id) if rt else None
         return block if isinstance(block, CentralHeat) and block_id not in rt.off else None  # type: ignore[union-attr]
+
+    def _lamp_block(self, plan_id: str, block_id: str) -> Lamp | None:
+        state = self.plans.get(plan_id)
+        rt = state.runtime if state else None
+        block = rt.blocks.get(block_id) if rt else None
+        return block if isinstance(block, Lamp) and block_id not in rt.off else None  # type: ignore[union-attr]
 
     def _light_block(self, plan_id: str, block_id: str) -> LightCtrl | LightSceneMgr | None:
         state = self.plans.get(plan_id)
@@ -1630,6 +1657,16 @@ class Manager:
             self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
             state.runtime.trigger = "select"
             state.runtime.set_hidden(block_id, SELECT_PORT, self._ha_seq)
+            return
+        if self._lamp_block(plan_id, block_id) is not None and state is not None:
+            assert state.runtime is not None
+            self._ha_seq = max(self._ha_seq + 1, int(wall(self.clock) * 1000))
+            state.runtime.trigger = "central"
+            now_ha = state.runtime.hidden(block_id, "_ha")
+            cur = dict(now_ha) if isinstance(now_ha, dict) else {}
+            state.runtime.set_hidden(
+                block_id, "_ha", {**cur, kind.removeprefix("lamp_"): self._ha_seq}
+            )
             return
         heat = self._heat_block(plan_id, block_id)
         if heat is not None and state is not None and state.runtime is not None:

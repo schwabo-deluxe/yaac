@@ -88,6 +88,10 @@ def num(v: Any) -> float | None:
     return core.num(v)
 
 
+def _copy(ent: dict[str, Any] | None) -> dict[str, Any] | None:
+    return json.loads(json.dumps(ent)) if ent is not None else None
+
+
 def is_id(v: Any) -> TypeGuard[int]:
     return isinstance(v, int) and not isinstance(v, bool) and v >= 1
 
@@ -529,6 +533,37 @@ def house_is_away(house: dict[str, Any]) -> bool:
     )
 
 
+def _clean_time_entry(ent: Any, key: str) -> dict[str, Any] | None:
+    """A retained time adaptation (``key`` ``sig`` = learned, ``ws`` = this window's) or None."""
+    if not isinstance(ent, dict):
+        return None
+    sc, v = num(ent.get("scale")), ent.get(key)
+    if sc is None or not (isinstance(v, str) if key == "sig" else num(v) is not None):
+        return None
+    col = core.level_from_data({"bri": 50, **(ent.get("col") or {})})
+    col = {k: x for k, x in (col or {}).items() if k in core.COLOR_KEYS}
+    return {key: v, "scale": sc, "col": col or None}
+
+
+def _clean_prev(ent: Any) -> dict[str, Any] | None:
+    """A retained ``learn_prev`` entry or None."""
+    if not isinstance(ent, dict):
+        return None
+    if ent.get("kind") == "level":
+        old = ent.get("old")
+        lev = core.level_from_data(old.get("level")) if isinstance(old, dict) else None
+        if isinstance(old, dict) and isinstance(old.get("sig"), str) and lev is not None:
+            return {"kind": "level", "old": {"sig": old["sig"], "level": lev}}
+        return {"kind": "level", "old": None}
+    if ent.get("kind") == "time":
+        return {
+            "kind": "time",
+            "adapt": _clean_time_entry(ent.get("adapt"), "ws"),
+            "learned": _clean_time_entry(ent.get("learned"), "sig"),
+        }
+    return None
+
+
 # -- the logic ----------------------------------------------------------------------------
 @dataclass
 class Cfg:
@@ -601,6 +636,10 @@ class MgrLogic:
     t_learned: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     #: time scenes: scene id (text) -> lamp -> {ws, scale, col} (valid in the window from ``ws``)
     t_adapt: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    #: scene id (text) -> lamp -> what the first hand change of the running hand pause replaced,
+    #: so ``RESUME`` of the lamp can drop it: ``{"kind": "level", "old": entry | None}`` or
+    #: ``{"kind": "time", "adapt": entry | None, "learned": entry | None}``
+    learn_prev: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     # not retained: edge memory
     _prev: dict[str, Any] = field(default_factory=dict)
     _why: str = ""
@@ -619,6 +658,7 @@ class MgrLogic:
             "learned": self.learned,
             "t_learned": self.t_learned,
             "t_adapt": self.t_adapt,
+            "learn_prev": self.learn_prev,
         }
 
     def set_state(self, st: Any) -> None:
@@ -655,20 +695,16 @@ class MgrLogic:
             raw = st.get(attr)
             for sid, lamps in (raw if isinstance(raw, dict) else {}).items():
                 for lamp, ent in (lamps if isinstance(lamps, dict) else {}).items():
-                    if not isinstance(ent, dict):
-                        continue
-                    sc, v = num(ent.get("scale")), ent.get(key)
-                    if sc is None or not (
-                        isinstance(v, str) if key == "sig" else num(v) is not None
-                    ):
-                        continue
-                    col = core.level_from_data({"bri": 50, **(ent.get("col") or {})})
-                    col = {k: x for k, x in (col or {}).items() if k in core.COLOR_KEYS}
-                    getattr(self, attr).setdefault(str(sid), {})[str(lamp)] = {
-                        key: v,
-                        "scale": sc,
-                        "col": col or None,
-                    }
+                    got = _clean_time_entry(ent, key)
+                    if got is not None:
+                        getattr(self, attr).setdefault(str(sid), {})[str(lamp)] = got
+        self.learn_prev = {}
+        raw = st.get("learn_prev")
+        for sid, lamps in (raw if isinstance(raw, dict) else {}).items():
+            for lamp, ent in (lamps if isinstance(lamps, dict) else {}).items():
+                got = _clean_prev(ent)
+                if got is not None:
+                    self.learn_prev.setdefault(str(sid), {})[str(lamp)] = got
 
     # -- helpers --------------------------------------------------------------------------
     def _time_adapt_of(self, sc: Scene, lamp: str, ws: float | None) -> dict[str, Any] | None:
@@ -718,6 +754,15 @@ class MgrLogic:
             if not self.t_learned[sid]:
                 del self.t_learned[sid]
 
+    def _prune_prev(self) -> None:
+        for sid in list(self.learn_prev):
+            sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
+            for lamp in list(self.learn_prev[sid]):
+                if sc is None or lamp not in sc.lamps:
+                    del self.learn_prev[sid][lamp]
+            if not self.learn_prev[sid]:
+                del self.learn_prev[sid]
+
     def _learn_time(
         self, sc: Scene, lamp: str, lev: dict[str, Any] | None, raw: TimeView, now: float
     ) -> bool:
@@ -748,6 +793,45 @@ class MgrLogic:
                 "sig": time_sig(sc.lamps[lamp]),
                 **ent,
             }
+        return True
+
+    def _keep_prev(self, sc: Scene, lamp: str, fresh: bool) -> None:
+        """Remember what a hand change is about to replace (the first one of a hand pause; later
+        ones keep the first), so ``_revert`` can bring it back."""
+        sid = str(sc.id)
+        if not fresh and lamp in self.learn_prev.get(sid, {}):
+            return
+        if sc.kind == "time":
+            ent: dict[str, Any] = {
+                "kind": "time",
+                "adapt": _copy(self.t_adapt.get(sid, {}).get(lamp)),
+                "learned": _copy(self.t_learned.get(sid, {}).get(lamp)),
+            }
+        else:
+            ent = {"kind": "level", "old": _copy(self.learned.get(sid, {}).get(lamp))}
+        self.learn_prev.setdefault(sid, {})[lamp] = ent
+
+    def _revert(self, sc: Scene, lamp: str) -> bool:
+        """Undo the hand change of the running pause: the learned level (or the time factor and
+        colour of this window and the stored factor) is what it was before; True if known."""
+        sid = str(sc.id)
+        prev = self.learn_prev.get(sid, {}).pop(lamp, None)
+        if not self.learn_prev.get(sid, True):
+            del self.learn_prev[sid]
+        if prev is None:
+            return False
+        stores: list[tuple[dict[str, dict[str, dict[str, Any]]], Any]] = (
+            [(self.t_adapt, prev["adapt"]), (self.t_learned, prev["learned"])]
+            if prev["kind"] == "time"
+            else [(self.learned, prev["old"])]
+        )
+        for store, old in stores:
+            if old is None:
+                store.get(sid, {}).pop(lamp, None)
+                if not store.get(sid, True):
+                    del store[sid]
+            else:
+                store.setdefault(sid, {})[lamp] = old
         return True
 
     def effective(self, sc: Scene, lamp: str) -> dict[str, Any]:
@@ -900,6 +984,7 @@ class MgrLogic:
             cfg.scenes, now, sun if sun is not None else cfg.sunset_fallback, sun is not None
         )
         self._prune_time(view)
+        self._prune_prev()
         if self.manual is not None and self.manual > 0 and self.manual not in cfg.scenes:
             self.manual = None
         if self.auto_on and self.auto_id not in cfg.scenes:
@@ -911,7 +996,13 @@ class MgrLogic:
             sc = cfg.scenes.get(sid) if is_id(sid) else None
             lamp = str(m.get("lamp") or "")
             lev = core.level_from_data(m.get("level"))
+            if m.get("revert") is True:  # RESUME of the lamp: the hand change is not kept
+                if sc is not None and self._revert(sc, lamp):
+                    why, args = "learn_reverted", {"scene": sc.name, "lamp": lamp}
+                continue
+            fresh = m.get("fresh") is not False  # (a message without the key counts as first)
             if sc is not None and sc.kind == "time":
+                self._keep_prev(sc, lamp, fresh)
                 if self._learn_time(sc, lamp, lev, view, now):
                     why, args = "learned_time", {"scene": sc.name, "lamp": lamp}
                 else:
@@ -919,6 +1010,7 @@ class MgrLogic:
             elif not cfg.learn:
                 continue
             elif sc is not None and lamp in sc.lamps and lev is not None:
+                self._keep_prev(sc, lamp, fresh)
                 self.learned.setdefault(str(sc.id), {})[lamp] = {
                     "sig": level_sig(sc.lamps[lamp]),
                     "level": lev,
@@ -926,6 +1018,7 @@ class MgrLogic:
                 why, args = "learned", {"scene": sc.name, "lamp": lamp}
         if ev.clear and (self.learned or self.t_learned or self.t_adapt):
             self.learned, self.t_learned, self.t_adapt = {}, {}, {}
+            self.learn_prev = {}
             why = "learn_cleared"
         for sid_req, lamp_req in ev.clear_some:
             if self._drop_learned(sid_req, lamp_req):
