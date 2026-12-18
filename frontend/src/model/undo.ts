@@ -43,3 +43,6 @@ export function redo<T>(u: Undo<T>): Undo<T> {
   if (!u.future.length) return u;
   return { past: [...u.past, u.present], present: u.future[0], future: u.future.slice(1), key: null, at: 0 };
 }
+
+/** True when the present state is not the ``saved`` one (undoing back to the saved state is clean again). */
+export const isDirty = <T>(u: Undo<T>, saved: T | null): boolean => saved !== null && u.present !== saved;

@@ -146,7 +146,7 @@ import {
   type Shape,
   uniqueSceneName,
 } from "../model/scenes";
-import { canRedo, canUndo, newUndo, pushUndo, redo, undo, type Undo } from "../model/undo";
+import { canRedo, canUndo, isDirty, newUndo, pushUndo, redo, undo, type Undo } from "../model/undo";
 import type { PlanData, Value } from "../model/types";
 
 /** "When does this scene run?": the kinds in plain words. */
@@ -282,6 +282,8 @@ export class YaacSceneWindow extends LitElement {
   /** Why the typed time of the picked point was not taken (for the point ``key``). */
   @state() private timeMsg: { key: string; field: "t" | "at"; text: string; bad: string } | null = null;
   @state() private saved = false;
+  /** The state that was loaded or saved last (the Save button shows a dot while the draft differs). */
+  private baseline: SceneSet | null = null;
   /** The shown time axis while it is automatic: kept as it is, only widened when a point leaves it (the ``Fit`` button resets it). */
   private frozen: { id: number; anchor: Anchor; range: Range } | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -328,6 +330,8 @@ export class YaacSceneWindow extends LitElement {
     input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     input[type="number"].wide { width: 9em; }
     input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--yaac-accent); }
+    input[type="checkbox"]:not(:checked) { appearance: none; border: 2px solid var(--yaac-muted); border-radius: 4px; background: var(--yaac-surface); }
+    .hint { min-height: 3em; }
     .stepper { display: inline-flex; align-items: center; gap: 3px; }
     .stepper input { width: 4.4em; text-align: center; }
     .stepper button { width: 32px; height: 32px; padding: 0; font-size: 16px; line-height: 1; }
@@ -346,10 +350,8 @@ export class YaacSceneWindow extends LitElement {
     button.flat { border-color: transparent; background: none; }
     button.danger { color: var(--yaac-error); }
     :is(button, input, select, .when, .sitem, circle):focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: 1px; }
-    .seg { display: inline-flex; flex-wrap: nowrap; }
-    .seg button { border-radius: 0; margin-left: -1px; }
-    .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
-    .seg button:last-child { border-radius: 0 6px 6px 0; }
+    .seg { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+    .seg button { white-space: nowrap; flex: 1 1 auto; }
     .muted { color: var(--yaac-muted); font-size: 12px; }
     .err { color: var(--yaac-error); font-size: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; }
@@ -540,6 +542,7 @@ export class YaacSceneWindow extends LitElement {
     this.bad = set === null;
     this.draft = set;
     if (set) this.hist = newUndo(set);
+    this.baseline = set;
     this.selId = this.draft?.scenes[0]?.id ?? 0;
     this.livePreview = this.live && !!this.preview;
     // small screens start with the lanes: "when it runs" is one line that opens on a tap
@@ -798,6 +801,7 @@ export class YaacSceneWindow extends LitElement {
         ${s.kind === "auto" ? this.renderModes(set, s) : nothing}
         ${s.kind === "time" ? this.renderSchedule(set, s) : nothing}
         ${s.kind !== "base" ? this.renderRank(set, s) : nothing}
+        ${s.kind !== "base" ? this.renderStart(set, s) : nothing}
         ${s.kind !== "base" ? this.renderHand(set, s) : nothing}
       </div>`;
   }
@@ -862,7 +866,18 @@ export class YaacSceneWindow extends LitElement {
     this.edit(setLanesAnchor(set, s.id, anchor));
   }
 
-  /** "When a lamp is changed by hand": a scheduled scene may carry on from the hand value; any scene may take its lamps back. */
+  /** "When this scene starts": a scene may take its lamps back from hand changes. */
+  private renderStart(set: SceneSet, s: Scene) {
+    return html`<div class="box">
+      <h3>${t("When this scene starts")}</h3>
+      <label title=${t("When this scene starts it takes the lamps back, even if somebody changed them by hand.")}>
+        <input type="checkbox" .checked=${overridesHand(s)} @change=${(e: Event) => this.edit(setOverrideHand(set, s.id, (e.target as HTMLInputElement).checked))} />
+        ${t("Override changes made by hand")}</label>
+      <div class="help hint">${t("The scene takes the lamps back even if somebody changed them by hand, and it wins over the other scenes.")}</div>
+    </div>`;
+  }
+
+  /** "When a lamp is changed by hand": a scheduled scene may carry on from the hand value. */
   private renderHand(set: SceneSet, s: Scene) {
     const mode = handModeOf(s);
     return html`<div class="box">
@@ -876,12 +891,8 @@ export class YaacSceneWindow extends LitElement {
                 )}
               </span>
             </div>
-            <div class="help">${HAND_HELP[mode]()}</div>`
-        : nothing}
-      <label title=${t("When this scene starts it takes the lamps back, even if somebody changed them by hand.")}>
-        <input type="checkbox" .checked=${overridesHand(s)} @change=${(e: Event) => this.edit(setOverrideHand(set, s.id, (e.target as HTMLInputElement).checked))} />
-        ${t("Overrides manual changes")}</label>
-      <div class="help">${t("When this scene starts it takes the lamps back, even if somebody changed them by hand, and it wins over the other scenes. Changes by hand after that work as usual.")}</div>
+            <div class="help hint">${HAND_HELP[mode]()}</div>`
+        : html`<div class="help hint">${t("A change by hand pauses this scene for that lamp.")}</div>`}
     </div>`;
   }
 
@@ -1724,6 +1735,7 @@ export class YaacSceneWindow extends LitElement {
     this.releaseAll();
     this.dispatchEvent(new CustomEvent("save", { detail: { scenes: scenesText(set), auto_scene: autoText(set) } }));
     this.saved = true;
+    this.baseline = set;
     if (this.savedTimer !== null) clearTimeout(this.savedTimer);
     this.savedTimer = setTimeout(() => (this.saved = false), 2500);
   }
@@ -1761,7 +1773,8 @@ export class YaacSceneWindow extends LitElement {
         <span class="grow"></span>
         ${set ? this.renderProblems(set) : nothing}
         <button type="button" @click=${() => this.close()}>${t("Cancel")}</button>
-        <button type="button" class="primary" ?disabled=${!set || problems(set).length > 0} @click=${() => set && this.save(set)} aria-live="polite">${this.saved ? `✓ ${t("Saved")}` : t("Save")}</button>
+        <button type="button" class="primary" ?disabled=${!set || problems(set).length > 0} @click=${() => set && this.save(set)} aria-live="polite">${this.saved ? `✓ ${t("Saved")}` : set && isDirty(this.hist, this.baseline) ? `● ${t("Save")}` : t("Save")}</button>
+        ${set && isDirty(this.hist, this.baseline) && !this.saved ? html`<span class="muted dirty">${t("Unsaved changes")}</span>` : nothing}
       </footer>
       ${set ? this.renderPopover(set, this.lamps()) : nothing}
       ${this.toast

@@ -1532,6 +1532,10 @@ export const DE: Record<string, string> = {
   "The schedule goes on: from the value you set it glides to the next point of its curve, then it follows the curve again. Switching the lamp off by hand still pauses it.": "Der Zeitplan läuft weiter: vom eingestellten Wert gleitet die Lampe zum nächsten Punkt der Kurve und folgt danach wieder der Kurve. Ein Ausschalten von Hand pausiert ihn weiterhin.",
   "Overrides manual changes": "Übersteuert Hand",
   "When this scene starts it takes the lamps back, even if somebody changed them by hand.": "Wenn diese Szene startet, holt sie sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat.",
-  "When this scene starts it takes the lamps back, even if somebody changed them by hand, and it wins over the other scenes. Changes by hand after that work as usual.": "Wenn diese Szene startet, holt sie sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat, und gewinnt gegen die anderen Szenen. Handänderungen danach wirken wie gewohnt.",
+  "When this scene starts": "Beim Start der Szene",
+  "Override changes made by hand": "Hand-Änderungen übersteuern",
+  "The scene takes the lamps back even if somebody changed them by hand, and it wins over the other scenes.": "Die Szene holt sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat, und gewinnt gegen die anderen Szenen.",
+  "A change by hand pauses this scene for that lamp.": "Eine Handänderung pausiert diese Szene für die betroffene Lampe.",
+  "Unsaved changes": "Ungespeichert",
   "Overrides manual changes: ends the hand pause and ranks first": "Übersteuert Hand: beendet die Handpause und hat Vorrang",
 };

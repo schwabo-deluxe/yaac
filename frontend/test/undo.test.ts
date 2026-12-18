@@ -47,3 +47,17 @@ describe("undo stack", () => {
     expect(u.past.length).toBe(MAX_UNDO);
   });
 });
+
+import { isDirty as _isDirty, newUndo as _newUndo, pushUndo as _pushUndo, undo as _undo } from "../src/model/undo";
+describe("isDirty", () => {
+  it("tracks the saved state", () => {
+    const a = { v: 1 }, b = { v: 2 };
+    let u = _newUndo(a);
+    expect(_isDirty(u, a)).toBe(false);
+    u = _pushUndo(u, b);
+    expect(_isDirty(u, a)).toBe(true);
+    expect(_isDirty(_undo(u), a)).toBe(false);
+    expect(_isDirty(u, b)).toBe(false);
+    expect(_isDirty(u, null)).toBe(false);
+  });
+});
