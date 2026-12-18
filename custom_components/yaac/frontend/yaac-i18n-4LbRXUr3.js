@@ -3,7 +3,7 @@
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const H = globalThis, W = H.ShadowRoot && (H.ShadyCSS === void 0 || H.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, K = Symbol(), j = /* @__PURE__ */ new WeakMap();
+const C = globalThis, W = C.ShadowRoot && (C.ShadyCSS === void 0 || C.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, K = Symbol(), j = /* @__PURE__ */ new WeakMap();
 let ae = class {
   constructor(e, n, i) {
     if (this._$cssResult$ = !0, i !== K) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
@@ -22,7 +22,7 @@ let ae = class {
     return this.cssText;
   }
 };
-const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Fe = (t, ...e) => {
+const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Le = (t, ...e) => {
   const n = t.length === 1 ? t[0] : e.reduce((i, s, a) => i + ((r) => {
     if (r._$cssResult$ === !0) return r.cssText;
     if (typeof r == "number") return r;
@@ -32,7 +32,7 @@ const ue = (t) => new ae(typeof t == "string" ? t : t + "", void 0, K), Fe = (t,
 }, ce = (t, e) => {
   if (W) t.adoptedStyleSheets = e.map((n) => n instanceof CSSStyleSheet ? n : n.styleSheet);
   else for (const n of e) {
-    const i = document.createElement("style"), s = H.litNonce;
+    const i = document.createElement("style"), s = C.litNonce;
     s !== void 0 && i.setAttribute("nonce", s), i.textContent = n.cssText, t.appendChild(i);
   }
 }, G = W ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((e) => {
@@ -284,7 +284,7 @@ A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[T("elementProper
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const $ = globalThis, Q = (t) => t, F = $.trustedTypes, q = F ? F.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, y = document, D = () => y.createComment(""), _ = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, Se = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", U = `[ 	
+const D = globalThis, Q = (t) => t, L = D.trustedTypes, q = L ? L.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, re = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, oe = "?" + f, ve = `<${oe}>`, y = document, $ = () => y.createComment(""), _ = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, Se = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", U = `[ 	
 \f\r]`, B = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${U}(?:([^\\s"'>=/]+)(${U}*=${U}*(?:[^ 	
 \f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, le = /^(?:script|style|textarea|title)$/i, he = (t) => (e, ...n) => ({ _$litType$: t, strings: e, values: n }), Ze = he(1), Ue = he(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
 function de(t, e) {
@@ -316,15 +316,15 @@ class N {
     for (; (s = v.nextNode()) !== null && l.length < d; ) {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const u of s.getAttributeNames()) if (u.endsWith(re)) {
-          const g = c[r++], p = s.getAttribute(u).split(f), C = /([.?@])?(.*)/.exec(g);
-          l.push({ type: 1, index: a, name: C[2], strings: p, ctor: C[1] === "." ? ze : C[1] === "?" ? Ee : C[1] === "@" ? Pe : L }), s.removeAttribute(u);
+          const g = c[r++], p = s.getAttribute(u).split(f), H = /([.?@])?(.*)/.exec(g);
+          l.push({ type: 1, index: a, name: H[2], strings: p, ctor: H[1] === "." ? ze : H[1] === "?" ? Ee : H[1] === "@" ? Pe : F }), s.removeAttribute(u);
         } else u.startsWith(f) && (l.push({ type: 6, index: a }), s.removeAttribute(u));
         if (le.test(s.tagName)) {
           const u = s.textContent.split(f), g = u.length - 1;
           if (g > 0) {
-            s.textContent = F ? F.emptyScript : "";
-            for (let p = 0; p < g; p++) s.append(u[p], D()), v.nextNode(), l.push({ type: 2, index: ++a });
-            s.append(u[g], D());
+            s.textContent = L ? L.emptyScript : "";
+            for (let p = 0; p < g; p++) s.append(u[p], $()), v.nextNode(), l.push({ type: 2, index: ++a });
+            s.append(u[g], $());
           }
         }
       } else if (s.nodeType === 8) if (s.data === oe) l.push({ type: 2, index: a });
@@ -423,7 +423,7 @@ class P {
     I(this._$AH) || (this._$AH = [], this._$AR());
     const n = this._$AH;
     let i, s = 0;
-    for (const a of e) s === n.length ? n.push(i = new P(this.O(D()), this.O(D()), this, this.options)) : i = n[s], i._$AI(a), s++;
+    for (const a of e) s === n.length ? n.push(i = new P(this.O($()), this.O($()), this, this.options)) : i = n[s], i._$AI(a), s++;
     s < n.length && (this._$AR(i && i._$AB.nextSibling, s), n.length = s);
   }
   _$AR(e = this._$AA.nextSibling, n) {
@@ -438,7 +438,7 @@ class P {
     this._$AM === void 0 && (this._$Cv = e, (n = this._$AP) == null || n.call(this, e));
   }
 }
-class L {
+class F {
   get tagName() {
     return this.element.tagName;
   }
@@ -463,7 +463,7 @@ class L {
     e === m ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class ze extends L {
+class ze extends F {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -471,7 +471,7 @@ class ze extends L {
     this.element[this.name] = e === m ? void 0 : e;
   }
 }
-class Ee extends L {
+class Ee extends F {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -479,7 +479,7 @@ class Ee extends L {
     this.element.toggleAttribute(this.name, !!e && e !== m);
   }
 }
-class Pe extends L {
+class Pe extends F {
   constructor(e, n, i, s, a) {
     super(e, n, i, s, a), this.type = 5;
   }
@@ -504,14 +504,14 @@ class Be {
     E(this, e);
   }
 }
-const Me = { I: P }, M = $.litHtmlPolyfillSupport;
-M == null || M(N, P), ($.litHtmlVersions ?? ($.litHtmlVersions = [])).push("3.3.3");
+const Me = { I: P }, M = D.litHtmlPolyfillSupport;
+M == null || M(N, P), (D.litHtmlVersions ?? (D.litHtmlVersions = [])).push("3.3.3");
 const Te = (t, e, n) => {
   const i = (n == null ? void 0 : n.renderBefore) ?? e;
   let s = i._$litPart$;
   if (s === void 0) {
     const a = (n == null ? void 0 : n.renderBefore) ?? null;
-    i._$litPart$ = s = new P(e.insertBefore(D(), a), a, void 0, n ?? {});
+    i._$litPart$ = s = new P(e.insertBefore($(), a), a, void 0, n ?? {});
   }
   return s._$AI(t), s;
 };
@@ -556,7 +556,7 @@ O == null || O({ LitElement: R });
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const $e = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged: V }, De = (t = $e, e, n) => {
+const De = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged: V }, $e = (t = De, e, n) => {
   const { kind: i, metadata: s } = n;
   let a = globalThis.litPropertyMetadata.get(s);
   if (a === void 0 && globalThis.litPropertyMetadata.set(s, a = /* @__PURE__ */ new Map()), i === "setter" && ((t = Object.create(t)).wrapped = !0), a.set(n.name, t), i === "accessor") {
@@ -578,7 +578,7 @@ const $e = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged:
   throw Error("Unsupported decorator location: " + i);
 };
 function _e(t) {
-  return (e, n) => typeof n == "object" ? De(t, e, n) : ((i, s, a) => {
+  return (e, n) => typeof n == "object" ? $e(t, e, n) : ((i, s, a) => {
     const r = s.hasOwnProperty(a);
     return s.constructor.createProperty(a, i), r ? Object.getOwnPropertyDescriptor(s, a) : void 0;
   })(t, e, n);
@@ -2088,7 +2088,24 @@ const Ne = {
   "Strength {n} (the higher number wins)": "Stärke {n} (die höhere Zahl gewinnt)",
   "usual: {n}": "üblich: {n}",
   "never at the same time": "nie zur selben Zeit",
-  "Click a line to add a point (or click beside the last point to add one there), drag a point to move it, double-click it or press Remove point to delete it. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.": "Klick auf eine Linie fügt einen Punkt hinzu (ein Klick neben den letzten Punkt hängt dort einen an), Ziehen verschiebt ihn, Doppelklick oder „Punkt entfernen“ löscht ihn. Jede Spur hat eigene Punkte, Helligkeit und Farbe können sich also zu verschiedenen Zeiten ändern. Grau gestrichelt: andere Zeitpläne an derselben Lampe; in einer schraffierten Fläche gewinnt ein stärkerer."
+  "Click a line to add a point (or click beside the last point to add one there), drag a point to move it, double-click it or press Remove point to delete it. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.": "Klick auf eine Linie fügt einen Punkt hinzu (ein Klick neben den letzten Punkt hängt dort einen an), Ziehen verschiebt ihn, Doppelklick oder „Punkt entfernen“ löscht ihn. Jede Spur hat eigene Punkte, Helligkeit und Farbe können sich also zu verschiedenen Zeiten ändern. Grau gestrichelt: andere Zeitpläne an derselben Lampe; in einer schraffierten Fläche gewinnt ein stärkerer.",
+  "{where}: overriding manual changes must be true or false": "{where}: „Übersteuert Hand“ muss wahr oder falsch sein",
+  "{where}: unknown reaction to a change by hand": "{where}: unbekannte Reaktion auf eine Handänderung",
+  "{where}: carrying on from the hand value is only for scheduled scenes": "{where}: Ab Handwert weiterlaufen gibt es nur bei Szenen mit Zeitplan",
+  "When a lamp is changed by hand": "Wenn eine Lampe von Hand verstellt wird",
+  "On a change by hand:": "Bei Handänderung:",
+  "Pause and ask": "Pausieren und fragen",
+  "Carry on from the hand value": "Ab Handwert weiterlaufen",
+  "The schedule pauses for this lamp until the room is empty or you resume it, and the lamp can ask whether to keep your change.": "Der Zeitplan pausiert für diese Lampe, bis der Raum leer ist oder du ihn fortsetzt; die Lampe kann fragen, ob deine Änderung bleiben soll.",
+  "The schedule goes on: from the value you set it glides to the next point of its curve, then it follows the curve again. Switching the lamp off by hand still pauses it.": "Der Zeitplan läuft weiter: vom eingestellten Wert gleitet die Lampe zum nächsten Punkt der Kurve und folgt danach wieder der Kurve. Ein Ausschalten von Hand pausiert ihn weiterhin.",
+  "Overrides manual changes": "Übersteuert Hand",
+  "When this scene starts it takes the lamps back, even if somebody changed them by hand.": "Wenn diese Szene startet, holt sie sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat.",
+  "When this scene starts": "Beim Start der Szene",
+  "Override changes made by hand": "Hand-Änderungen übersteuern",
+  "The scene takes the lamps back even if somebody changed them by hand, and it wins over the other scenes.": "Die Szene holt sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat, und gewinnt gegen die anderen Szenen.",
+  "A change by hand pauses this scene for that lamp.": "Eine Handänderung pausiert diese Szene für die betroffene Lampe.",
+  "Unsaved changes": "Ungespeichert",
+  "Overrides manual changes: ends the hand pause and ranks first": "Übersteuert Hand: beendet die Handpause und hat Vorrang"
 };
 let w = "en";
 function Ke(t) {
@@ -2105,7 +2122,7 @@ function o(t, e) {
 function Ie() {
   return w === "de" ? "de-DE" : "en-US";
 }
-function Ce(t) {
+function He(t) {
   const e = {};
   for (const n of Object.values(t.i18n ?? {}))
     for (const [i, s] of Object.entries(n.params ?? {})) {
@@ -2125,7 +2142,7 @@ function je(t, e = w) {
       expose: Object.fromEntries(
         n.blocks.filter((h) => h.expose && Object.keys(h.expose).length).map((h) => [h.id, Object.values(h.expose)[0].name ?? ""])
       ),
-      params: Ce(n)
+      params: He(n)
     }, s = e === "en" ? void 0 : n.i18n[e], a = { ...i.comments, ...(s == null ? void 0 : s.comments) ?? {} }, r = { ...i.expose, ...(s == null ? void 0 : s.expose) ?? {} }, d = (h) => {
       var u, g;
       const c = { ...(u = i.params) == null ? void 0 : u[h.id], ...(g = s == null ? void 0 : s.params) == null ? void 0 : g[h.id] };
@@ -2154,11 +2171,11 @@ function Ge(t, e = w) {
       desc: (s == null ? void 0 : s.desc) || i.desc,
       port_desc: { ...i.port_desc, ...(s == null ? void 0 : s.port_desc) ?? {} },
       i18n: { ...n.i18n, en: i },
-      ...n.schemas ? { schemas: He(n.schemas, e) } : {}
+      ...n.schemas ? { schemas: Ce(n.schemas, e) } : {}
     };
   });
 }
-function He(t, e) {
+function Ce(t, e) {
   return Object.fromEntries(
     Object.entries(t).map(([n, i]) => {
       var d, l;
@@ -2300,7 +2317,7 @@ function Je(t) {
 export {
   m as A,
   z as E,
-  Fe as a,
+  Le as a,
   Ze as b,
   Ve as c,
   We as d,
