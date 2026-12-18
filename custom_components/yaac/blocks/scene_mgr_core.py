@@ -1319,6 +1319,10 @@ class MgrLogic:
         for sid, ent in (raw if isinstance(raw, dict) else {}).items():
             start = num(ent.get("start")) if isinstance(ent, dict) else None
             if start is not None and isinstance(ent.get("day"), str):
+                try:
+                    date.fromisoformat(ent["day"])
+                except ValueError:
+                    continue  # a corrupt entry is dropped (the window is latched again)
                 self.win[str(sid)] = {"day": ent["day"], "start": start}
         self.learn_prev = {}
         raw = st.get("learn_prev")
@@ -1711,6 +1715,12 @@ class MgrLogic:
             for lamp, lev in levels.items():
                 fade = view.fade.get((sid, lamp))
                 keep = bool(lev.get("keep"))
+                reb = self.rebase.get(str(sid), {}).get(lamp)
+                rb = (
+                    max((reb[k]["t"] for k in ("bri", "col") if k in reb), default=None)
+                    if reb is not None and reb.get("ws") == start
+                    else None
+                )
                 out.append(
                     {
                         "source": f"time{sid}",
@@ -1721,6 +1731,7 @@ class MgrLogic:
                         **({"keep_bri": True} if keep else {}),
                         **({"override": True} if sc.override_hand else {}),
                         **({"rebase": True} if sc.hand == "rebase" else {}),
+                        **({"rb": rb} if rb is not None else {}),
                         "up_s": fade,
                         "down_s": fade,
                         "ts": start,

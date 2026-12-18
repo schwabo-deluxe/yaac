@@ -17,9 +17,11 @@ Arbitration, highest first:
 3. the highest ``prio``, the newest claim (``ts``) on a tie; an ``override`` claim takes the lamp
    from the claims that started before it (see below);
 4. no claim: the base state (the snapshot taken when the lamp was first claimed, colour
-   included); but when a time claim at brightness 0 that held the lamp ends (a scene switched the
-   lamp off, e.g. the sunrise fade-out), the base becomes off: the lamp stays off when the
-   remaining claims end instead of going back to an older "on" state captured earlier.
+   included); but when a time claim at brightness 0 (any one that was not held back, not only the
+   winner) ends (a scene switched the lamp off, e.g. the sunrise fade-out), the base becomes off: the lamp stays off when the
+   remaining claims end instead of going back to an older "on" state captured earlier. When the
+   last claim ends during a hand pause the hand level becomes the base and, after
+   ``CLAIMS_GONE_S``, the pause ends (no dangling ``HAND`` / ``ASK``).
 
 Colour-only claim (``keep_bri``): a level with a colour but no brightness. It takes part only while
 the lamp is on (read back, else what we commanded); it then writes the colour with the brightness
@@ -29,7 +31,8 @@ Rebase claim (``rebase``, a time claim of a scene with ``hand: rebase``): a hand
 leaves the lamp on while such a claim wins is no hand pause: the lamp adopts the level, reports it
 at ``LEARN`` (``rebase: {bri, col}`` = which channel deviated), does not raise ``HAND`` / ``ASK``
 and keeps the hand level until the manager sends the claim again from the hand value (the old
-claim is held back until it changes). A switch-off by hand is a normal hand pause. While the lamp
+claim is held back until its ``rb`` stamp changes; a curve step is no answer, a higher claim that
+starts meanwhile takes the lamp). A switch-off by hand is a normal hand pause. While the lamp
 waits for the manager it keeps the hand level (a lower claim underneath does not show); without an
 answer in ``REBASE_WAIT_S`` the change becomes a normal hand pause (``HAND``, claims held back).
 
@@ -84,6 +87,8 @@ RESTORE_GRACE_S = 30.0
 #: seconds a rebase waits for the manager to send the claim again from the hand value; without an
 #: answer the hand change is a normal pause
 REBASE_WAIT_S = 10.0
+#: seconds without any claim during a hand pause after which the pause ends (the hand level stays)
+CLAIMS_GONE_S = 120.0
 #: seconds an override start id is remembered after the claim was last seen
 OVERRIDE_KEEP_S = 172800.0
 #: how far a colour read back may differ from the commanded one before it counts as a hand change
@@ -122,6 +127,8 @@ class Claim:
     rebase: bool = False
     #: claim of a scene that overrides hand changes (see the module doc)
     override: bool = False
+    #: stamp of the rebase the manager applied to this claim (the answer to a hand change)
+    rb: float | None = None
     #: arrival time (set by the logic, used when ``ts`` is absent)
     t: float = 0.0
 
@@ -159,6 +166,7 @@ class Claim:
             **({"keep_bri": True} if self.keep else {}),
             **({"rebase": True} if self.rebase else {}),
             **({"override": True} if self.override else {}),
+            **({"rb": self.rb} if self.rb is not None else {}),
         }
 
 
@@ -210,6 +218,7 @@ def parse_claim(raw: Any) -> Claim | None:
         keep=keep,
         rebase=raw.get("rebase") is True and kind == "time",
         override=raw.get("override") is True,
+        rb=core.num(raw.get("rb")),
     )
 
 
@@ -534,11 +543,14 @@ class LampLogic:
     #: switched off by hand: they stay suppressed until a new start (new ``ts``) so the reset never
     #: switches the lamp on
     off_hold: set[str] = field(default_factory=set)
-    #: key of the claim that held the lamp at the last step when it was a time claim at 0 %: when it
-    #: ends the base becomes off (the scene switched the lamp off, it stays off afterwards)
-    last_off: tuple[str, str] | None = None
-    #: a rebase waits for the manager: (claim key, claim sig held back, deadline); not retained
-    rebase_wait: tuple[tuple[str, str], str, float] | None = None
+    #: keys of the time claims at 0 % that were not held back (not only the winner): when one of
+    #: them ends the base becomes off (the scene switched the lamp off, it stays off afterwards)
+    off_keys: set[tuple[str, str]] = field(default_factory=set)
+    #: since when no claim is left during a hand pause (not retained)
+    claims_gone: float | None = None
+    #: a rebase waits for the manager: (claim key, claim sig held back, deadline, ``rb`` the claim
+    #: had); the manager answers with a new ``rb`` (not a curve step); not retained
+    rebase_wait: tuple[tuple[str, str], str, float, float | None] | None = None
 
     def __post_init__(self) -> None:
         self.fader.mode = self.cfg.fade_mode
@@ -758,10 +770,11 @@ class LampLogic:
         if self.t0 is None:
             self.t0 = now
         self._take_claims(ev, wakes)
-        if self.last_off is not None and self.last_off not in self.claims:
+        gone = {k for k in self.off_keys if k not in self.claims}
+        if gone:
             if self.owned:  # a time claim that switched the lamp off has ended: it stays off
                 self.base = {"bri": 0.0}
-            self.last_off = None
+            self.off_keys -= gone
         self._track_state(ev)
         self.lamp_on = self._is_on(ev)
         prev: dict[str, Any] | None = None
@@ -861,6 +874,26 @@ class LampLogic:
                 self.override_done[hid] = now
             elif now - self.override_done[hid] > OVERRIDE_KEEP_S:
                 del self.override_done[hid]
+        if not self.paused or any(c.has_level for c in self.claims.values()):
+            self.claims_gone = None
+        elif not resumed:
+            # every claim ended during the pause: after a short grace (a plan save or an EN toggle
+            # drops the claims for a moment) the lamp stays as the user set it (the hand level is
+            # the base) and the pause ends, no HAND / ASK without a claim until the daily reset
+            if self.hand_level is not None and self.owned:
+                self.base = self.hand_level
+            if self.claims_gone is None:
+                self.claims_gone = now
+            if now - self.claims_gone >= CLAIMS_GONE_S:
+                self.paused = False
+                self.hand_open = False
+                self.hand_sigs = set()
+                self.hand_yield = set()
+                self.hand_empty = {}
+                self.dev_since = None
+                self.claims_gone = None
+            else:
+                wakes.append(self.claims_gone + CLAIMS_GONE_S - now)
         if not self.paused:
             self.hand_empty = {}
         self.ack = {
@@ -902,7 +935,7 @@ class LampLogic:
                     "rebase": dict(self.hand_dev),
                 }
                 self.hand_sigs.add(win.sig)
-                self.rebase_wait = (win.key, win.sig, now + REBASE_WAIT_S)
+                self.rebase_wait = (win.key, win.sig, now + REBASE_WAIT_S, win.rb)
                 wakes.append(REBASE_WAIT_S)
                 self.hand_level = lev
                 self.cur_level = lev
@@ -925,7 +958,7 @@ class LampLogic:
                     self.last_learn = learn
                 self.hand_t, self.ask_on, self.asked = now, False, False
                 if (core.num(lev.get("bri")) or 0.0) > 0.0:
-                    self.last_off = None  # the lamp was switched on by hand: not left off
+                    self.off_keys = set()  # the lamp was switched on by hand: not left off
                 if self.keep_owned or not any(c.has_level for c in self.claims.values()):
                     self.base = lev  # nothing holds the lamp: the hand level is the new base
                 self.hand_level, self.paused = lev, True
@@ -942,9 +975,14 @@ class LampLogic:
                 self.fader.adopt(lev)
                 active, win = self._arbitrate()
 
-        if win is not None and not win.keep:
-            off = win.kind == "time" and (core.num(win.level.get("bri")) or 0.0) <= 0.0
-            self.last_off = win.key if off else None
+        for c in self.claims.values():
+            if c.kind != "time" or c.keep or not c.has_level:
+                continue
+            if (core.num(c.level.get("bri")) or 0.0) <= 0.0:
+                if not self._suppressed(c):
+                    self.off_keys.add(c.key)
+            else:
+                self.off_keys.discard(c.key)
 
         if (
             self.paused
@@ -982,7 +1020,12 @@ class LampLogic:
         elif prev is not None:
             target, why = prev, "preview"
             use = Claim("preview", "preview", None, 999.0, "manual", prev, 0.3, 0.3, None, False)
-        elif self.owned and self.rebase_wait is not None and self.hand_level is not None:
+        elif (
+            self.owned
+            and self.rebase_wait is not None
+            and self.hand_level is not None
+            and not self._above_held(win)
+        ):
             target, why = self.hand_level, "hand"  # (the manager has not answered a rebase yet)
         elif win is not None:
             target, use, why = win.level, win, "claim"
@@ -1020,7 +1063,7 @@ class LampLogic:
                     self.keep_owned = False
             if from_base and self.fader.ramp is None:
                 self.owned = False  # back at the base: the lamp is not ours any more
-                self.last_off = None
+                self.off_keys = set()
             owner = use.owner if use is not None else "central" if why.startswith("central") else ""
         if win is not None:
             self.last_up, self.last_down = win.up_s, win.down_s
@@ -1054,17 +1097,34 @@ class LampLogic:
             ask=self.ask_on,
         )
 
+    def _above_held(self, win: Claim | None) -> bool:
+        """While a rebase waits: a claim above the held-back one (an override claim, or a higher
+        priority) is active and takes the lamp."""
+        rw = self.rebase_wait
+        held = self.claims.get(rw[0]) if rw is not None else None
+        if win is None or held is None or win.key == rw[0]:
+            return False
+        return win.override or win.prio > held.prio
+
     def _rebase_wait_step(self, now: float, wakes: list[float]) -> None:
-        """A rebase waits until the manager sends the claim again from the hand value (its sig
-        changes). Without an answer in ``REBASE_WAIT_S`` the hand change counts as a normal pause
-        (the claims stay held back, ``HAND`` is raised) so the lamp is not left in between."""
+        """A rebase waits until the manager sends the claim again from the hand value (its ``rb``
+        stamp changes; a curve step of the claim is no answer). Without an answer in
+        ``REBASE_WAIT_S`` the hand change counts as a normal pause (the claims stay held back,
+        ``HAND`` is raised) so the lamp is not left in between."""
         rw = self.rebase_wait
         if rw is None:
             return
         c = self.claims.get(rw[0])
-        if c is None or c.sig != rw[1] or self.paused:
+        if c is None or c.rb != rw[3] or self.paused:
             self.rebase_wait = None  # answered, or gone
-        elif now >= rw[2]:
+        elif c.sig != rw[1]:
+            # a curve step of the claim is no answer: keep holding the new content back as well
+            self.hand_sigs.add(c.sig)
+            self.rebase_wait = (rw[0], c.sig, rw[2], rw[3])
+        if self.rebase_wait is None:
+            return
+        rw = self.rebase_wait
+        if now >= rw[2]:
             self.rebase_wait = None
             self.hand_sigs |= {x.sig for x in self.claims.values() if x.has_level}
             self.hand_t, self.ask_on, self.asked = now, False, False

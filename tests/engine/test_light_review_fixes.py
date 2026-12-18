@@ -210,7 +210,7 @@ def test_the_off_base_survives_a_restart_and_a_hand_on_clears_the_rule() -> None
     lg4.step(LampEv(now=T0 + 2, state=ct_state(40), claims=[tc]))
     for k in range(1, 8):
         lg4.step(LampEv(now=T0 + 20 + 5 * k, state=ct_state(70), claims=[tc]))
-    assert lg4.last_off is None
+    assert not lg4.off_keys
 
 
 # -- M1 / M3: rebase waits for the manager --------------------------------------------------------
@@ -243,7 +243,7 @@ def test_a_rebase_with_a_lower_claim_holds_the_hand_value_while_the_manager_answ
     for k in range(1, 4):
         out = lg.step(LampEv(now=t + k, state=ct_state(70), claims=[a, b]))
         assert out.bri == 70 and out.hand is False
-    a2 = {**a, "level": {"bri": 70.0, "ct": 2700}}  # the manager answers
+    a2 = {**a, "level": {"bri": 70.0, "ct": 2700}, "rb": t}  # the manager answers
     out = lg.step(LampEv(now=t + 4, state=ct_state(70), claims=[a2, b]))
     assert out.bri == 70 and out.why == "claim" and out.owner == "m:1"
     out = lg.step(LampEv(now=t + 60, state=ct_state(70), claims=[a2, b]))
@@ -416,3 +416,105 @@ def test_why_is_not_adjusted_by_hand_once_the_channel_is_back_on_the_curve() -> 
     r.t = MID + (M0 + 90) * 60.0  # past the next point: the curve is valid again
     out = m.step(sm.Ev(now=r.t))
     assert out.why == "time" and out.status["rebase"]["1"][LAMP]["bri"] == 50.0
+
+
+# -- N1 / D2: every 0 % time claim that ends leaves the lamp off ------------------------------------
+def tcl(src: str, prio: float, bri: float, ts: float, **kw: Any) -> dict[str, Any]:
+    return {"src": src, "source": "time1", "scene": 1, "kind": "time", "prio": prio,
+            "level": {"bri": bri, "ct": 2700}, "ts": ts, **kw}  # fmt: skip
+
+
+def test_a_zero_percent_claim_that_is_not_the_winner_leaves_the_lamp_off_when_it_ends() -> None:
+    hi, off = tcl("h", 20.0, 30.0, T0), tcl("o", 10.0, 0.0, T0 - 50)
+    lg = lamp_of()
+    lg.step(LampEv(now=T0 - 1, state=ct_state(40), claims=[]))  # on by hand: the old base
+    out = lg.step(LampEv(now=T0 + 1, state=ct_state(40), claims=[hi, off]))
+    assert out.bri == 30  # (the 30 % claim wins, the 0 % claim is only under it)
+    lg.step(LampEv(now=T0 + 20, state=ct_state(30), claims=[hi]))  # the 0 % claim ended
+    out = lg.step(LampEv(now=T0 + 40, state=ct_state(30), claims=[]))
+    assert out.data is not None and out.data["brightness_pct"] == 0  # (not the old 40 %)
+    assert lg.base == {"bri": 0.0}
+
+
+def test_claims_ending_during_a_hand_pause_keep_the_hand_level_and_end_the_pause() -> None:
+    hi, off = tcl("h", 20.0, 30.0, T0), tcl("o", 10.0, 0.0, T0 - 50)
+    lg = lamp_of()
+    lg.step(LampEv(now=T0 - 1, state=ct_state(40), claims=[]))
+    lg.step(LampEv(now=T0 + 1, state=ct_state(40), claims=[hi, off]))
+    out = None
+    for k in range(1, 8):  # a hand change to 55 %
+        out = lg.step(LampEv(now=T0 + 10 + 5 * k, state=ct_state(55), claims=[hi, off]))
+    assert out is not None and out.hand is True and out.bri == 55
+    out = lg.step(LampEv(now=T0 + 100, state=ct_state(55), claims=[]))  # all claims ended
+    assert out.hand is True  # (a short drop-out keeps the pause)
+    out = lg.step(LampEv(now=T0 + 100 + lamp_core.CLAIMS_GONE_S + 1, state=ct_state(55), claims=[]))
+    assert out.hand is False and out.ask is False
+    assert lg.base is not None and lg.base["bri"] == 55  # stays as the user set it
+    assert lg.cur_level is not None and lg.cur_level["bri"] == 55
+    out = lg.step(LampEv(now=T0 + 400, state=ct_state(55), claims=[]))
+    assert out.hand is False and out.ask is False
+
+
+# -- N3 / N4: a rebase waits for the manager's answer only ---------------------------------------
+def test_a_curve_step_is_no_answer_to_a_rebase() -> None:
+    a, b = rebase_claims()
+    lg = lamp_of()
+    lg.step(LampEv(now=T0 + 1, state=ct_state(0), claims=[a, b]))
+    out, t = hand_on_rebase(lg, [a, b])
+    step_a = {**a, "level": {"bri": 29.0, "ct": 2700}}  # the curve moved on, no rb
+    out = lg.step(LampEv(now=t + 2, state=ct_state(70), claims=[step_a, b]))
+    assert out.bri == 70 and out.why == "hand" and out.hand is False
+    out = lg.step(LampEv(now=t + 5, state=ct_state(70), claims=[step_a, b]))
+    assert out.bri == 70 and out.why == "hand"
+    ans = {**a, "level": {"bri": 70.0, "ct": 2700}, "rb": t}
+    out = lg.step(LampEv(now=t + 6, state=ct_state(70), claims=[ans, b]))
+    assert out.why == "claim" and lg.rebase_wait is None
+    # without an answer the pause starts after the wait, with the new content held back too
+    lg2 = lamp_of()
+    lg2.step(LampEv(now=T0 + 1, state=ct_state(0), claims=[a, b]))
+    out, t = hand_on_rebase(lg2, [a, b])
+    lg2.step(LampEv(now=t + 2, state=ct_state(70), claims=[step_a, b]))
+    out = lg2.step(
+        LampEv(now=t + lamp_core.REBASE_WAIT_S + 1, state=ct_state(70), claims=[step_a, b])
+    )
+    assert out.hand is True and out.bri == 70
+
+
+def test_a_higher_claim_that_starts_during_the_rebase_wait_wins() -> None:
+    a, b = rebase_claims()
+    lg = lamp_of()
+    lg.step(LampEv(now=T0 + 1, state=ct_state(0), claims=[a, b]))
+    out, t = hand_on_rebase(lg, [a, b])
+    kino = {"src": "k", "source": "manual", "scene": 5, "kind": "manual", "prio": 50.0,
+            "level": {"bri": 12.0}, "ts": t + 1}  # fmt: skip
+    out = lg.step(LampEv(now=t + 2, state=ct_state(70), claims=[a, b, kino]))
+    assert out.bri == 12 and out.owner == "k:5"
+    low = {**kino, "src": "l", "prio": 5.0, "ts": t + 3}
+    lg2 = lamp_of()
+    lg2.step(LampEv(now=T0 + 1, state=ct_state(0), claims=[a, b]))
+    out, t = hand_on_rebase(lg2, [a, b])
+    out = lg2.step(LampEv(now=t + 2, state=ct_state(70), claims=[a, b, low]))
+    assert out.bri == 70 and out.why == "hand"  # (a lower claim does not show)
+
+
+def test_the_manager_marks_a_rebased_claim_with_rb() -> None:
+    r = rig_of([tscene(hand="rebase")])
+    out = r.run()
+    r.show(out.bri, 2700)
+    r.run(dt=20.0)
+    assert "rb" not in claim(r)
+    r.show(60, 2700)
+    for _ in range(4):
+        r.run(dt=5.0)
+    r.run(dt=1.0)
+    assert claim(r).get("rb") is not None
+
+
+# -- N5: a corrupt retained window is dropped ----------------------------------------------------
+def test_a_corrupt_retained_window_does_not_fault_the_manager() -> None:
+    m = mgr_of([sun_scene()])
+    m.set_state(
+        {"win": {"1": {"day": "garbage", "start": 100.0}, "2": {"day": "2026-12-04", "start": 1.0}}}
+    )
+    assert "1" not in m.win
+    m.step(sm.Ev(now=MID + 3600.0, sunset=SUN_D))

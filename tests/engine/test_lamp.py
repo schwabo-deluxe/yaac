@@ -354,14 +354,14 @@ def test_no_hand_detection_during_the_settling_time() -> None:
     assert out(r, "HAND") is False
 
 
-def test_claim_ending_during_a_hand_pause_restores_the_state_before() -> None:
+def test_claim_ending_during_a_hand_pause_keeps_the_hand_level() -> None:
     r = rig()
     bus(r, claim(bri=60))
     settle(r)
     hand(r, light(90))
-    bus(r)  # the claim ends without room_empty: the state before the claim comes back
+    bus(r)  # the claim ends without room_empty: the lamp stays as the user set it (no write back)
     assert out(r, "OWNER") == ""
-    assert out(r)["brightness_pct"] == 40
+    assert out(r)["brightness_pct"] != 40
 
 
 # -- fade with colour ---------------------------------------------------------------------
