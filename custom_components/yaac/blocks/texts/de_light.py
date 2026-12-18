@@ -136,7 +136,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "STATUS": "Statusbündel: manuell, Automatik, Präsenz, Ansprüche, gelernte Werte, aktive Zeitszenen, Quelle des Sonnenuntergangs",
             "title": "Name des Szenenmanagers in Home-Assistant-Entitäten und Listen",
             "targets": "Die LAMP-Bausteine, an die er Ansprüche sendet: Liste von {plan, block}",
-            "scenes": "Szenen: id, name, kind (base, auto, manual, time), prio, lamps {Lampen-ID: Wert}; Zeit: anchor, days, active, curve [{t Min, bri, ct | hs | rgb}]",
+            "scenes": "Szenen: id, name, kind (base, auto, manual, time), prio, override_hand, lamps {Lampen-ID: Wert}; Zeit: anchor, days, active, hand (pause | rebase), curve [{t Min, bri, ct | hs | rgb}]",
             "auto_scene": "Automatikszene (ID einer Auto-Szene, 0 = keine) je Hausmodus",
             "lux_on": "Die Automatikszene schaltet nur unterhalb dieser Helligkeit in Lux ein",
             "t_run_on_s": "Nachlauf in Sekunden, nachdem der Raum leer ist",

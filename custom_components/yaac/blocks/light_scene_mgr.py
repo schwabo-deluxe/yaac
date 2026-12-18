@@ -40,6 +40,8 @@ _WHY: dict[str, dict[str, str]] = {
         "learn_time": "Not adopted: hand change at {lamp} in time scene {scene}",
         "learned_time": "Time scene {scene}: {lamp} scaled to the hand level",
         "time": "Time scene {scene}",
+        "time_hand": "Time scene {scene} (adjusted by hand)",
+        "rebased": "Time scene {scene}: {lamp} adjusted by hand, continues from there",
         "time_off_house": "Away or vacation: time scene {scene} is off",
     },
     "de": {
@@ -62,6 +64,8 @@ _WHY: dict[str, dict[str, str]] = {
         "learn_time": "Nicht übernommen: Handänderung an {lamp} in Zeitszene {scene}",
         "learned_time": "Zeitszene {scene}: {lamp} auf den Handwert skaliert",
         "time": "Zeitszene {scene}",
+        "time_hand": "Zeitszene {scene} (von Hand angepasst)",
+        "rebased": "Zeitszene {scene}: {lamp} von Hand angepasst, läuft ab hier weiter",
         "time_off_house": "Abwesend oder Urlaub: Zeitszene {scene} ist aus",
     },
 }
@@ -144,7 +148,11 @@ class LightSceneMgr(SelectHost, Block):
             "lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], "
             "period_s}}; time scene: anchor (clock | "
             "sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps "
-            "{lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}"
+            "{lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}; "
+            "any scene except base: override_hand (true: the scene ends a hand pause on its lamps "
+            "when it starts and ranks above the other claims); time scene: hand (pause | rebase: "
+            "a hand change at a lamp is no pause, the changed channel runs from the hand value to "
+            "the next curve point)"
         },
         "auto_scene": {"desc": "automatic scene (id of an auto scene, 0 = none) per house mode"},
         "lux_on": {"unit": "lx", "min": 0, "desc": "automatic switches on only below this"},
@@ -409,7 +417,11 @@ class LightSceneMgr(SelectHost, Block):
         tx = _WHY.get(str(self.p.get("lang", "en")), _WHY["en"])
         why = tx.get(res.why, res.why).format(**{"scene": "", "lamp": "", **res.args})
         self._dbg = {"res": res, "ev": ev, "en": ev.en}
-        if res.why in ("learned", "learned_time"):
+        if res.why == "rebased":
+            self._events.append(
+                {"kind": "rebased", "scene": res.args.get("scene"), "lamp": res.args.get("lamp")}
+            )
+        elif res.why in ("learned", "learned_time"):
             self._events.append(
                 {"kind": "learned", "scene": res.args.get("scene"), "lamp": res.args.get("lamp")}
             )
@@ -457,6 +469,7 @@ class LightSceneMgr(SelectHost, Block):
             "args": dict(res.args),
             "learned": st.get("learned", {}),
             "time_adapt": st.get("time_adapt", {}),
+            "rebase": st.get("rebase", {}),
         }
         events = self._events
         if drain:

@@ -10,10 +10,12 @@ import {
   duplicateScene,
   entryOfCard,
   favColours,
+  handModeOf,
   hsToRgb,
   hsToWheel,
   movePoint,
   normalizeShort,
+  overridesHand,
   parseTimeText,
   parseClock,
   patchCard,
@@ -26,6 +28,8 @@ import {
   sceneSummary,
   setAnchor,
   setCard,
+  setHandMode,
+  setOverrideHand,
   setPointClock,
   setPointColour,
   setPointKeep,
@@ -37,7 +41,7 @@ import {
   windowOf,
   type PreviewLevel,
 } from "../src/model/scene-card";
-import { curveFromText, curveProblems, curveText, hhmm, parseSet, problems, type CurveEntry, type SceneSet } from "../src/model/scenes";
+import { curveFromText, curveProblems, curveText, hhmm, parseSet, problems, setKind, type CurveEntry, type SceneSet } from "../src/model/scenes";
 
 const set = (scenes: unknown[]): SceneSet => parseSet(scenes, {})!;
 const curveSet = (anchor?: string): SceneSet =>
@@ -427,5 +431,67 @@ describe("parseClock", () => {
   it("rejects what is no time", () => {
     for (const v of ["", "abc", "25:00", "22:60", "99", "12345"]) expect(parseClock(v)).toBeNull();
     expect(parseClock("24:30", 47)).toBe(1470);
+  });
+});
+
+describe("hand change settings of a scene", () => {
+  const mixed = () =>
+    set([
+      { id: 1, name: "Evening", kind: "time", lamps: { a: { curve: [{ t: 1080, bri: 80 }, { t: 1260, bri: 20 }] } } },
+      { id: 2, name: "Cinema", kind: "manual", lamps: { a: { bri: 10 } } },
+      { id: 3, name: "Base", kind: "base", lamps: {} },
+    ]);
+
+  it("reads the default as pause and no override", () => {
+    const s = mixed();
+    expect(handModeOf(s.scenes[0])).toBe("pause");
+    expect(overridesHand(s.scenes[1])).toBe(false);
+  });
+
+  it("carrying on from the hand value is stored on a scheduled scene only, pause removes the key", () => {
+    let s = setHandMode(mixed(), 1, "rebase");
+    expect(s.scenes[0].hand).toBe("rebase");
+    expect(handModeOf(s.scenes[0])).toBe("rebase");
+    expect(problems(s)).toEqual([]);
+    s = setHandMode(s, 1, "pause");
+    expect("hand" in s.scenes[0]).toBe(false);
+    s = setHandMode(mixed(), 2, "rebase"); // a manual scene has no such choice
+    expect("hand" in s.scenes[1]).toBe(false);
+  });
+
+  it("override is stored as true and removed when off; a base scene has none", () => {
+    let s = setOverrideHand(mixed(), 2, true);
+    expect(s.scenes[1].override_hand).toBe(true);
+    expect(overridesHand(s.scenes[1])).toBe(true);
+    s = setOverrideHand(s, 2, false);
+    expect("override_hand" in s.scenes[1]).toBe(false);
+    s = setOverrideHand(mixed(), 3, true);
+    expect("override_hand" in s.scenes[2]).toBe(false);
+    s = setOverrideHand(mixed(), 1, true); // a scheduled scene can override too
+    expect(s.scenes[0].override_hand).toBe(true);
+  });
+
+  it("does not change the input and keeps the other keys", () => {
+    const s = mixed();
+    const t = setOverrideHand(setHandMode(s, 1, "rebase"), 1, true);
+    expect(s.scenes[0].hand).toBeUndefined();
+    expect(t.scenes[0]).toMatchObject({ id: 1, kind: "time", hand: "rebase", override_hand: true });
+  });
+
+  it("changing the kind drops what no longer applies", () => {
+    let s = setOverrideHand(setHandMode(mixed(), 1, "rebase"), 1, true);
+    s = setKind(s, 1, "manual");
+    expect("hand" in s.scenes[0]).toBe(false);
+    expect(s.scenes[0].override_hand).toBe(true); // (a manual scene can override)
+    s = setKind(s, 1, "base");
+    expect("override_hand" in s.scenes[0]).toBe(false);
+  });
+
+  it("validates like the block", () => {
+    const bad = (extra: Record<string, unknown>) => problems(set([{ id: 1, name: "x", kind: "manual", lamps: { a: { bri: 10 } }, ...extra }]));
+    expect(bad({ override_hand: "yes" })).toHaveLength(1);
+    expect(bad({ hand: "sometimes" })).toHaveLength(1);
+    expect(bad({ hand: "rebase" })).toHaveLength(1); // not a scheduled scene
+    expect(bad({ hand: "pause", override_hand: true })).toEqual([]);
   });
 });

@@ -9480,7 +9480,7 @@
     "desc": "the LAMP blocks it sends claims to: [{plan, block}]"
    },
    "scenes": {
-    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], period_s}}; time scene: anchor (clock | sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps {lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}"
+    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], period_s}}; time scene: anchor (clock | sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps {lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}; any scene except base: override_hand (true: the scene ends a hand pause on its lamps when it starts and ranks above the other claims); time scene: hand (pause | rebase: a hand change at a lamp is no pause, the changed channel runs from the hand value to the next curve point)"
    },
    "auto_scene": {
     "desc": "automatic scene (id of an auto scene, 0 = none) per house mode"

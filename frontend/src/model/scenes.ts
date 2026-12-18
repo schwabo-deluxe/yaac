@@ -18,6 +18,9 @@ export const YIELD_PRIO = 15;
 
 /** Default priority per kind (as the block). */
 export const DEFAULT_PRIO: Record<string, number> = { manual: 50, auto: 20, time: 10 };
+/** What a hand change at a lamp of a scheduled scene does (as the block): pause the schedule, or carry on from the hand value. */
+export const HAND_MODES = ["pause", "rebase"] as const;
+export type HandMode = (typeof HAND_MODES)[number];
 export const COLOR_MODES = ["none", "ct", "hs", "rgb"] as const;
 export type ColorMode = (typeof COLOR_MODES)[number];
 export type CellState = "none" | "off" | "level" | "curve";
@@ -542,6 +545,8 @@ export function setKind(set: SceneSet, id: number, kind: Kind): SceneSet {
       }
     }
     if (kind !== "manual") for (const e of Object.values(s.lamps)) if (isLevel(e)) delete e.yield;
+    if (kind !== "time") delete s.hand; // (a hand change rebasing the curve is for scheduled scenes only)
+    if (kind === "base") delete s.override_hand; // (a base scene sends no claim)
   });
   if (kind !== "auto") for (const k of Object.keys(next.auto_scene)) if (next.auto_scene[k] === id) next.auto_scene[k] = 0;
   return next;
@@ -577,6 +582,11 @@ export function problems(set: SceneSet): string[] {
     else seen.add(s.id);
     if (!(KINDS as readonly string[]).includes(s.kind)) out.push(t("{where}: unknown kind", { where }));
     if (s.prio !== undefined && !fin(s.prio)) out.push(t("{where}: the priority must be a number", { where }));
+    if (s.override_hand !== undefined && typeof s.override_hand !== "boolean") out.push(t("{where}: overriding manual changes must be true or false", { where }));
+    if (s.hand !== undefined) {
+      if (!(HAND_MODES as readonly unknown[]).includes(s.hand)) out.push(t("{where}: unknown reaction to a change by hand", { where }));
+      else if (s.hand === "rebase" && s.kind !== "time") out.push(t("{where}: carrying on from the hand value is only for scheduled scenes", { where }));
+    }
     if (s.kind === "base") return;
     if (s.kind === "time") out.push(...windowProblems(where, s));
     for (const [lamp, e] of Object.entries(s.lamps)) {

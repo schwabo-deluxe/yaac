@@ -7,6 +7,7 @@
 
 import { t } from "../i18n";
 import {
+  HAND_MODES,
   KEEP,
   MAX_CURVE_POINTS,
   SUNSET_EST,
@@ -20,6 +21,7 @@ import {
   type CurveEntry,
   type CurvePoint,
   type Entry,
+  type HandMode,
   type Level,
   type Scene,
   type SceneSet,
@@ -250,6 +252,28 @@ export function setSceneKey(set: SceneSet, id: number, key: "days" | "active", v
   return update(set, id, (s) => {
     if (value === undefined || value === "" || (key === "active" && value === true)) delete s[key];
     else s[key] = value;
+  });
+}
+
+/** What a hand change at a lamp does in this scene: only a scheduled scene can carry on from the hand value. */
+export const handModeOf = (s: Scene): HandMode => (s.kind === "time" && s.hand === "rebase" ? "rebase" : "pause");
+
+/** Choose what a hand change does in a scheduled scene (``pause`` is the default and not stored). */
+export function setHandMode(set: SceneSet, id: number, mode: HandMode): SceneSet {
+  return update(set, id, (s) => {
+    if (s.kind !== "time" || !HAND_MODES.includes(mode) || mode === "pause") delete s.hand;
+    else s.hand = mode;
+  });
+}
+
+/** True when the scene takes its lamps back from a change by hand when it starts (and wins over other scenes). */
+export const overridesHand = (s: Scene): boolean => s.kind !== "base" && s.override_hand === true;
+
+/** Switch "overrides manual changes" of a scene on or off (off is the default and not stored; a base scene has none). */
+export function setOverrideHand(set: SceneSet, id: number, on: boolean): SceneSet {
+  return update(set, id, (s) => {
+    if (on && s.kind !== "base") s.override_hand = true;
+    else delete s.override_hand;
   });
 }
 

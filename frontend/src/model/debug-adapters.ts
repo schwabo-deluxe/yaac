@@ -12,6 +12,7 @@ export const REASON_TEXT: Record<string, string> = {
   hand_open: "Passes the pause (the hand change overrode a yielding scene)",
   follow: "Time curve follows the hand change",
   yielded: "Yielding manual scene (priority below 20)",
+  override: "Overrides manual changes: ends the hand pause and ranks first",
   room_empty: "Room empty: ends the hand pause, writes nothing",
   lock: "Central lock",
   disabled: "Switched off (EN)",

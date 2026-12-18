@@ -27,8 +27,10 @@ import {
   colourOf,
   duplicateScene,
   favColours,
+  handModeOf,
   hsToRgb,
   hsToWheel,
+  overridesHand,
   parseClock,
   parseTimeText,
   patchCard,
@@ -39,6 +41,8 @@ import {
   setCard,
   setCycleColour,
   setCyclePeriod,
+  setHandMode,
+  setOverrideHand,
   setSceneKey,
   setWindow,
   startCycle,
@@ -132,6 +136,7 @@ import {
   setPrio,
   type BriPoint,
   type ColPoint,
+  type HandMode,
   type Kind,
   type LampInfo,
   type Lanes,
@@ -178,6 +183,16 @@ const ANCHOR_LABEL: Record<Anchor, () => string> = {
   clock: () => t("By the clock"),
   sunset: () => t("Around sunset"),
   trigger: () => t("After a trigger (e.g. motion)"),
+};
+const HAND_CHOICES: readonly HandMode[] = ["pause", "rebase"];
+const HAND_LABEL: Record<HandMode, () => string> = {
+  pause: () => t("Pause and ask"),
+  rebase: () => t("Carry on from the hand value"),
+};
+const HAND_HELP: Record<HandMode, () => string> = {
+  pause: () => t("The schedule pauses for this lamp until the room is empty or you resume it, and the lamp can ask whether to keep your change."),
+  rebase: () =>
+    t("The schedule goes on: from the value you set it glides to the next point of its curve, then it follows the curve again. Switching the lamp off by hand still pauses it."),
 };
 const ANCHOR_HELP: Record<Anchor, () => string> = {
   clock: () => t("The curves run at fixed clock times, the same every day."),
@@ -783,6 +798,7 @@ export class YaacSceneWindow extends LitElement {
         ${s.kind === "auto" ? this.renderModes(set, s) : nothing}
         ${s.kind === "time" ? this.renderSchedule(set, s) : nothing}
         ${s.kind !== "base" ? this.renderRank(set, s) : nothing}
+        ${s.kind !== "base" ? this.renderHand(set, s) : nothing}
       </div>`;
   }
 
@@ -844,6 +860,29 @@ export class YaacSceneWindow extends LitElement {
     this.refit();
     this.pick = null;
     this.edit(setLanesAnchor(set, s.id, anchor));
+  }
+
+  /** "When a lamp is changed by hand": a scheduled scene may carry on from the hand value; any scene may take its lamps back. */
+  private renderHand(set: SceneSet, s: Scene) {
+    const mode = handModeOf(s);
+    return html`<div class="box">
+      <h3>${t("When a lamp is changed by hand")}</h3>
+      ${s.kind === "time"
+        ? html`<div class="row">
+              <span>${t("On a change by hand:")}</span>
+              <span class="seg" role="radiogroup" aria-label=${t("On a change by hand:")}>
+                ${HAND_CHOICES.map(
+                  (m) => html`<button type="button" role="radio" aria-checked=${mode === m} class=${mode === m ? "on" : ""} @click=${() => this.edit(setHandMode(set, s.id, m))}>${HAND_LABEL[m]()}</button>`,
+                )}
+              </span>
+            </div>
+            <div class="help">${HAND_HELP[mode]()}</div>`
+        : nothing}
+      <label title=${t("When this scene starts it takes the lamps back, even if somebody changed them by hand.")}>
+        <input type="checkbox" .checked=${overridesHand(s)} @change=${(e: Event) => this.edit(setOverrideHand(set, s.id, (e.target as HTMLInputElement).checked))} />
+        ${t("Overrides manual changes")}</label>
+      <div class="help">${t("When this scene starts it takes the lamps back, even if somebody changed them by hand, and it wins over the other scenes. Changes by hand after that work as usual.")}</div>
+    </div>`;
   }
 
   /** "If several scenes want the same lamp": who this scene wins over and loses to, stronger / weaker instead of a number. */

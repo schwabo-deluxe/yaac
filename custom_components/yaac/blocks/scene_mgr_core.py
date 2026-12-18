@@ -60,6 +60,22 @@ carries ``follow: true`` so the lamp keeps following it although it is hand-paus
 window ends; with ``learn`` on it is stored per scene and lamp (``t_learned``, bound to the curve
 as written) and applies every window until ``CLEAR_LEARN`` / a changed curve.
 
+Hand change rebases the curve (scene key ``hand: "rebase"``, time scenes only, default ``"pause"``):
+the ``LAMP`` does not pause (no ``HAND``, no ``ASK``) but reports the change at ``LEARN`` with
+``rebase: {bri, col}`` (which channel deviated). The brightness and the colour rebase on their own:
+only the changed channel. From the hand value at the hand time the channel runs to the NEXT point
+of its lane (the segment keeps its shape; a ``hold`` segment holds the hand value until then), then
+it follows the curve again. Without a next point the hand value is held until the scene ends. A
+hand switch-off is no rebase (plain hand pause). The state (``rebase``) is valid for one window (it
+is reset when the scene starts again) and retained. Nothing is learned from it (no ``t_learned`` /
+``t_adapt``, no revert).
+
+Hand override (scene key ``override_hand: true``, any scene kind but ``base``): the claims of the
+scene carry ``override: true``. The ``LAMP`` ends a running hand pause once when such a claim is new
+(a new ``ts``: scene started / picked again / presence back / time window start) and ranks it above
+every claim without the flag (below central lock / off / on and the editor preview). Hand changes
+after that behave as usual.
+
 Claims (one per lamp and kind): the manual scene (priority 50) and the automatic scene (20) are
 both sent, so the lamp arbitrates: a manual scene wins where it has the lamp, the automatic one
 keeps the others and takes over when the manual one ends. A hand change at a lamp is learned
@@ -92,6 +108,8 @@ SCALE_REF_MIN = 2.0
 SCALE_HAND_MIN = 1.0
 MAX_SCALE = 50.0
 KINDS = ("base", "auto", "manual", "time")
+#: what a hand change at a lamp of a time scene does: pause (and scale the curve) | rebase
+HAND_MODES = ("pause", "rebase")
 DEFAULT_PRIO = {"manual": 50.0, "auto": 20.0, "time": 10.0}
 #: priority of a manual lamp entry with ``yield``: above time (10), below automatic (20)
 YIELD_PRIO = 15.0
@@ -167,6 +185,13 @@ def check_scenes(raw: Any) -> list[str]:
         p = s.get("prio")
         if p is not None and (num(p) is None or isinstance(p, bool)):
             out.append(f"{where}.prio must be a number")
+        if s.get("override_hand") is not None and not isinstance(s["override_hand"], bool):
+            out.append(f"{where}.override_hand must be true or false")
+        if s.get("hand") is not None:
+            if s["hand"] not in HAND_MODES:
+                out.append(f"{where}.hand: one of {', '.join(HAND_MODES)}")
+            elif s["hand"] == "rebase" and s.get("kind") != "time":
+                out.append(f"{where}.hand: rebase only for time scenes")
         lamps = s.get("lamps", {})
         if not isinstance(lamps, dict):
             out.append(f"{where}.lamps must be an object {{lamp id: level}}")
@@ -189,6 +214,16 @@ def check_scenes(raw: Any) -> list[str]:
                 out.append(
                     f"{where}.lamps[{lamp}].yield has no effect: the scene priority is below "
                     f"{YIELD_PRIO:g}"
+                )
+            if (
+                s.get("kind") == "manual"
+                and isinstance(lev, dict)
+                and lev.get("yield") is True
+                and s.get("override_hand") is True
+            ):
+                out.append(
+                    f"{where}.lamps[{lamp}].yield has no effect: the scene overrides hand "
+                    "changes (override_hand)"
                 )
     return out
 
@@ -506,6 +541,10 @@ class Scene:
     active: bool = True
     #: trigger scene: (from minute of day, to minute of day | "sunrise") of the start window
     window: tuple[float, float | str] | None = None
+    #: time scene: what a hand change does (``HAND_MODES``)
+    hand: str = "pause"
+    #: the claims of the scene end a hand pause and rank above the others
+    override_hand: bool = False
 
 
 def _parse_point(p: dict[str, Any]) -> dict[str, Any]:
@@ -594,6 +633,8 @@ def parse_scenes(raw: Any) -> dict[int, Scene]:
             days=days,
             active=active,
             window=window,
+            hand="rebase" if kind == "time" and s.get("hand") == "rebase" else "pause",
+            override_hand=s.get("override_hand") is True and kind != "base",
         )
     return out
 
@@ -712,6 +753,8 @@ class TimeView:
     base: dict[int, float] = field(default_factory=dict)
     #: scene id -> {lamp: curve points with the clock points resolved for the active window}
     curves: dict[int, dict[str, list[dict[str, Any]]]] = field(default_factory=dict)
+    #: scene id -> local day of the active window (None for a trigger scene)
+    days: dict[int, date | None] = field(default_factory=dict)
 
 
 def resolve_curve(pts: list[dict[str, Any]], day: date | None, base: float) -> list[dict[str, Any]]:
@@ -921,12 +964,114 @@ def time_view(
                 view.active[sc.id] = (start, levels)
                 view.base[sc.id] = base
                 view.curves[sc.id] = curves
+                view.days[sc.id] = day
             wakes.append(end - now)
             break
     view.wake = min((w for w in wakes if w > 0), default=None)
     if view.wake is not None:
         view.wake = min(view.wake, MAX_WAKE_S)
     return view
+
+
+# -- hand rebase -----------------------------------------------------------------------------
+def _colour_keys(level: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in level.items() if k in core.COLOR_KEYS}
+
+
+def channel_points(
+    ent: dict[str, Any], day: date | None, base: float
+) -> tuple[list[dict[str, Any]] | None, list[dict[str, Any]] | None]:
+    """The brightness points ``{t, v, shape?}`` and the colour points ``{t, v (colour), shape?}``
+    of a time lamp entry for one window (clock points resolved for ``day``); None = the entry has
+    no such channel. The next point of a channel is what a rebased hand value runs to."""
+    if ent.get("lanes"):
+        lanes = ent["lanes"]
+        bri = [
+            {"t": p["t"], "v": float(p["bri"]), **({"shape": p["shape"]} if p.get("shape") else {})}
+            for p in (resolve_curve(lanes["bri"], day, base) if lanes.get("bri") else [])
+            if not p.get("keep") and p.get("bri") is not None
+        ]
+        col = [
+            {
+                "t": p["t"],
+                "v": dict(p["level"]),
+                **({"shape": p["shape"]} if p.get("shape") else {}),
+            }
+            for p in (resolve_curve(lanes["colour"], day, base) if lanes.get("colour") else [])
+            if p.get("level")
+        ]
+        return bri or None, col or None
+    pts = resolve_curve(ent["curve"], day, base)
+    bri = [
+        {"t": p["t"], "v": float(p["level"]["bri"])}
+        for p in pts
+        if not p.get("keep") and not p.get("cur") and "bri" in p["level"]
+    ]
+    col = [{"t": p["t"], "v": c} for p in pts if (c := _colour_keys(p["level"]))]
+    return bri or None, col or None
+
+
+def _segment(pts: list[dict[str, Any]], th: float, m: float) -> tuple[dict[str, Any] | None, float]:
+    """(next point after the hand time ``th``, shaped progress to it at minute ``m``); progress is
+    0 for a ``hold`` segment. The next point is None when the hand time is behind the last one."""
+    a = b = None
+    for p in pts:
+        if p["t"] <= th:
+            a = p
+        elif b is None:
+            b = p
+    if b is None:
+        return None, 0.0
+    if a is not None and a.get("shape") == "hold":
+        return b, 0.0
+    f = min(1.0, max(0.0, (m - th) / (b["t"] - th)))
+    return b, shape_f(a.get("shape") if a is not None else None, f)
+
+
+def rebased_bri(
+    pts: list[dict[str, Any]], th: float, vh: float, m: float
+) -> tuple[float | None, float | None, float]:
+    """(brightness, minute of the next point, steps) of a brightness that was set to ``vh`` by
+    hand at minute ``th``, at minute ``m``: it runs to the next point of the lane (same shape),
+    then the curve is valid again (brightness None); without a next point the hand value holds
+    (minute None)."""
+    b, f = _segment(pts, th, m)
+    if b is None:
+        return vh, None, 1.0
+    if m >= b["t"]:
+        return None, b["t"], 1.0
+    return vh + (b["v"] - vh) * f, b["t"], max(abs(b["v"] - vh), 1.0)
+
+
+def rebased_colour(
+    pts: list[dict[str, Any]], th: float, ch: dict[str, Any], m: float
+) -> tuple[dict[str, Any] | None, float | None, float]:
+    """The same for the colour ``ch`` (``{ct | hs | rgb}``): blended to the colour of the next
+    point of the colour lane, rounded to one colour step."""
+    b, f = _segment(pts, th, m)
+    if b is None:
+        return dict(ch), None, 1.0
+    if m >= b["t"]:
+        return None, b["t"], 1.0
+    steps = max(_colour_span(ch, b["v"]), 1.0)
+    ca = colour_of_data(core.circuit_data(ch, 0.0, bri=100.0))
+    cb = colour_of_data(core.circuit_data(b["v"], 0.0, bri=100.0))
+    if f <= 0.0 or ca is None or cb is None or ca == cb:
+        return dict(ch), b["t"], steps
+    got = blend(ca, cb, f)
+    return (
+        {_DATA_COLOUR[k]: _round_colour(_DATA_COLOUR[k], v) for k, v in got.items()},
+        b["t"],
+        steps,
+    )
+
+
+def rebase_wake(steps: float, t_hand: float, t_next: float, now: float) -> float:
+    """Seconds to the next step of a rebased channel (one step per brightness percent / colour
+    step on the way from the hand time to the next point, both timestamps)."""
+    step = (t_next - t_hand) / math.ceil(steps)
+    k = math.floor((now - t_hand) / step + 1e-9) + 1
+    return max(min(t_hand + k * step, t_next) - now, 0.5)
 
 
 TIME_GATES = ("house", "always")
@@ -957,6 +1102,23 @@ def _clean_time_entry(ent: Any, key: str) -> dict[str, Any] | None:
     col = core.level_from_data({"bri": 50, **(ent.get("col") or {})})
     col = {k: x for k, x in (col or {}).items() if k in core.COLOR_KEYS}
     return {key: v, "scale": sc, "col": col or None}
+
+
+def _clean_rebase(ent: Any) -> dict[str, Any] | None:
+    """A retained rebase entry ``{ws, bri?: {t, v}, col?: {t, v}}`` or None."""
+    if not isinstance(ent, dict) or num(ent.get("ws")) is None:
+        return None
+    out: dict[str, Any] = {"ws": num(ent.get("ws"))}
+    b = ent.get("bri")
+    if isinstance(b, dict) and num(b.get("t")) is not None and num(b.get("v")) is not None:
+        out["bri"] = {"t": num(b["t"]), "v": num(b["v"])}
+    c = ent.get("col")
+    if isinstance(c, dict) and num(c.get("t")) is not None and isinstance(c.get("v"), dict):
+        got = core.level_from_data({"bri": 50, **c["v"]})
+        col = _colour_keys(got) if got else {}
+        if col:
+            out["col"] = {"t": num(c["t"]), "v": col}
+    return out if len(out) > 1 else None
 
 
 def _clean_prev(ent: Any) -> dict[str, Any] | None:
@@ -1060,6 +1222,9 @@ class MgrLogic:
     learn_prev: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     #: trigger scenes: scene id (text) -> {ts (start of the run), day (local date of the start)}
     trig: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: time scenes with ``hand: rebase``: scene id (text) -> lamp -> {ws (window start), bri: {t,
+    #: v} (hand time, hand brightness), col: {t, v}}; valid in the window ``ws`` only
+    rebase: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     # not retained: edge memory
     _prev: dict[str, Any] = field(default_factory=dict)
     _why: str = ""
@@ -1080,6 +1245,7 @@ class MgrLogic:
             "t_adapt": self.t_adapt,
             "learn_prev": self.learn_prev,
             "trig": self.trig,
+            "rebase": self.rebase,
         }
 
     def set_state(self, st: Any) -> None:
@@ -1125,6 +1291,13 @@ class MgrLogic:
             ts = num(ent.get("ts")) if isinstance(ent, dict) else None
             if ts is not None and isinstance(ent.get("day"), str):
                 self.trig[str(sid)] = {"ts": ts, "day": ent["day"]}
+        self.rebase = {}
+        raw = st.get("rebase")
+        for sid, lamps in (raw if isinstance(raw, dict) else {}).items():
+            for lamp, ent in (lamps if isinstance(lamps, dict) else {}).items():
+                got = _clean_rebase(ent)
+                if got is not None:
+                    self.rebase.setdefault(str(sid), {})[str(lamp)] = got
         self.learn_prev = {}
         raw = st.get("learn_prev")
         for sid, lamps in (raw if isinstance(raw, dict) else {}).items():
@@ -1148,6 +1321,8 @@ class MgrLogic:
         """Scale the brightness and swap the colour of the time levels that have an adaptation."""
         for sid, (start, levels) in view.active.items():
             sc = self.cfg.scenes[sid]
+            if sc.hand == "rebase":
+                continue  # (the hand value rebases the curve instead)
             for lamp, lev in list(levels.items()):
                 ad = self._time_adapt_of(sc, lamp, start)
                 if ad is None:
@@ -1168,7 +1343,12 @@ class MgrLogic:
             sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
             ws = raw.active[sc.id][0] if sc is not None and sc.id in raw.active else None
             for lamp in list(self.t_adapt[sid]):
-                if sc is None or lamp not in sc.lamps or self.t_adapt[sid][lamp]["ws"] != ws:
+                if (
+                    sc is None
+                    or sc.hand == "rebase"
+                    or lamp not in sc.lamps
+                    or self.t_adapt[sid][lamp]["ws"] != ws
+                ):
                     del self.t_adapt[sid][lamp]
             if not self.t_adapt[sid]:
                 del self.t_adapt[sid]
@@ -1179,11 +1359,25 @@ class MgrLogic:
                     sc is None
                     or lamp not in sc.lamps
                     or sc.kind != "time"
+                    or sc.hand == "rebase"
                     or self.t_learned[sid][lamp]["sig"] != time_sig(sc.lamps[lamp])
                 ):
                     del self.t_learned[sid][lamp]
             if not self.t_learned[sid]:
                 del self.t_learned[sid]
+        for sid in list(self.rebase):  # (valid in the window of the hand change only)
+            sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
+            ws = raw.active[sc.id][0] if sc is not None and sc.id in raw.active else None
+            for lamp in list(self.rebase[sid]):
+                if (
+                    sc is None
+                    or sc.hand != "rebase"
+                    or lamp not in sc.lamps
+                    or self.rebase[sid][lamp]["ws"] != ws
+                ):
+                    del self.rebase[sid][lamp]
+            if not self.rebase[sid]:
+                del self.rebase[sid]
 
     def _prune_prev(self) -> None:
         for sid in list(self.learn_prev):
@@ -1229,6 +1423,79 @@ class MgrLogic:
                 **ent,
             }
         return True
+
+    def _rebase_time(
+        self,
+        sc: Scene,
+        lamp: str,
+        lev: dict[str, Any] | None,
+        dev: dict[str, Any],
+        raw: TimeView,
+        t_hand: float,
+    ) -> bool:
+        """Rebase the changed channels of a time lamp on the hand value (see the module doc);
+        ``dev`` = what the lamp says deviated (``{bri, col}``); False = nothing rebased."""
+        act = raw.active.get(sc.id)
+        if act is None or lev is None or lamp not in act[1] or (sc.id, lamp) in raw.fade:
+            return False
+        bri_pts, col_pts = channel_points(sc.lamps[lamp], raw.days.get(sc.id), raw.base[sc.id])
+        old = self.rebase.get(str(sc.id), {}).get(lamp)
+        new: dict[str, Any] = dict(old) if old is not None and old["ws"] == act[0] else {}
+        new["ws"] = act[0]
+        done = False
+        hand = num(lev.get("bri"))
+        if (
+            dev.get("bri") is True
+            and bri_pts
+            and not act[1][lamp].get("keep")
+            and hand is not None
+            and hand >= SCALE_HAND_MIN
+        ):
+            new["bri"] = {"t": t_hand, "v": hand}
+            done = True
+        col = _colour_keys(lev)
+        if dev.get("col") is True and col_pts and col:
+            new["col"] = {"t": t_hand, "v": col}
+            done = True
+        if done:
+            self.rebase.setdefault(str(sc.id), {})[lamp] = new
+        return done
+
+    def _rebase_view(self, view: TimeView, now: float, wakes: list[float]) -> set[int]:
+        """Apply the hand values of ``hand: rebase`` scenes to the time levels; the ids of the
+        scenes that have one, the wakes of the steps on the way to the next points."""
+        out: set[int] = set()
+        for sid, (start, levels) in view.active.items():
+            sc = self.cfg.scenes[sid]
+            ents = self.rebase.get(str(sid))
+            if sc.hand != "rebase" or not ents:
+                continue
+            base = view.base[sid]
+            m = (now - base) / 60.0
+            for lamp, lev in list(levels.items()):
+                rb = ents.get(lamp)
+                if rb is None or rb["ws"] != start or (sid, lamp) in view.fade:
+                    continue
+                out.add(sid)
+                bri_pts, col_pts = channel_points(sc.lamps[lamp], view.days.get(sid), base)
+                new = dict(lev)
+                b, c = rb.get("bri"), rb.get("col")
+                if b is not None and bri_pts and not lev.get("keep"):
+                    v, tb, n = rebased_bri(bri_pts, (b["t"] - base) / 60.0, b["v"], m)
+                    if v is not None:
+                        new["bri"] = float(max(0.0, min(100.0, round(v))))
+                        if tb is not None:
+                            wakes.append(rebase_wake(n, b["t"], base + tb * 60.0, now))
+                if c is not None and col_pts:
+                    got, tb, n = rebased_colour(col_pts, (c["t"] - base) / 60.0, c["v"], m)
+                    if got is not None:
+                        new = {k: v2 for k, v2 in new.items() if k not in core.COLOR_KEYS} | got
+                        if tb is not None:
+                            wakes.append(rebase_wake(n, c["t"], base + tb * 60.0, now))
+                if not new.get("keep") and float(new.get("bri", 0.0)) <= 0.0:
+                    new = {"bri": 0.0}  # (off: no colour, as the curve does)
+                levels[lamp] = new
+        return out
 
     def _keep_prev(self, sc: Scene, lamp: str, fresh: bool) -> None:
         """Remember what a hand change is about to replace (the first one of a hand pause; later
@@ -1355,7 +1622,7 @@ class MgrLogic:
         out = []
         for lamp, ent in sc.lamps.items():
             prio = sc.prio
-            if sc.kind == "manual" and ent.get("yield") is True:
+            if sc.kind == "manual" and ent.get("yield") is True and not sc.override_hand:
                 prio = min(prio, YIELD_PRIO)
             c: dict[str, Any] = {
                 "source": source,
@@ -1368,6 +1635,8 @@ class MgrLogic:
                 "room_empty": empty,
                 "lamp": lamp,
             }
+            if sc.override_hand and not empty:
+                c["override"] = True
             if not empty:
                 lev = self.effective(sc, lamp)
                 cyc = self._cycle_step(sc, lamp, ts, now)
@@ -1412,6 +1681,12 @@ class MgrLogic:
                         "kind": "time",
                         "level": {k: v for k, v in lev.items() if k != "keep"},
                         **({"keep_bri": True} if keep else {}),
+                        **({"override": True} if sc.override_hand else {}),
+                        **(
+                            {"rebase": True}
+                            if sc.hand == "rebase" and (sid, lamp) not in view.fade
+                            else {}
+                        ),
                         "up_s": fade,
                         "down_s": fade,
                         "ts": start,
@@ -1493,7 +1768,16 @@ class MgrLogic:
                     why, args = "learn_reverted", {"scene": sc.name, "lamp": lamp}
                 continue
             fresh = m.get("fresh") is not False  # (a message without the key counts as first)
-            if sc is not None and sc.kind == "time":
+            if sc is not None and sc.kind == "time" and sc.hand == "rebase":
+                dev = m.get("rebase")  # (the LAMP did not pause: nothing is learned or reverted)
+                ts = num(m.get("ts"))
+                if isinstance(dev, dict) and self._rebase_time(
+                    sc, lamp, lev, dev, view, min(now, ts) if ts is not None else now
+                ):
+                    why, args = "rebased", {"scene": sc.name, "lamp": lamp}
+                else:
+                    why, args = "learn_time", {"scene": sc.name, "lamp": lamp}
+            elif sc is not None and sc.kind == "time":
                 self._keep_prev(sc, lamp, fresh)
                 if self._learn_time(sc, lamp, lev, view, now):
                     why, args = "learned_time", {"scene": sc.name, "lamp": lamp}
@@ -1614,6 +1898,7 @@ class MgrLogic:
         # -- the claims --
         claims: list[dict[str, Any]] = []
         self._adapt_view(view)
+        rebased = self._rebase_view(view, now, wakes)
         gated = cfg.time_gate == "house" and house_is_away(ev.house) and bool(view.active)
         gated_name = cfg.scenes[next(iter(view.active))].name if gated else ""
         if gated:
@@ -1644,8 +1929,9 @@ class MgrLogic:
         wakes += self._cycle_wakes
         scene = self.manual if self.manual is not None else self.auto_id if self.auto_on else 0
         if view.active and why in ("idle", "idle_away", "bright"):
-            why = "time"
-            args = {"scene": cfg.scenes[next(iter(view.active))].name}
+            first = next(iter(view.active))
+            why = "time_hand" if first in rebased else "time"
+            args = {"scene": cfg.scenes[first].name}
         elif gated and why in ("idle", "idle_away", "bright"):
             why = "time_off_house"
             args = {"scene": gated_name}
@@ -1658,6 +1944,16 @@ class MgrLogic:
             "claims": len(claims),
             "learn": cfg.learn,
             "trigger": {sid: e["ts"] for sid, e in self.trig.items()},
+            "rebase": {
+                sid: {
+                    lamp: {
+                        "bri": (e.get("bri") or {}).get("v"),
+                        "col": (e.get("col") or {}).get("v"),
+                    }
+                    for lamp, e in lamps.items()
+                }
+                for sid, lamps in self.rebase.items()
+            },
             "learned": {
                 sid: {lamp: e["level"] for lamp, e in lamps.items()}
                 for sid, lamps in self.learned.items()
@@ -1712,8 +2008,9 @@ class MgrLogic:
         return gone
 
     def _start_manual(self, scene: int, now: float) -> None:
-        if self.manual != scene:
-            self.manual_ts = now
+        sc = self.cfg.scenes.get(scene)
+        if self.manual != scene or (sc is not None and sc.override_hand):
+            self.manual_ts = now  # (an overriding scene picked again is a new start)
         self.manual, self.manual_t = scene, now
         if scene > 0:
             self.last_manual = scene

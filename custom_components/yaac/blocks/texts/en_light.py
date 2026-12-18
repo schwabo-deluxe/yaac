@@ -136,7 +136,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "STATUS": "Status bundle: manual, auto, present, claims, learned levels, active time scenes, sunset source",
             "title": "Name of the scene manager in Home Assistant entities and lists",
             "targets": "The LAMP blocks it sends claims to: a list of {plan, block}",
-            "scenes": "Scenes: id, name, kind (base, auto, manual, time), prio, lamps {lamp id: level}; time: anchor, days, active, curve [{t min, bri, ct | hs | rgb}]",
+            "scenes": "Scenes: id, name, kind (base, auto, manual, time), prio, override_hand, lamps {lamp id: level}; time: anchor, days, active, hand (pause | rebase), curve [{t min, bri, ct | hs | rgb}]",
             "auto_scene": "Automatic scene (id of an auto scene, 0 = none) per house mode",
             "lux_on": "The automatic scene switches on only below this brightness in lux",
             "t_run_on_s": "Run-on in seconds after the room is empty",
