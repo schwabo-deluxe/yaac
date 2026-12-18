@@ -873,7 +873,7 @@ export class YaacSceneWindow extends LitElement {
       <label title=${t("When this scene starts it takes the lamps back, even if somebody changed them by hand.")}>
         <input type="checkbox" .checked=${overridesHand(s)} @change=${(e: Event) => this.edit(setOverrideHand(set, s.id, (e.target as HTMLInputElement).checked))} />
         ${t("Override changes made by hand")}</label>
-      <div class="help hint">${t("The scene takes the lamps back even if somebody changed them by hand, and it wins over the other scenes.")}</div>
+      <div class="help hint">${t("The scene takes the lamps back even if somebody changed them by hand, and it wins over the scenes that were started before it.")}</div>
     </div>`;
   }
 
@@ -1578,7 +1578,7 @@ export class YaacSceneWindow extends LitElement {
       ${open && card.state !== "none"
         ? html`<div class="more">
             ${card.state === "level" ? this.renderLevel(set, s, l, card) : nothing}
-            ${s.kind === "manual"
+            ${s.kind === "manual" && !overridesHand(s)
               ? html`<div class="row"><label title=${t("An automatic scene (for example motion) of any manager wins over this lamp while it is active; afterwards this level returns.")}>
                   <input type="checkbox" .checked=${card.yield} @change=${(ev: Event) => put({ yield: (ev.target as HTMLInputElement).checked })} /> ${t("Automation may override")}</label></div>`
               : nothing}

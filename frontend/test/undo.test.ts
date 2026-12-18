@@ -60,4 +60,13 @@ describe("isDirty", () => {
     expect(_isDirty(u, b)).toBe(false);
     expect(_isDirty(u, null)).toBe(false);
   });
+  it("compares by content: a no-op edit (a copy) is not dirty", () => {
+    const a = { v: 1, list: [1, 2] };
+    let u = _newUndo(a);
+    u = _pushUndo(u, JSON.parse(JSON.stringify(a)));
+    expect(u.present).not.toBe(a);
+    expect(_isDirty(u, a)).toBe(false);
+    u = _pushUndo(u, { v: 1, list: [1, 3] });
+    expect(_isDirty(u, a)).toBe(true);
+  });
 });

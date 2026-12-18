@@ -66,15 +66,20 @@ the ``LAMP`` does not pause (no ``HAND``, no ``ASK``) but reports the change at 
 only the changed channel. From the hand value at the hand time the channel runs to the NEXT point
 of its lane (the segment keeps its shape; a ``hold`` segment holds the hand value until then), then
 it follows the curve again. Without a next point the hand value is held until the scene ends. A
-hand switch-off is no rebase (plain hand pause). The state (``rebase``) is valid for one window (it
-is reset when the scene starts again) and retained. Nothing is learned from it (no ``t_learned`` /
-``t_adapt``, no revert).
+hand switch-off is no rebase (plain hand pause). In a start-from-current segment the channel runs
+from the hand value to the level at the segment end (the claim then carries no long fade). The state
+(``rebase``) is valid for one window (it is reset when the scene starts again) and retained.
+Nothing is learned from it (no ``t_learned`` / ``t_adapt``, no revert). A window of a sunset scene
+keeps its identity (``ts``, key of ``rebase`` / ``t_adapt``) while it runs, although the sunset
+input moves a little at midnight: the start is latched (``win``, retained) while the curve follows
+the input.
 
 Hand override (scene key ``override_hand: true``, any scene kind but ``base``): the claims of the
 scene carry ``override: true``. The ``LAMP`` ends a running hand pause once when such a claim is new
-(a new ``ts``: scene started / picked again / presence back / time window start) and ranks it above
-every claim without the flag (below central lock / off / on and the editor preview). Hand changes
-after that behave as usual.
+(a new ``ts``: scene started / picked again / presence back / time window start; the learned change
+of the pause is reverted) and ranks it above the claims that started before it (a scene picked
+afterwards wins by priority again; below central lock / off / on and the editor preview). Hand
+changes after that behave as usual.
 
 Claims (one per lamp and kind): the manual scene (priority 50) and the automatic scene (20) are
 both sent, so the lamp arbitrates: a manual scene wins where it has the lamp, the automatic one
@@ -909,8 +914,13 @@ def time_view(
     sunset_h: float,
     from_input: bool,
     trig: dict[int, float] | None = None,
+    latch: dict[int, tuple[date, float]] | None = None,
 ) -> TimeView:
-    """``trig``: scene id -> start timestamp of the running / last run of a trigger scene."""
+    """``trig``: scene id -> start timestamp of the running / last run of a trigger scene.
+    ``latch``: scene id -> (day, start timestamp) of the running window of a sunset scene: it
+    keeps the identity (``view.active`` start = the ``ts`` of its claims, the key of the rebase and
+    adaptation state) when the sunset input moves a few seconds at midnight; the curve itself
+    follows the input."""
     view = TimeView(sunset_from_input=from_input)
     wakes: list[float] = []
     today = cal.local(now).date()
@@ -961,7 +971,9 @@ def time_view(
                 nxt = min(base + a["t"] * 60.0 + k * step, base + b["t"] * 60.0)
                 wakes.append(max(nxt - now, 0.5))
             if levels:
-                view.active[sc.id] = (start, levels)
+                held = (latch or {}).get(sc.id)
+                ident = held[1] if held is not None and held[0] == day else start
+                view.active[sc.id] = (ident, levels)
                 view.base[sc.id] = base
                 view.curves[sc.id] = curves
                 view.days[sc.id] = day
@@ -1225,6 +1237,9 @@ class MgrLogic:
     #: time scenes with ``hand: rebase``: scene id (text) -> lamp -> {ws (window start), bri: {t,
     #: v} (hand time, hand brightness), col: {t, v}}; valid in the window ``ws`` only
     rebase: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    #: sunset scenes: scene id (text) -> {day (local date), start (timestamp)} of the running
+    #: window, latched while it runs so the sunset input moving at midnight keeps its identity
+    win: dict[str, dict[str, Any]] = field(default_factory=dict)
     # not retained: edge memory
     _prev: dict[str, Any] = field(default_factory=dict)
     _why: str = ""
@@ -1246,6 +1261,7 @@ class MgrLogic:
             "learn_prev": self.learn_prev,
             "trig": self.trig,
             "rebase": self.rebase,
+            "win": self.win,
         }
 
     def set_state(self, st: Any) -> None:
@@ -1298,6 +1314,12 @@ class MgrLogic:
                 got = _clean_rebase(ent)
                 if got is not None:
                     self.rebase.setdefault(str(sid), {})[str(lamp)] = got
+        self.win = {}
+        raw = st.get("win")
+        for sid, ent in (raw if isinstance(raw, dict) else {}).items():
+            start = num(ent.get("start")) if isinstance(ent, dict) else None
+            if start is not None and isinstance(ent.get("day"), str):
+                self.win[str(sid)] = {"day": ent["day"], "start": start}
         self.learn_prev = {}
         raw = st.get("learn_prev")
         for sid, lamps in (raw if isinstance(raw, dict) else {}).items():
@@ -1379,6 +1401,18 @@ class MgrLogic:
             if not self.rebase[sid]:
                 del self.rebase[sid]
 
+    def _latch_windows(self, view: TimeView) -> None:
+        """Latch the start of every running window of a sunset scene, drop the latch of a window
+        that is over (or no longer running)."""
+        for key in list(self.win):
+            running = view.days.get(int(key)) if key.isdigit() else None
+            if running is None or running.isoformat() != self.win[key]["day"]:
+                del self.win[key]
+        for sid, day in view.days.items():
+            if day is not None and self.cfg.scenes[sid].anchor == "sunset":
+                if str(sid) not in self.win:
+                    self.win[str(sid)] = {"day": day.isoformat(), "start": view.active[sid][0]}
+
     def _prune_prev(self) -> None:
         for sid in list(self.learn_prev):
             sc = self.cfg.scenes.get(int(sid)) if sid.isdigit() else None
@@ -1436,7 +1470,7 @@ class MgrLogic:
         """Rebase the changed channels of a time lamp on the hand value (see the module doc);
         ``dev`` = what the lamp says deviated (``{bri, col}``); False = nothing rebased."""
         act = raw.active.get(sc.id)
-        if act is None or lev is None or lamp not in act[1] or (sc.id, lamp) in raw.fade:
+        if act is None or lev is None or lamp not in act[1]:
             return False
         bri_pts, col_pts = channel_points(sc.lamps[lamp], raw.days.get(sc.id), raw.base[sc.id])
         old = self.rebase.get(str(sc.id), {}).get(lamp)
@@ -1474,9 +1508,8 @@ class MgrLogic:
             m = (now - base) / 60.0
             for lamp, lev in list(levels.items()):
                 rb = ents.get(lamp)
-                if rb is None or rb["ws"] != start or (sid, lamp) in view.fade:
+                if rb is None or rb["ws"] != start:
                     continue
-                out.add(sid)
                 bri_pts, col_pts = channel_points(sc.lamps[lamp], view.days.get(sid), base)
                 new = dict(lev)
                 b, c = rb.get("bri"), rb.get("col")
@@ -1484,12 +1517,17 @@ class MgrLogic:
                     v, tb, n = rebased_bri(bri_pts, (b["t"] - base) / 60.0, b["v"], m)
                     if v is not None:
                         new["bri"] = float(max(0.0, min(100.0, round(v))))
+                        out.add(sid)
+                        # (a start-from-current segment: the manager steps the rebased curve, the
+                        # lamp does not fade over the whole segment again)
+                        view.fade.pop((sid, lamp), None)
                         if tb is not None:
                             wakes.append(rebase_wake(n, b["t"], base + tb * 60.0, now))
                 if c is not None and col_pts:
                     got, tb, n = rebased_colour(col_pts, (c["t"] - base) / 60.0, c["v"], m)
                     if got is not None:
                         new = {k: v2 for k, v2 in new.items() if k not in core.COLOR_KEYS} | got
+                        out.add(sid)
                         if tb is not None:
                             wakes.append(rebase_wake(n, c["t"], base + tb * 60.0, now))
                 if not new.get("keep") and float(new.get("bri", 0.0)) <= 0.0:
@@ -1682,11 +1720,7 @@ class MgrLogic:
                         "level": {k: v for k, v in lev.items() if k != "keep"},
                         **({"keep_bri": True} if keep else {}),
                         **({"override": True} if sc.override_hand else {}),
-                        **(
-                            {"rebase": True}
-                            if sc.hand == "rebase" and (sid, lamp) not in view.fade
-                            else {}
-                        ),
+                        **({"rebase": True} if sc.hand == "rebase" else {}),
                         "up_s": fade,
                         "down_s": fade,
                         "ts": start,
@@ -1745,7 +1779,13 @@ class MgrLogic:
             sun_h,
             sun is not None,
             {int(k): float(v["ts"]) for k, v in self.trig.items() if k.isdigit()},
+            {
+                int(k): (date.fromisoformat(v["day"]), float(v["start"]))
+                for k, v in self.win.items()
+                if k.isdigit()
+            },
         )
+        self._latch_windows(view)
         self._prune_time(view)
         self._prune_prev()
         if self.manual is not None and self.manual > 0 and self.manual not in cfg.scenes:

@@ -494,4 +494,18 @@ describe("hand change settings of a scene", () => {
     expect(bad({ hand: "rebase" })).toHaveLength(1); // not a scheduled scene
     expect(bad({ hand: "pause", override_hand: true })).toEqual([]);
   });
+
+  it("turning override on clears automation may override of the lamps (the block rejects both)", () => {
+    const yielding = set([{ id: 1, name: "x", kind: "manual", lamps: { a: { bri: 10, yield: true }, b: { bri: 20 } } }]);
+    const withBoth = { ...yielding, scenes: [{ ...yielding.scenes[0], override_hand: true }] };
+    expect(problems(withBoth).join()).toContain("overrides manual changes"); // a stored combination is reported
+    const s = setOverrideHand(yielding, 1, true);
+    expect(s.scenes[0].lamps.a).toEqual({ bri: 10 });
+    expect(problems(s)).toEqual([]);
+    expect(yielding.scenes[0].lamps.a).toEqual({ bri: 10, yield: true }); // (the input is untouched)
+    // the card cannot bring it back while the scene overrides
+    const card = { ...cardOf(s.scenes[0].lamps.a), yield: true };
+    expect((setCard(s, 1, "a", card).scenes[0].lamps.a as { yield?: boolean }).yield).toBeUndefined();
+    expect(problems(setCard(s, 1, "a", card))).toEqual([]);
+  });
 });

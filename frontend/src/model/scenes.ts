@@ -599,6 +599,8 @@ export function problems(set: SceneSet): string[] {
         out.push(...levelProblems(w, e));
         if (s.kind === "manual" && e.yield === true && fin(s.prio) && s.prio < YIELD_PRIO)
           out.push(t("{where}: automation may override has no effect, the scene priority is below {prio}", { where: w, prio: YIELD_PRIO }));
+        if (s.kind === "manual" && e.yield === true && s.override_hand === true)
+          out.push(t("{where}: automation may override has no effect, the scene overrides manual changes", { where: w }));
       }
     }
   });

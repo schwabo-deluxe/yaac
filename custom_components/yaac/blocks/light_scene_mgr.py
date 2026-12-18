@@ -150,7 +150,8 @@ class LightSceneMgr(SelectHost, Block):
             "sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps "
             "{lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}; "
             "any scene except base: override_hand (true: the scene ends a hand pause on its lamps "
-            "when it starts and ranks above the other claims); time scene: hand (pause | rebase: "
+            "when it starts and ranks above the claims that started before it); time scene: "
+            "hand (pause | rebase: "
             "a hand change at a lamp is no pause, the changed channel runs from the hand value to "
             "the next curve point)"
         },

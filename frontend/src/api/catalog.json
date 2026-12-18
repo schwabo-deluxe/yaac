@@ -9352,7 +9352,7 @@
    "STATUS": "Status bundle: manual, auto, present, claims, learned levels, active time scenes, sunset source",
    "title": "Name of the scene manager in Home Assistant entities and lists",
    "targets": "The LAMP blocks it sends claims to: a list of {plan, block}",
-   "scenes": "Scenes: id, name, kind (base, auto, manual, time), prio, lamps {lamp id: level}; time: anchor, days, active, curve [{t min, bri, ct | hs | rgb}]",
+   "scenes": "Scenes: id, name, kind (base, auto, manual, time), prio, override_hand, lamps {lamp id: level}; time: anchor, days, active, hand (pause | rebase), curve [{t min, bri, ct | hs | rgb}]",
    "auto_scene": "Automatic scene (id of an auto scene, 0 = none) per house mode",
    "lux_on": "The automatic scene switches on only below this brightness in lux",
    "t_run_on_s": "Run-on in seconds after the room is empty",
@@ -9385,7 +9385,7 @@
      "STATUS": "Statusbündel: manuell, Automatik, Präsenz, Ansprüche, gelernte Werte, aktive Zeitszenen, Quelle des Sonnenuntergangs",
      "title": "Name des Szenenmanagers in Home-Assistant-Entitäten und Listen",
      "targets": "Die LAMP-Bausteine, an die er Ansprüche sendet: Liste von {plan, block}",
-     "scenes": "Szenen: id, name, kind (base, auto, manual, time), prio, lamps {Lampen-ID: Wert}; Zeit: anchor, days, active, curve [{t Min, bri, ct | hs | rgb}]",
+     "scenes": "Szenen: id, name, kind (base, auto, manual, time), prio, override_hand, lamps {Lampen-ID: Wert}; Zeit: anchor, days, active, hand (pause | rebase), curve [{t Min, bri, ct | hs | rgb}]",
      "auto_scene": "Automatikszene (ID einer Auto-Szene, 0 = keine) je Hausmodus",
      "lux_on": "Die Automatikszene schaltet nur unterhalb dieser Helligkeit in Lux ein",
      "t_run_on_s": "Nachlauf in Sekunden, nachdem der Raum leer ist",
@@ -9480,7 +9480,7 @@
     "desc": "the LAMP blocks it sends claims to: [{plan, block}]"
    },
    "scenes": {
-    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], period_s}}; time scene: anchor (clock | sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps {lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}; any scene except base: override_hand (true: the scene ends a hand pause on its lamps when it starts and ranks above the other claims); time scene: hand (pause | rebase: a hand change at a lamp is no pause, the changed channel runs from the hand value to the next curve point)"
+    "desc": "scenes: id, name, kind (base | auto | manual | time), prio, lamps {lamp id: {bri, ct | hs | rgb, up_s, down_s, cycle [{ct | hs | rgb, bri}], period_s}}; time scene: anchor (clock | sunset | trigger), days, active, window {from HH:MM, to HH:MM | sun} (trigger), lamps {lamp id: {curve: [{t minutes | at HH:MM, bri 0..100 | keep, ct | hs | rgb}]}}; any scene except base: override_hand (true: the scene ends a hand pause on its lamps when it starts and ranks above the claims that started before it); time scene: hand (pause | rebase: a hand change at a lamp is no pause, the changed channel runs from the hand value to the next curve point)"
    },
    "auto_scene": {
     "desc": "automatic scene (id of an auto scene, 0 = none) per house mode"

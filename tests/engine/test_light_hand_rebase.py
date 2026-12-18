@@ -438,11 +438,11 @@ def test_overriding_time_scene_ends_a_hand_pause_when_its_window_starts() -> Non
     assert out.bri == 40 and out.owner == "m:1"  # the window starts: the scene takes the lamp
 
 
-def test_override_claim_beats_a_stronger_claim_of_another_manager() -> None:
+def test_override_claim_beats_a_stronger_older_claim_of_another_manager() -> None:
     mine = {"src": "m", "source": "manual", "scene": 2, "kind": "manual", "prio": 50.0,
             "level": {"bri": 20.0}, "ts": T0, "override": True}  # fmt: skip
     other = {"src": "o", "source": "manual", "scene": 9, "kind": "manual", "prio": 80.0,
-             "level": {"bri": 90.0}, "ts": T0 + 10}  # fmt: skip
+             "level": {"bri": 90.0}, "ts": T0 - 10}  # fmt: skip
     lg = LampLogic(LampCfg(lamp=LAMP, up_s=0.0, down_s=0.0))
     out = lg.step(LampEv(now=T0 + 20, claims=[mine, other]))
     assert out.bri == 20 and out.owner == "m:2"
@@ -454,6 +454,8 @@ def test_override_claim_beats_a_stronger_claim_of_another_manager() -> None:
     both = {**other, "override": True}
     lg3 = LampLogic(LampCfg(lamp=LAMP, up_s=0.0, down_s=0.0))
     assert lg3.step(LampEv(now=T0 + 20, claims=[mine, both])).bri == 90
+    # (a claim that started after the override scene wins by priority again: see
+    # test_light_review_fixes)
 
 
 def test_override_stays_below_the_central_lock_off_and_the_preview() -> None:

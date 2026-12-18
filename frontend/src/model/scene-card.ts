@@ -187,7 +187,7 @@ export function entryOfCard(card: Card, old?: Entry): Level | null {
 export function setCard(set: SceneSet, id: number, lamp: string, card: Card): SceneSet {
   return update(set, id, (s) => {
     const old = s.lamps[lamp];
-    const e = entryOfCard({ ...card, yield: card.yield && s.kind === "manual" }, old);
+    const e = entryOfCard({ ...card, yield: card.yield && s.kind === "manual" && !overridesHand(s) }, old);
     if (e === null) delete s.lamps[lamp];
     else s.lamps[lamp] = e;
   });
@@ -269,11 +269,13 @@ export function setHandMode(set: SceneSet, id: number, mode: HandMode): SceneSet
 /** True when the scene takes its lamps back from a change by hand when it starts (and wins over other scenes). */
 export const overridesHand = (s: Scene): boolean => s.kind !== "base" && s.override_hand === true;
 
-/** Switch "overrides manual changes" of a scene on or off (off is the default and not stored; a base scene has none). */
+/** Switch "overrides manual changes" of a scene on or off (off is the default and not stored; a base scene has none). An overriding scene never gives way, so "automation may override" of its lamps is cleared (the block rejects the combination). */
 export function setOverrideHand(set: SceneSet, id: number, on: boolean): SceneSet {
   return update(set, id, (s) => {
-    if (on && s.kind !== "base") s.override_hand = true;
-    else delete s.override_hand;
+    if (on && s.kind !== "base") {
+      s.override_hand = true;
+      for (const e of Object.values(s.lamps)) if (isLevel(e)) delete e.yield;
+    } else delete s.override_hand;
   });
 }
 
