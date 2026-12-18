@@ -2102,10 +2102,11 @@ const Ne = {
   "When this scene starts it takes the lamps back, even if somebody changed them by hand.": "Wenn diese Szene startet, holt sie sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat.",
   "When this scene starts": "Beim Start der Szene",
   "Override changes made by hand": "Hand-Änderungen übersteuern",
-  "The scene takes the lamps back even if somebody changed them by hand, and it wins over the other scenes.": "Die Szene holt sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat, und gewinnt gegen die anderen Szenen.",
+  "The scene takes the lamps back even if somebody changed them by hand, and it wins over the scenes that were started before it.": "Die Szene holt sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat, und gewinnt gegen die Szenen, die vor ihr gestartet wurden.",
+  "{where}: automation may override has no effect, the scene overrides manual changes": "{where}: „Automatik darf übersteuern“ wirkt nicht, die Szene übersteuert Handänderungen",
   "A change by hand pauses this scene for that lamp.": "Eine Handänderung pausiert diese Szene für die betroffene Lampe.",
   "Unsaved changes": "Ungespeichert",
-  "Overrides manual changes: ends the hand pause and ranks first": "Übersteuert Hand: beendet die Handpause und hat Vorrang"
+  "Overrides manual changes: ends the hand pause and ranks above older claims": "Übersteuert Hand: beendet die Handpause und hat Vorrang vor älteren Ansprüchen"
 };
 let w = "en";
 function Ke(t) {
