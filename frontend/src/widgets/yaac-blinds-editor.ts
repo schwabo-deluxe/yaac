@@ -8,6 +8,7 @@ import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, LitElement, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 import {
   addBlind,
   appliedWindowType,
@@ -33,7 +34,6 @@ import {
   blindsValue,
   MAX_BLINDS,
   moveBlind,
-  overrideResult,
   removeBlind,
   removeText,
   setBlind,
@@ -50,10 +50,14 @@ import {
 import {
   applyUndo,
   defaultText,
+  fieldDetail,
+  fieldLabel,
   freeFields,
-  groupTitle,
   hasOwn,
   ownKeys,
+  parseOwnJson,
+  pickerGroups,
+  roomText,
   resetAllOwn,
   resetOwn,
   setOwn,
@@ -80,7 +84,13 @@ export class YaacBlindsEditor extends LitElement {
   /** Default of `blinds` (shown while the text is empty). */
   @property({ attribute: false }) fallback: Value | undefined;
   /** Texts of override cells that do not parse yet, by row. */
-  @state() private drafts: Record<number, string> = {};
+  @state() private drafts: Record<number, { text: string; message: string }> = {};
+  /** Text of the JSON field while it has focus (never reformatted under the caret), by blind name. */
+  @state() private jsonText: Record<string, string> = {};
+  /** Blind whose settings picker is open ("" = none) and its search text. */
+  @state() private pickerOpen = "";
+  @state() private pickerQ = "";
+  private lastReason = "";
   /** Blinds whose own settings show as JSON ("Advanced: JSON"), by name. */
   @state() private jsonOpen: Record<string, boolean> = {};
   /** Texts of setting fields that do not parse (`<blind>:<key>`) with their problem. */
@@ -91,30 +101,47 @@ export class YaacBlindsEditor extends LitElement {
   private rowsNow: BlindRow[] = [];
 
   static styles = css`
-    :host { display: block; }
+    :host { display: block; padding-bottom: 24px; }
     .grid { display: flex; flex-direction: column; gap: 4px; }
     .card { border: 1px solid var(--yaac-border); border-radius: 10px; padding: 8px; margin-bottom: 8px; background: var(--yaac-surface); }
     .chead { display: grid; grid-template-columns: 1.4em minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-    .cmeta { display: grid; grid-template-columns: 5em auto minmax(0, 1fr); gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; color: var(--yaac-muted); }
-    .cmeta label { display: flex; align-items: center; gap: 4px; }
+    .cmeta { display: grid; grid-template-columns: 5.5em 3em minmax(0, 1fr); gap: 6px; align-items: end; margin-top: 6px; font-size: 12px; color: var(--yaac-muted); }
+    .cmeta .cap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .cmeta .cap span { font-size: 11px; line-height: 1.1; }
+    .cmeta .cap.door { align-items: center; }
     .own { margin-top: 8px; border-top: 1px solid var(--yaac-border); padding-top: 6px; }
     .own h5 { margin: 0 0 4px; font-size: 12px; display: flex; gap: 6px; align-items: center; justify-content: space-between; }
     .own h5 .links { display: flex; gap: 6px; }
-    .frow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.5em, 8em) 2.6em 34px; gap: 4px; align-items: center; margin-bottom: 4px; }
-    .frow .key { font-size: 12px; overflow-wrap: anywhere; line-height: 1.2; }
+    .frow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.5em, 8em) 2.6em 34px; gap: 4px 6px; align-items: start; margin-bottom: 4px; }
+    .lbl { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 2px; }
+    .ltxt { font-size: 12.5px; line-height: 1.25; overflow-wrap: anywhere; }
+    .ldet { font-size: 11px; color: var(--yaac-muted); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    .kname { font: 10px ui-monospace, Consolas, monospace; color: var(--yaac-muted); overflow-wrap: anywhere; }
+    .room { font-size: 11px; color: var(--yaac-muted); }
+    .frow .unit { padding-top: 8px; }
     .frow .unit { font-size: 11px; color: var(--yaac-muted); }
-    .frow.unk .key { color: var(--yaac-muted); font-style: italic; }
+    .frow.unk .ltxt { color: var(--yaac-muted); font-style: italic; }
     .frow input[type="text"], .frow select { height: 32px; }
     .frow input[type="checkbox"] { width: 20px; height: 20px; justify-self: start; }
     .ferr { grid-column: 1 / -1; font-size: 11px; color: var(--yaac-error); margin: -2px 0 2px; }
     .add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 6px; }
-    .add select { height: 32px; }
+    .addbtn { height: 36px; padding: 0 12px; justify-self: start; }
+    .picker, textarea { scroll-margin: 12px 0 90px; }
+    .picker { margin-top: 6px; border: 1px solid var(--yaac-border); border-radius: 8px; padding: 6px; background: var(--yaac-surface-2); }
+    .psearch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+    .psearch input { box-sizing: border-box; width: 100%; height: 36px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface); color: var(--yaac-text); font: 14px var(--yaac-font, system-ui, sans-serif); }
+    .psearch button { height: 36px; padding: 0 12px; }
+    .plist { max-height: 260px; overflow-y: auto; margin-top: 6px; overscroll-behavior: contain; }
+    .pgroup { position: sticky; top: 0; background: var(--yaac-surface-2); font-size: 11px; font-weight: 600; color: var(--yaac-muted); padding: 4px 2px 2px; }
+    .pitem { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; height: auto; min-height: 40px; padding: 4px 8px; margin-bottom: 2px; text-align: left; background: var(--yaac-surface); }
+    .ptxt { font-size: 12.5px; line-height: 1.25; }
+    .pkey { font: 10px ui-monospace, Consolas, monospace; color: var(--yaac-muted); }
     textarea { box-sizing: border-box; width: 100%; min-height: 80px; margin-top: 6px; padding: 6px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface);
       color: var(--yaac-text); font: 12px ui-monospace, Consolas, monospace; }
     textarea.bad { border-color: var(--yaac-error); }
     .inh { font-size: 11px; color: var(--yaac-muted); margin: 2px 0 4px; }
     button.link { border: none; background: none; color: var(--yaac-accent); height: auto; min-width: 0; padding: 2px 0; cursor: pointer; text-decoration: underline; }
-    .toast { position: sticky; bottom: 8px; z-index: 5; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; margin-top: 6px;
+    .toast { position: sticky; bottom: 12px; z-index: 5; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; margin-top: 6px;
       border-radius: 8px; background: var(--yaac-text); color: var(--yaac-surface); font-size: 13px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
     .toast button { height: 32px; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); padding: 0 12px; }
     .head { font-size: 11px; color: var(--yaac-muted); font-weight: 600; }
@@ -135,8 +162,21 @@ export class YaacBlindsEditor extends LitElement {
     .prof { border: 1px solid var(--yaac-border); border-radius: 8px; padding: 6px; margin-bottom: 6px; }
     .phead { display: grid; grid-template-columns: 1.4em minmax(7em, 1fr) 5em auto; gap: 4px; align-items: center; margin-bottom: 4px; }
     .srow { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(6em, 1fr) 28px; gap: 4px; align-items: center; margin: 0 0 3px 1.4em; }
+    @media (pointer: coarse) {
+      button, .acts button { min-width: 40px; height: 40px; }
+      .acts { gap: 8px; }
+      .frow { grid-template-columns: minmax(0, 1fr) minmax(5.5em, 8em) 2.4em 40px; }
+      .frow input[type="text"], .frow select, input[type="text"], select { height: 40px; }
+      button.link { height: 36px; padding: 0 4px; }
+      .toast button { height: 40px; }
+    }
     .none { padding: 6px 0; color: var(--yaac-muted); font-size: 12px; }
   `;
+
+  /** Scroll the part just opened into view (the dialog's footer must not cover it). */
+  private reveal(sel: string, block: ScrollLogicalPosition): void {
+    void this.updateComplete.then(() => this.renderRoot.querySelector(sel)?.scrollIntoView({ block, behavior: "smooth" }));
+  }
 
   private rows(): BlindRow[] | null {
     const r = blindRows(this.blinds);
@@ -159,16 +199,39 @@ export class YaacBlindsEditor extends LitElement {
   }
 
   private onOverride(rows: BlindRow[], i: number, text: string): void {
-    const r = overrideResult(text);
+    const r = parseOwnJson(text);
     const drafts = { ...this.drafts };
+    this.jsonText = { ...this.jsonText, [rows[i].name]: text };
     if (r.ok) {
       delete drafts[i];
       this.drafts = drafts;
       this.putBlinds(setBlind(rows, i, { override: r.value }));
     } else {
-      drafts[i] = text;
+      drafts[i] = { text, message: r.message };
       this.drafts = drafts;
     }
+  }
+
+  /** Blur of the JSON field: valid text is shown formatted again, invalid text stays (and blocks Apply). */
+  private onJsonBlur(name: string, i: number): void {
+    if (this.drafts[i] !== undefined) return;
+    const j = { ...this.jsonText };
+    delete j[name];
+    this.jsonText = j;
+  }
+
+  /** Reason Apply is blocked (an own-settings JSON that does not parse), "" when none. */
+  private reason(): string {
+    const rows = this.rowsNow;
+    for (const [i, d] of Object.entries(this.drafts)) return `${rows[Number(i)]?.name ?? i}: ${d.message}`;
+    return "";
+  }
+
+  protected updated(): void {
+    const r = this.reason();
+    if (r === this.lastReason) return;
+    this.lastReason = r;
+    this.dispatchEvent(new CustomEvent("validity", { detail: { reason: r }, bubbles: true, composed: true }));
   }
 
   private flash(u: Undo | null): void {
@@ -233,10 +296,42 @@ export class YaacBlindsEditor extends LitElement {
           else this.bad = { ...this.bad, [bk]: { text, problem: res.problem } };
         }} />`;
     }
+    const room = f ? roomText(f) : "";
+    const detail = f ? fieldDetail(f) : "";
     return html`<div class="frow ${f ? "" : "unk"}">
-      <span class="key" title=${f?.desc ?? ""}>${key}</span>${input}<span class="unit">${f?.unit ?? ""}</span>
+      <span class="lbl" title=${f?.desc ?? ""}>
+        <span class="ltxt">${f ? fieldLabel(f) : key}</span>
+        ${detail ? html`<span class="ldet">${detail}</span>` : nothing}
+        ${f ? html`<span class="kname">${key}</span>` : nothing}
+        ${room ? html`<span class="room">${room}</span>` : nothing}
+      </span>${input}<span class="unit">${f?.unit ?? ""}</span>
       <button type="button" title=${f ? t("Back to the default ({value})", { value: ph || "-" }) : t("Remove")} aria-label=${t("Reset {key} to default", { key })} @click=${reset}>↺</button>
       ${bad ? html`<div class="ferr">${bad.problem}</div>` : nothing}
+    </div>`;
+  }
+
+  /** Searchable list of the settings a blind does not set yet, grouped like the Settings block; a setting is added only by choosing it. */
+  private renderPicker(rows: BlindRow[], i: number, free: SettingField[]) {
+    const r = rows[i];
+    if (this.pickerOpen !== r.name)
+      return html`<div class="add"><button type="button" class="addbtn" @click=${() => { this.pickerOpen = r.name; this.pickerQ = ""; this.reveal(".picker", "start"); }}>+ ${t("Add setting")}…</button></div>`;
+    const groups = pickerGroups(this.schema, free, this.pickerQ);
+    return html`<div class="picker">
+      <div class="psearch"><input type="search" class="pq" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label=${t("Search settings")} placeholder=${t("Search settings")}
+        .value=${this.pickerQ} @input=${(e: Event) => (this.pickerQ = (e.target as HTMLInputElement).value)}
+        @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") e.preventDefault(); }} />
+        <button type="button" class="pclose" @click=${() => (this.pickerOpen = "")}>${t("Close")}</button></div>
+      <div class="plist" role="listbox" aria-label=${t("Add setting")}>
+        ${groups.length ? nothing : html`<div class="none">${t("No setting found")}</div>`}
+        ${groups.map(
+          (g) => html`<div class="pgroup">${g.title}</div>${g.fields.map(
+            (f) => html`<button type="button" class="pitem" role="option" title=${f.desc} @click=${() => {
+              this.pickerOpen = "";
+              if (!hasOwn(r, f.key)) this.putBlinds(setBlind(rows, i, { override: setOwn(r, f.key, startValue(f)).override }));
+            }}><span class="ptxt">${fieldLabel(f)}</span><span class="pkey">${f.key}${f.unit ? ` [${f.unit}]` : ""}</span></button>`,
+          )}`,
+        )}
+      </div>
     </div>`;
   }
 
@@ -250,7 +345,6 @@ export class YaacBlindsEditor extends LitElement {
     const json = this.jsonOpen[r.name] === true;
     const draft = this.drafts[i];
     const count = own.known.length + own.unknown.length;
-    const groups = [...new Set(free.map((f) => f.group))];
     return html`<div class="card">
       <div class="chead"><span class="n">${i + 1}</span>
         <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" class=${bad.has(i) ? "bad" : ""} .value=${r.name} aria-label=${t("Name")}
@@ -261,47 +355,39 @@ export class YaacBlindsEditor extends LitElement {
           <button type="button" title=${t("Delete row")} ?disabled=${rows.length <= 1} @click=${() => { this.flash(undoRemoveBlind(rows, i)); this.putBlinds(removeBlind(rows, i)); }}>✕</button>
         </span></div>
       <div class="cmeta">
-        <input type="text" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" class="wnd ${w ? "" : "bad"}" placeholder=${t("Window")} .value=${String(r.window)} aria-label=${t("Window")}
+        <label class="cap"><span>${t("Window no.")}</span><input type="text" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" class="wnd ${w ? "" : "bad"}" .value=${String(r.window)} aria-label=${t("Window")}
           title=${t("Window number in the facade block, 0 = no glass geometry")}
           @change=${(e: Event) => {
             const n = windowNumber(text(e));
             this.putBlinds(setBlind(rows, i, { window: Number.isNaN(n) ? -1 : n }));
-          }} />
-        <label><input type="checkbox" class="door" .checked=${r.door} aria-label=${t("Door")} title=${t("The door input blocks this blind")}
-          @change=${(e: Event) => this.putBlinds(setBlind(rows, i, { door: (e.target as HTMLInputElement).checked }))} />${t("Door")}</label>
-        <select class="wtype" aria-label=${t("Window type")} title=${t("Fills the own settings with the values of a window type")}
+          }} /></label>
+        <label class="cap door"><span>${t("Door")}</span><input type="checkbox" class="door" .checked=${r.door} aria-label=${t("Door")} title=${t("The door input blocks this blind")}
+          @change=${(e: Event) => this.putBlinds(setBlind(rows, i, { door: (e.target as HTMLInputElement).checked }))} /></label>
+        <label class="cap"><span>${t("Window type")}</span><select class="wtype" aria-label=${t("Window type")} title=${t("Fills the own settings with the values of a window type")}
           @change=${(e: Event) => {
             const name = (e.target as HTMLSelectElement).value;
             if (name) this.putBlinds(setBlind(rows, i, { override: applyWindowType(r, this.schema, name).override }));
           }}>
           <option value="" ?selected=${appliedWindowType(r, this.schema) === ""}>${t("Window type…")}</option>
           ${windowTypes(this.schema).map(({ name, title }) => html`<option value=${name} ?selected=${appliedWindowType(r, this.schema) === name}>${title}</option>`)}
-        </select>
+        </select></label>
       </div>
       <div class="own">
         <h5><span>${t("Own settings")} (${count})</span>
           <span class="links">
             ${count ? html`<button type="button" class="link" @click=${() => { this.flash(undoResetAll(r)); this.putBlinds(setBlind(rows, i, { override: resetAllOwn(r).override })); }}>${t("Reset all")}</button>` : nothing}
-            <button type="button" class="link" aria-pressed=${json} @click=${() => (this.jsonOpen = { ...this.jsonOpen, [r.name]: !json })}>${t("Advanced: JSON")}</button>
+            <button type="button" class="link" aria-pressed=${json} @click=${() => { this.jsonOpen = { ...this.jsonOpen, [r.name]: !json }; if (!json) this.reveal("textarea", "center"); }}>${t("Advanced: JSON")}</button>
           </span></h5>
         ${count ? nothing : html`<div class="inh">${t("Inherits the room settings. Add a setting to deviate for this blind.")}</div>`}
         ${own.known.map((k) => this.renderOwn(rows, i, k, fields.find((f) => f.key === k)))}
         ${own.unknown.map((k) => this.renderOwn(rows, i, k, undefined))}
-        ${free.length
-          ? html`<div class="add"><select aria-label=${t("Add setting")} @change=${(e: Event) => {
-              const el = e.target as HTMLSelectElement;
-              const f = fields.find((x) => x.key === el.value);
-              el.value = "";
-              if (f && !hasOwn(r, f.key)) this.putBlinds(setBlind(rows, i, { override: setOwn(r, f.key, startValue(f)).override }));
-            }}><option value="">+ ${t("Add setting")}…</option>
-              ${groups.map((g) => html`<optgroup label=${groupTitle(this.schema, g)}>${free.filter((f) => f.group === g).map((f) => html`<option value=${f.key} title=${f.desc}>${f.key}${f.unit ? ` [${f.unit}]` : ""}</option>`)}</optgroup>`)}
-            </select></div>`
-          : nothing}
-        ${json
+        ${free.length ? this.renderPicker(rows, i, free) : nothing}
+        ${json || draft !== undefined
           ? html`<textarea spellcheck="false" class=${draft !== undefined ? "bad" : ""} aria-label=${t("Own settings (JSON)")} placeholder='{"pos_shade": 20}'
-              .value=${draft ?? (r.override ? JSON.stringify(r.override, null, 1) : "")}
-              @input=${(e: Event) => this.onOverride(rows, i, (e.target as HTMLTextAreaElement).value)}></textarea>
-            ${draft !== undefined ? html`<div class="err">${t("Own settings: a JSON object, e.g. pos_shade: 20")}</div>` : nothing}`
+              .value=${live(this.jsonText[r.name] ?? (r.override ? JSON.stringify(r.override, null, 1) : ""))}
+              @input=${(e: Event) => this.onOverride(rows, i, (e.target as HTMLTextAreaElement).value)}
+              @blur=${() => this.onJsonBlur(r.name, i)}></textarea>
+            ${draft !== undefined ? html`<div class="err" role="alert">${draft.message} ${t("Apply stays disabled until this is fixed.")}</div>` : nothing}`
           : nothing}
       </div>
     </div>`;

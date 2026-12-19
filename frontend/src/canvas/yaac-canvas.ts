@@ -358,7 +358,7 @@ export class YaacCanvas extends LitElement {
     .cmenu button:hover:not([disabled]) { background: var(--yaac-surface-hover); }
     .cmenu button[disabled] { opacity: 0.4; cursor: default; }
     .cmenu button.danger { color: var(--yaac-error); }
-    .tip { position: absolute; z-index: 4; max-width: min(320px, calc(100% - 24px)); padding: 8px 10px; border-radius: 10px; white-space: pre-line;
+    .tip { position: absolute; z-index: 4; box-sizing: border-box; max-width: min(320px, calc(100% - 24px)); padding: 8px 10px; border-radius: 10px; white-space: pre-line;
       font: 12.5px/1.4 var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); background: var(--yaac-surface);
       box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); pointer-events: none; }
     .tip.acts { pointer-events: auto; }
@@ -838,6 +838,13 @@ export class YaacCanvas extends LitElement {
     // below the finger, past the block that was tapped (it stays visible)
     const y = pr.start.y > this.clientHeight / 2 ? Math.max(8, pr.start.y - (actions.length ? 150 : 90)) : pr.start.y + (tg.kind === "block" ? 56 : 24);
     this.tip = { x, y, text, actions: actions.length ? actions : undefined };
+    // keep the card inside the view: measure it once it is rendered
+    void this.updateComplete.then(() => {
+      const el = this.renderRoot.querySelector<HTMLElement>(".tip");
+      if (!el || !this.tip) return;
+      const over = el.offsetLeft + el.offsetWidth - (this.clientWidth - 8);
+      if (over > 0 && this.tip) this.tip = { ...this.tip, x: Math.max(8, this.tip.x - over) };
+    });
     clearTimeout(this.tipTimer);
     this.tipTimer = window.setTimeout(() => (this.tip = null), actions.length ? 7000 : 4000);
   }

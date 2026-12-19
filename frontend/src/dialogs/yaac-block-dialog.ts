@@ -177,6 +177,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ type: Boolean }) liveMode = false;
   @property({ type: Boolean }) openScenes = false;
   @state() private sceneWin = false;
+  /** BLINDS editor: why Apply is blocked (an own-settings JSON that does not parse). */
+  @state() private blindsReason = "";
   /** SCHEDULE: row whose day quick picks are shown. */
   @state() private progRow = -1;
   @property({ attribute: false }) calendarApi?: CalendarApi;
@@ -255,6 +257,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       for (const port of this.portsBefore.in) if (port.name in p) raw[port.name] = this.rawConst(port, p[port.name]);
       this.raw = raw;
     }
+    this.blindsReason = "";
     this.addEventListener("keydown", this.onKey);
     this.renderRoot.addEventListener("input", this.onFieldInput);
     this.renderRoot.addEventListener("change", this.onEditEnd);
@@ -339,7 +342,10 @@ export class YaacBlockDialog extends YaacDialogBase {
       return;
     }
     if (e.key === "Escape") this.close();
-    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !this.multiline(e.composedPath()[0]))) {
+    else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && e.composedPath().some((n) => n instanceof HTMLElement && n.localName === "yaac-blinds-editor")) {
+      // Enter inside the blinds form only ends the entry, it never applies and closes the dialog
+      if (!(e.composedPath()[0] instanceof HTMLButtonElement)) e.preventDefault();
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !this.multiline(e.composedPath()[0]))) {
       e.preventDefault();
       this.apply();
     }
@@ -714,6 +720,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const f = this.fields.find((x) => x.key === "blinds");
     return html`<h3>${t("Blinds")}</h3>
       <yaac-blinds-editor .blinds=${String(this.raw.blinds ?? "")} .profiles=${String(this.raw.profiles ?? "")} .schema=${this.cfgSchema} .texts=${String(this.raw.texts ?? "")} .fallback=${f?.default}
+        @validity=${(ev: CustomEvent<{ reason: string }>) => (this.blindsReason = ev.detail.reason)}
         @change=${(ev: CustomEvent<{ key: string; value: string }>) => {
           const { key, value } = ev.detail;
           const v = parseData(value);
@@ -1143,7 +1150,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const inputs = this.fields.filter((f) => f.input);
     const idErr = this.idProblem();
     const wired = this.wiredNow();
-    const invalid = !!idErr || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
+    const invalid = !!idErr || !!(e.type === BLINDS && this.blindsReason) || this.codeProblems() || (e.type === FACADE && this.facadeProblems()) || res.some(({ f, r }) => !r.ok && !(f.input && wired.has(f.key)));
     return html`
       <div class="card ${e.code || e.type === FACADE || e.type === CFG || e.type === "INTERP" || learnSlots(e).length ? "wide" : ""} ${e.central === undefined && e.type.startsWith("CENTRAL_") ? "xwide" : ""}" style=${this.cardStyle()} tabindex="-1" role="dialog" aria-label=${t("Properties {id}", { id: this.block.id })} @pointerdown=${(ev: Event) => ev.stopPropagation()}>
         <header @pointerdown=${this.onHeaderDown}>
@@ -1201,7 +1208,8 @@ export class YaacBlockDialog extends YaacDialogBase {
             ? html`<button @click=${() => this.dispatchEvent(new CustomEvent("edit-type"))}>${t("Edit block type")}</button>`
             : nothing}
           <button @click=${() => this.close()}>${t("Cancel")}</button>
-          <button class="primary" ?disabled=${invalid} @click=${() => this.apply()}>${t("Apply")}</button>
+          ${e.type === BLINDS && this.blindsReason ? html`<span class="why" role="alert">${this.blindsReason}</span>` : nothing}
+          <button class="primary" ?disabled=${invalid} title=${this.blindsReason} @click=${() => this.apply()}>${t("Apply")}</button>
         </footer>
         ${this.confirmLimits ? this.renderLimitConfirm() : nothing}
       </div>

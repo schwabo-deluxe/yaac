@@ -60,7 +60,8 @@ export const dialogStyles = css`
   input:disabled { opacity: 0.55; }
   .check { display: flex; align-items: center; gap: 8px; height: 34px; font-size: 13px; }
   .check input { width: 16px; height: 16px; accent-color: var(--yaac-accent); margin: 0; }
-  footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--yaac-border); }
+  footer .why { flex: 1 1 100%; order: -1; font-size: 12px; color: var(--yaac-error); }
+  footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--yaac-border); }
   button { all: unset; box-sizing: border-box; height: 34px; padding: 0 14px; border-radius: 9px; cursor: pointer;
     font: 500 13px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); background: var(--yaac-surface-2); }
   button:hover:not(:disabled) { background: var(--yaac-surface-hover); }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyUndo, defaultText, freeFields, ownKeys, resetAllOwn, resetOwn, setOwn, settingFields, startValue, typedSetting, undoRemoveBlind, undoReset, undoResetAll,
+  applyUndo, defaultText, fieldDetail, fieldLabel, lineCol, parseOwnJson, pickerGroups, roomText, freeFields, ownKeys, resetAllOwn, resetOwn, setOwn, settingFields, startValue, typedSetting, undoRemoveBlind, undoReset, undoResetAll,
 } from "../src/model/blind-settings";
 import type { BlindRow } from "../src/model/blinds";
 import type { CfgSchema } from "../src/model/types";
@@ -92,5 +92,38 @@ describe("blockCfgSchema", () => {
     expect(blockCfgSchema({ type: "BLINDS" }, catalog)).toBe(schema);
     expect(blockCfgSchema({ type: "PT1" }, catalog)).toBeUndefined();
     expect(blockCfgSchema({ type: "X", cfg: "blind" }, catalog)).toBe(schema);
+  });
+});
+
+describe("blind settings: labels, picker, JSON", () => {
+  const f = settingFields(schema);
+  it("labels and room text", () => {
+    expect(fieldLabel(f[0])).toBe("Elevation");
+    expect(fieldLabel(f[1])).toBe("hold_closed");
+    expect(fieldLabel({ key: "k", desc: "Sun from: when it shines. More" })).toBe("Sun from");
+    expect(fieldDetail({ key: "k", desc: "Sun from: when it shines" })).toBe("when it shines");
+    expect(fieldDetail(f[0])).toBe("");
+    expect(roomText(f[0])).toBe("Room: 15 °");
+    expect(roomText(f[3])).toBe("");
+  });
+  it("searches by key, description and group, grouped", () => {
+    const g = pickerGroups(schema, f, "elev");
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ group: "sun", title: "Sun" });
+    expect(g[0].fields.map((x) => x.key)).toEqual(["elev_min"]);
+    expect(pickerGroups(schema, f, "sun hold")[0].fields.map((x) => x.key)).toEqual(["hold_closed"]);
+    expect(pickerGroups(schema, f, "zzz")).toEqual([]);
+    expect(pickerGroups(schema, f, "")[0].fields).toHaveLength(4);
+  });
+  it("JSON text: values, empty, errors with position", () => {
+    expect(parseOwnJson("")).toEqual({ ok: true, value: undefined });
+    expect(parseOwnJson('{"a": 1}')).toEqual({ ok: true, value: { a: 1 } });
+    expect(parseOwnJson("{}")).toEqual({ ok: true, value: undefined });
+    const bad = parseOwnJson('{"a": 1,\n "b": [}');
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.message).toMatch(/line 2/);
+    const arr = parseOwnJson("[1]");
+    expect(arr.ok).toBe(false);
+    expect(lineCol("ab\ncd", 4)).toEqual({ line: 2, col: 2 });
   });
 });

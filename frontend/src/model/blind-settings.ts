@@ -6,6 +6,7 @@
 
 import { t } from "../i18n";
 import { type BlindRow, parseSettingText, settingProblem } from "./blinds";
+import { parseData } from "./data-text";
 import type { CfgSchema, Value } from "./types";
 
 export type FieldKind = "bool" | "select" | "number" | "text";
@@ -152,4 +153,107 @@ export function applyUndo(rows: BlindRow[], u: Undo, max: number): BlindRow[] {
     if (r.name !== u.blind) return r;
     return { ...r, override: { ...(r.override ?? {}), ...u.values } };
   });
+}
+
+// --- labels, picker search, JSON text --------------------------------------------------------
+
+/** Short label of a setting: the first clause of its description (current language); the key when there is none. */
+export function fieldLabel(f: Pick<SettingField, "key" | "desc">): string {
+  const d = f.desc.trim();
+  if (!d) return f.key;
+  const cut = d.search(/[:;]/);
+  const s = (cut > 0 ? d.slice(0, cut) : d).trim();
+  return s.length > 64 ? `${s.slice(0, 61).trimEnd()}…` : s;
+}
+
+/** The rest of the description after the label (second line), "" when the label is all of it. */
+export function fieldDetail(f: Pick<SettingField, "key" | "desc">): string {
+  const d = f.desc.trim();
+  const l = fieldLabel(f);
+  if (l === d || l === f.key) return "";
+  return l.endsWith("…") ? d : d.slice(l.length).replace(/^[:;.\s]+/, "");
+}
+
+/** "Room: 55 km/h" text of the default a blind inherits ("" when the schema has none). */
+export function roomText(f: Pick<SettingField, "def" | "kind" | "unit">): string {
+  const v = defaultText(f);
+  if (!v) return "";
+  return t("Room: {value}", { value: f.unit && f.kind === "number" ? `${v} ${f.unit}` : v });
+}
+
+export interface PickerGroup {
+  group: string;
+  title: string;
+  fields: SettingField[];
+}
+
+/** The settings the picker offers for ``query`` (all words must occur in key, description or group title), grouped in schema order. */
+export function pickerGroups(schema: CfgSchema | undefined, free: SettingField[], query: string): PickerGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const out: PickerGroup[] = [];
+  for (const group of [...new Set(free.map((f) => f.group))]) {
+    const title = groupTitle(schema, group);
+    const fields = free.filter((f) => {
+      if (f.group !== group) return false;
+      const hay = `${f.key} ${f.desc} ${title}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    if (fields.length) out.push({ group, title, fields });
+  }
+  return out;
+}
+
+export type OwnJson = { ok: true; value: Record<string, Value> | undefined } | { ok: false; message: string };
+
+/** Line and column (1-based) of character ``pos`` in ``text``. */
+export function lineCol(text: string, pos: number): { line: number; col: number } {
+  const head = text.slice(0, Math.max(0, pos));
+  const line = head.split("\n").length;
+  return { line, col: head.length - head.lastIndexOf("\n") };
+}
+
+/** Character position of the JSON syntax error in ``text`` (-1 when the engine does not tell). */
+function jsonErrorPos(text: string, msg: string): number {
+  const m = /position (\d+)/.exec(msg);
+  if (m) return Number(m[1]);
+  const tok = /Unexpected token '(.)'/.exec(msg);
+  if (tok) {
+    for (let n = 1; n <= text.length; n++) {
+      try {
+        JSON.parse(text.slice(0, n));
+      } catch (e) {
+        const mm = /Unexpected token '(.)'/.exec(String((e as Error).message));
+        if (mm && mm[1] === text[n - 1]) return n - 1;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Text of the own settings of a blind (JSON object, or YAML like the other DATA fields; empty = none).
+ * An error names the line and column of the first bad character.
+ */
+export function parseOwnJson(text: string): OwnJson {
+  const s = text.trim();
+  if (!s) return { ok: true, value: undefined };
+  let err = "";
+  try {
+    const v = JSON.parse(s) as Value;
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) return { ok: true, value: Object.keys(v).length ? (v as Record<string, Value>) : undefined };
+    return { ok: false, message: t('Own settings must be a JSON object, e.g. {"pos_shade": 20}') };
+  } catch (e) {
+    err = String((e as Error).message);
+  }
+  const p = parseData(s);
+  if (p.ok) {
+    const v = p.value;
+    if (v !== null && v !== undefined && typeof v === "object" && !Array.isArray(v)) return { ok: true, value: Object.keys(v).length ? (v as Record<string, Value>) : undefined };
+    return { ok: false, message: t('Own settings must be a JSON object, e.g. {"pos_shade": 20}') };
+  }
+  const pos = jsonErrorPos(text, err);
+  if (pos < 0) return { ok: false, message: t("Invalid JSON") };
+  const { line, col } = lineCol(text, pos);
+  const ch = text[pos] ?? "";
+  return { ok: false, message: ch && ch.trim() ? t('Invalid JSON: line {line}, column {col}, unexpected "{ch}"', { line, col, ch }) : t("Invalid JSON: line {line}, column {col}", { line, col }) };
 }
