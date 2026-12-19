@@ -31,7 +31,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "HEAT_BOOST": {
         "title": "Heating boost after a setpoint step",
-        "text": "Sits between the PID and the valve. When the setpoint rises while the room is at least min_delta_k below it, the valve is forced to `level` for a time sized from the room model (THERMAL_ID MODEL): share x 60 x tau / k_h x rise / (1 - duty before the step), at most max_min. HOLD freezes the I part of the PID meanwhile. INHIBIT (e.g. window open) aborts and suppresses it. Without a valid model there is no boost unless min_per_k > 0.",
+        "text": "Opens the valve fully for a while when the setpoint steps up and the room is too cold. The time comes from the room model (THERMAL_ID). HOLD pauses the PID I part meanwhile.",
         "ports": {
             "IN": "Valve duty from the regulator (%), passed on when no boost runs",
             "SP": "Setpoint (°C)",

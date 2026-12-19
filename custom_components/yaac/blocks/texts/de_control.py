@@ -31,7 +31,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
     },
     "HEAT_BOOST": {
         "title": "Heiz-Boost nach Sollwertsprung",
-        "text": "Sitzt zwischen PID und Ventil. Steigt der Sollwert, während der Raum mindestens min_delta_k darunter liegt, wird das Ventil für eine aus dem Raummodell (THERMAL_ID MODEL) bemessene Zeit auf `level` gezwungen: share x 60 x tau / k_h x Anstieg / (1 - Stellgrad vor dem Sprung), höchstens max_min. HOLD friert dabei den I-Anteil des PID ein. INHIBIT (z. B. Fenster offen) bricht ab und unterdrückt. Ohne gültiges Modell kein Boost, außer min_per_k > 0.",
+        "text": "Öffnet das Ventil eine Zeit lang voll, wenn der Sollwert springt und der Raum zu kalt ist. Die Dauer kommt aus dem Raummodell (THERMAL_ID). HOLD hält dabei den I-Anteil des PID an.",
         "ports": {
             "IN": "Ventil-Stellgrad vom Regler (%), durchgereicht, wenn kein Boost läuft",
             "SP": "Sollwert (°C)",

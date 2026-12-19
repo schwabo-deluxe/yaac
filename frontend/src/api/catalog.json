@@ -7312,7 +7312,7 @@
   "retain": true,
   "doc": "Boost after a setpoint step: a block of valve-open minutes from the room model.",
   "title": "Heating boost after a setpoint step",
-  "desc": "Sits between the PID and the valve. When the setpoint rises while the room is at least min_delta_k below it, the valve is forced to `level` for a time sized from the room model (THERMAL_ID MODEL): share x 60 x tau / k_h x rise / (1 - duty before the step), at most max_min. HOLD freezes the I part of the PID meanwhile. INHIBIT (e.g. window open) aborts and suppresses it. Without a valid model there is no boost unless min_per_k > 0.",
+  "desc": "Opens the valve fully for a while when the setpoint steps up and the room is too cold. The time comes from the room model (THERMAL_ID). HOLD pauses the PID I part meanwhile.",
   "port_desc": {
    "IN": "Valve duty from the regulator (%), passed on when no boost runs",
    "SP": "Setpoint (°C)",
@@ -7338,7 +7338,7 @@
   "i18n": {
    "de": {
     "title": "Heiz-Boost nach Sollwertsprung",
-    "desc": "Sitzt zwischen PID und Ventil. Steigt der Sollwert, während der Raum mindestens min_delta_k darunter liegt, wird das Ventil für eine aus dem Raummodell (THERMAL_ID MODEL) bemessene Zeit auf `level` gezwungen: share x 60 x tau / k_h x Anstieg / (1 - Stellgrad vor dem Sprung), höchstens max_min. HOLD friert dabei den I-Anteil des PID ein. INHIBIT (z. B. Fenster offen) bricht ab und unterdrückt. Ohne gültiges Modell kein Boost, außer min_per_k > 0.",
+    "desc": "Öffnet das Ventil eine Zeit lang voll, wenn der Sollwert springt und der Raum zu kalt ist. Die Dauer kommt aus dem Raummodell (THERMAL_ID). HOLD hält dabei den I-Anteil des PID an.",
     "port_desc": {
      "IN": "Ventil-Stellgrad vom Regler (%), durchgereicht, wenn kein Boost läuft",
      "SP": "Sollwert (°C)",
@@ -16450,7 +16450,7 @@
    "T_OUT": "Outdoor temperature (°C)",
    "SUN": "Irradiance (W/m²), optional: unwired = the sun gain is not fitted",
    "GAIN": "Internal heat gain in W (e.g. the power of a PC from a smart plug), optional: unwired = not measured, no gain term is fitted",
-   "STEP": "Rising edge: request a step test of the valve",
+   "STEP": "Request a step test of the valve: rising edge, or true at start (kept over restarts until a test ran; false and true again for the next)",
    "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
    "TAU": "Room time constant in h (last accepted fit, before that tau_default)",
    "TAU_FLOOR": "Floor / screed lag in h (last accepted fit, before that tau_floor_default)",
@@ -16496,7 +16496,7 @@
      "T_OUT": "Außentemperatur (°C)",
      "SUN": "Einstrahlung (W/m²), optional: unverdrahtet = die Sonnenverstärkung wird nicht angepasst",
      "GAIN": "Interne Wärmegewinne in W (z. B. Leistung eines PCs von einer Steckdose), optional: unverdrahtet = nicht gemessen, es wird kein Gewinnterm angepasst",
-     "STEP": "Steigende Flanke: einen Sprungtest des Ventils anfordern",
+     "STEP": "Sprungtest des Ventils anfordern: steigende Flanke oder wahr beim Start (bleibt über Neustarts, bis ein Test lief; für den nächsten falsch und wieder wahr)",
      "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
      "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
      "TAU_FLOOR": "Boden- / Estrich-Verzögerung in h (letzte angenommene Anpassung, davor tau_floor_default)",
