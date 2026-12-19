@@ -346,7 +346,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "T_OUT": "Outdoor temperature (°C)",
             "SUN": "Irradiance (W/m²), optional: unwired = the sun gain is not fitted",
             "GAIN": "Internal heat gain in W (e.g. the power of a PC from a smart plug), optional: unwired = not measured, no gain term is fitted",
-            "STEP": "Rising edge: request a step test of the valve",
+            "STEP": "Request a step test of the valve: rising edge, or true at start (kept over restarts until a test ran; false and true again for the next)",
             "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
             "TAU": "Room time constant in h (last accepted fit, before that tau_default)",
             "TAU_FLOOR": "Floor / screed lag in h (last accepted fit, before that tau_floor_default)",

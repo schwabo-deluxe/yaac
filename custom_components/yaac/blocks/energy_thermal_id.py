@@ -13,9 +13,12 @@ executor thread (``Block.offload``): ``engine.thermal_id.fit_room`` (time consta
 golden section, gains by constrained least squares on the simulation error, held-out weeks for the
 acceptance). Only an accepted fit changes TAU / TAU_FLOOR.
 
-Step test: a rising edge at STEP waits for a quiet start in a night window, forces the valve to
-``step_valve`` for ``step_h`` hours, then to 0 until the room peak has passed, and gives the
-response to ``engine.thermal_id.fit_step`` whose floor lag seeds the next refit.
+Step test: a STEP that is true (a rising edge, or already true at start) waits for a quiet
+start in a night window, forces the valve to ``step_valve`` for ``step_h`` hours, then to 0
+until the room peak has passed, and gives the response to ``engine.thermal_id.fit_step``
+whose floor lag seeds the next refit. The request is
+retained (``step_want``, ``step_done``): a restart keeps it, only a finished (or timed out /
+aborted for another reason) test consumes it; STEP must go false and true again for a new one.
 
 Radiators / TRVs: ``actuator = setpoint`` makes the step test force a setpoint (``SP_STEP``, high
 while heating, low while cooling) instead of the valve (the TRV's own two-point control then
@@ -220,6 +223,12 @@ class ThermalId(Block):
         self.auto_done = False
         #: end of the night window an automatic request may still start in (None: not auto)
         self.step_auto_until: float | None = None
+        #: when the STEP request became true (None: STEP is false); retained, so the request
+        #: expiry (``step_request_d``) survives a restart
+        self.step_want: float | None = None
+        #: a test ran (or ended for a reason other than a restart) for the current STEP request;
+        #: STEP must go false and true again for a new one; retained
+        self.step_done = False
         #: state without ``auto_done`` (older version): the first activation requests nothing
         self._auto_legacy = False
         # --- not retained ----------------------------------------------------------------
@@ -228,8 +237,9 @@ class ThermalId(Block):
         self._t_b: float | None = None  # room temperature at its start
         self._acc: dict[str, list[float]] = {}
         self._held: tuple[float | None, ...] | None = None
-        self._step_prev: bool | None = None
         self._en_prev = False
+        #: the first run after the start: a STEP false may be the input's default, not its state
+        self._first = True
         self._lost: float | None = None
         self._fitting = False
         self._pending_step: dict[str, Any] | None = None
@@ -425,12 +435,13 @@ class ThermalId(Block):
 
     def _abort(self, now: float, reason: str) -> None:
         self.step_mode = "idle"
+        self.step_done = True
         self._lost = None
         self.step_info = {"result": "aborted", "reason": reason, "t": now}
         self._dirty = True
 
     def _step(
-        self, now: float, en: bool, t_room: float | None, crossed: bool, edge: bool
+        self, now: float, en: bool, t_room: float | None, crossed: bool, want: bool
     ) -> float | None:
         """The step test state machine; the valve level to force (None: pass through)."""
         mode = self.step_mode
@@ -450,8 +461,11 @@ class ThermalId(Block):
                 self.step_auto_until = self._window_end(now)
                 self.step_info = {"result": "waiting", "t": now, "auto": True}
                 mode = "wait"
-        if edge and en and mode == "idle":
-            self.step_mode, self.step_req = "wait", now
+        if want and en and mode == "idle":
+            # level based: a STEP that is (still) true and has no finished test requests one, also
+            # after a restart (a restart-aborted test keeps the request, ``step_done`` stays false)
+            self.step_mode = "wait"
+            self.step_req = self.step_want if self.step_want is not None else now
             self.step_info = {"result": "waiting", "t": now}
             self._dirty = True
             mode = "wait"
@@ -471,6 +485,7 @@ class ThermalId(Block):
                 else (now - self.step_req > self._f("step_request_d") * 86400.0)
             ):
                 self.step_mode = "idle"
+                self.step_done = True
                 self.step_auto_until = None
                 self.step_info = {"result": "timeout", "t": now, **({"auto": True} if auto else {})}
                 self._dirty = True
@@ -520,6 +535,7 @@ class ThermalId(Block):
 
     def _finish_step(self, now: float, why: str) -> None:
         self.step_mode = "idle"
+        self.step_done = True
         self.step_info = {
             "result": "done",
             "why": why,
@@ -723,9 +739,15 @@ class ThermalId(Block):
 
         crossed = self._sample(now)
         step_in = bool(inp.get("STEP"))
-        edge = self._step_prev is False and step_in
-        self._step_prev = step_in
-        forced = self._step(now, en, t_room, crossed, edge)
+        if step_in:
+            if self.step_want is None:
+                self.step_want = now
+                self._dirty = True
+        elif not self._first and (self.step_want is not None or self.step_done):
+            self.step_want, self.step_done = None, False
+            self._dirty = True
+        self._first = False
+        forced = self._step(now, en, t_room, crossed, step_in and not self.step_done)
         sp_step: float | None = None
         if self._setpoint_mode:
             # the step is forced on the setpoint; the valve (the duty of the TRV) is only measured
@@ -833,6 +855,8 @@ class ThermalId(Block):
                 "step": [self.step_mode, self.step_req],
                 "auto_done": self.auto_done,
                 "auto_until": self.step_auto_until,
+                "step_want": self.step_want,
+                "step_done": self.step_done,
             }
             self._dirty = False
         return self._cache
@@ -871,6 +895,8 @@ class ThermalId(Block):
         elif isinstance(st, list) and st and st[0] in ("heat", "cool"):
             # the valve was forced: the response has a hole now, the test does not go on
             self.step_info = {"result": "aborted", "reason": "restart"}
+        self.step_want = _num(state.get("step_want"))
+        self.step_done = state.get("step_done") is True
         self.auto_done = state.get("auto_done") is True
         self._auto_legacy = "auto_done" not in state
         self._dirty = True

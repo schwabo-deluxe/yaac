@@ -49,6 +49,7 @@ class Rig:
         sun: bool = True,
         compute: Any = None,
         gain: bool = False,
+        step: bool = False,
     ) -> None:
         p = plan(
             [
@@ -77,7 +78,7 @@ class Rig:
         if state is not None:
             self.rt.restore({"ti": state})
         self.rt.start()
-        self.set(en=True, st=False, t=20.0, v=0.0, o=3.0, s=0.0)
+        self.set(st=step, en=True, t=20.0, v=0.0, o=3.0, s=0.0)
 
     def set(self, **values: Any) -> None:
         for bid, value in values.items():
@@ -495,15 +496,14 @@ def test_step_aborts_without_room_temperature() -> None:
     assert r.out("STEP_ACTIVE") is False and r.status()["step"]["reason"] == "no_data"
 
 
-def test_step_request_needs_a_rising_edge_while_enabled() -> None:
+def test_step_request_raised_while_disabled_waits_for_enable() -> None:
     r, room = new_room()
     r.set(en=False)
     r.set(st=True)
-    r.set(en=True)  # the level stays, but there was no rising edge while enabled
-    room.run(at(1, 1.5))
+    room.run(at(0, 23.0))
     assert r.status()["state"] == "idle"
-    r.set(st=False)
-    r.set(st=True)
+    r.set(en=True)  # the request is level based: it starts once enabled
+    room.run(at(0, 23.5))
     assert r.status()["state"] == "wait"
 
 
@@ -653,3 +653,75 @@ def test_legacy_state_without_flag_makes_no_second_request() -> None:
     r2 = Rig({"step_auto": True}, state=state, start=r.clock.now(), sun=False)
     r2.to(r2.clock.now() + 2 * Q)
     assert r2.status()["state"] == "idle" and r2.block.auto_done is True
+
+
+# --- step request kept across restarts ------------------------------------------------------
+
+
+def _roundtrip(r: Rig) -> Any:
+    return json.loads(json.dumps(r.block.get_state()))
+
+
+def test_step_true_at_startup_is_pending() -> None:
+    r = Rig(start=at(0, 22.0), sun=False)
+    r.set(t=20.0, st=True)  # an input boolean that is on when the plan starts
+    r.to(at(0, 22.5))
+    assert r.status()["state"] == "wait"
+    # a restart with STEP still on keeps the request
+    r2 = Rig(state=_roundtrip(r), start=r.clock.now(), sun=False, step=True)
+    assert r2.status()["state"] == "wait"
+    assert r2.block.step_want == pytest.approx(r.block.step_want)
+
+
+def test_restart_aborted_test_is_retried_next_night() -> None:
+    r, room = new_room({"step_start": "01:00"})
+    r.set(st=True)
+    room.run(at(1, 1.5))
+    assert r.out("STEP_ACTIVE") is True
+    r2 = Rig(
+        {"step_start": "01:00"}, state=_roundtrip(r), start=r.clock.now() + 60, sun=False, step=True
+    )
+    assert r2.status()["state"] == "wait" and r2.out("STEP_ACTIVE") is False
+    room2 = Room(r2, tau_floor=2.5)
+    room2.run(at(2, 0.0))
+    assert r2.status()["step"]["result"] == "done"  # the window after the restart was used
+
+
+def test_completed_test_does_not_repeat_until_new_edge() -> None:
+    r, room = new_room({"step_start": "01:00"})
+    r.set(st=True)
+    room.run(at(1, 8.0))
+    assert r.status()["step"]["result"] == "done"
+    room.run(at(3, 2.0))  # STEP is still true: no second test
+    assert r.status()["state"] == "idle" and r.status()["step"]["result"] == "done"
+    r2 = Rig(
+        {"step_start": "01:00"}, state=_roundtrip(r), start=r.clock.now(), sun=False, step=True
+    )
+    assert r2.status()["state"] == "idle"  # not even after a restart
+    r.set(st=False)
+    room.run(r.clock.now() + Q)
+    r.set(st=True)
+    assert r.status()["state"] == "wait"
+
+
+def test_request_expires_after_step_request_d_across_restart() -> None:
+    r = Rig({"step_request_d": 1.0}, start=at(0, 22.0), sun=False)
+    r.set(t=20.0, st=True)
+    r.to(at(0, 22.5))
+    r2 = Rig({"step_request_d": 1.0}, state=_roundtrip(r), start=at(2, 12.0), sun=False, step=True)
+    r2.to(at(2, 12.5))
+    assert r2.status()["state"] == "idle" and r2.status()["step"]["result"] == "timeout"
+    r2.to(at(5, 0.0))
+    assert r2.status()["state"] == "idle"  # no new request while STEP stays true
+
+
+def test_old_retain_format_without_request_fields() -> None:
+    r = Rig(start=at(0, 22.0), sun=False)
+    r.set(t=20.0, st=True)
+    r.to(at(0, 22.5))
+    state = _roundtrip(r)
+    del state["step_want"], state["step_done"]
+    state["step"] = ["idle", 0.0]
+    r2 = Rig(state=state, start=at(1, 12.0), sun=False, step=True)
+    assert r2.status()["state"] == "wait"
+    assert r2.block.step_want == pytest.approx(at(1, 12.0), abs=2.0)
