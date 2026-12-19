@@ -2106,7 +2106,18 @@ const Ne = {
   "{where}: automation may override has no effect, the scene overrides manual changes": "{where}: „Automatik darf übersteuern“ wirkt nicht, die Szene übersteuert Handänderungen",
   "A change by hand pauses this scene for that lamp.": "Eine Handänderung pausiert diese Szene für die betroffene Lampe.",
   "Unsaved changes": "Ungespeichert",
-  "Overrides manual changes: ends the hand pause and ranks above older claims": "Übersteuert Hand: beendet die Handpause und hat Vorrang vor älteren Ansprüchen"
+  "Overrides manual changes: ends the hand pause and ranks above older claims": "Übersteuert Hand: beendet die Handpause und hat Vorrang vor älteren Ansprüchen",
+  "Other scenes": "Andere Szenen",
+  "▲ this scene wins on this lamp": "▲ diese Szene gewinnt bei dieser Lampe",
+  "▼ another scene wins on this lamp": "▼ eine andere Szene gewinnt bei dieser Lampe",
+  "= same strength: the one that came on last wins": "= gleich stark: die zuletzt eingeschaltete gewinnt",
+  "This differs from the scene ranking because “Automation may override” is on for this lamp.": "Das weicht von der Szenen-Rangfolge ab, weil bei dieser Lampe „Automatik darf übersteuern“ aktiv ist.",
+  "Delete scene “{name}”?": "Szene „{name}“ löschen?",
+  Keep: "Behalten",
+  "Keep editing": "Weiter bearbeiten",
+  "Scene deleted": "Szene gelöscht",
+  Less: "Weniger",
+  "Copy from lamp": "Von Lampe übernehmen"
 };
 let w = "en";
 function Ke(t) {
