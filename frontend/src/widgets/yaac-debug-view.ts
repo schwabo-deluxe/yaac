@@ -2,6 +2,7 @@
  * Debug view (replaces the plan editor in the panel): pick a block or entity, see the last 24 h of its ports, adapter state
  * (lamp claims, scene manager, blinds, hand override), neighbours and events, live. Logic lives in ``model/debug.ts``.
  */
+import { askApp } from "../dialogs/ask";
 import { defineOnce } from "../define";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -254,7 +255,7 @@ export class YaacDebugView extends LitElement {
   }
 
   private async clear(): Promise<void> {
-    if (!this.api || !confirm(`${t("Clear recording")}?`)) return;
+    if (!this.api || !(await askApp(this, { title: `${t("Clear recording")}?`, body: t("This cannot be undone."), ok: t("Clear recording") }, true))) return;
     await this.api.debugClear(this.subject ?? undefined);
     void this.reload();
   }

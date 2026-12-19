@@ -55,7 +55,7 @@ export function navMenu(target: NavTarget): (NavMenuItem | null)[] {
       null,
       { action: "duplicate", label: "Create copy" },
       { action: "export", label: "Export as JSON", disabled: !saved && !current },
-      saved ? (plan.enabled ? { action: "disable", label: "Disable" } : { action: "enable", label: "Enable" }) : null,
+      saved ? (plan.enabled || plan.status === "running" ? { action: "disable", label: "Disable" } : { action: "enable", label: "Enable" }) : null,
       null,
       { action: "delete", label: saved ? "Delete" : "Discard", danger: true, disabled: online && current },
     ].filter((x, i, a) => x !== null || (i > 0 && a[i - 1] !== null)) as (NavMenuItem | null)[];

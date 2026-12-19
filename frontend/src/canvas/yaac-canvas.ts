@@ -62,6 +62,8 @@ export class YaacCanvas extends LitElement {
   @property({ attribute: false }) fed: Set<string> = new Set();
   /** View only (edit lock on touch devices): taps select, drags pan, nothing moves by accident. */
   @property({ type: Boolean }) locked = false;
+  /** The panel shows its own selection bar (touch): the wire popover has no delete button then. */
+  @property({ type: Boolean }) selectionBar = false;
   /** Online or simulation: blocks, areas and notes can be dragged (positions only, nothing else is edited). */
   @property({ type: Boolean }) movable = false;
   /** Full-value viewer of a DATA/TEXT port (live; edit: multi-line force editor of the force popup). */
@@ -379,6 +381,8 @@ export class YaacCanvas extends LitElement {
       .qa-item { padding: 9px 6px; }
       .qa-close { width: 40px; height: 40px; line-height: 40px; }
       .port .hit { stroke-width: 18px; }
+      /* port dots a little bigger, hit area stays ~30 px on screen */
+      .port .dot { r: 5px; }
     }
   `;
 
@@ -690,8 +694,15 @@ export class YaacCanvas extends LitElement {
     this.endPress();
     this.classList.remove("panning");
     this.editor?.pointerUp();
+    if (this.locked && !this.live && pr && e.type === "pointerup" && !this.readonly && (!pr.moved || pr.target.kind === "block")) this.lockedEdit(pr.target);
     if (pr?.touch && !pr.moved && e.type === "pointerup") this.showTip(pr);
   };
+
+  /** A tap or drag on a wire, block or port while the edit lock is on: the panel says why nothing happens. */
+  private lockedEdit(tg: Target): void {
+    if (tg.kind === "canvas" || tg.kind === "refjump" || tg.kind === "scenes") return;
+    this.dispatchEvent(new CustomEvent("yaac-locked-edit", { bubbles: true, composed: true }));
+  }
 
   private startPress(e: PointerEvent, target: Target, at: Pt, touch: boolean): void {
     this.endPress();
@@ -831,7 +842,7 @@ export class YaacCanvas extends LitElement {
     const actions: { label: string; run: () => void }[] = [];
     // touch has no double-click: the tooltip carries the buttons (edit a block, delete a wire)
     if (tg.kind === "block" && !this.sim && !this.readonly) actions.push({ label: t("Edit"), run: () => this.requestEdit(tg.id) });
-    if (tg.kind === "wire" && editable && this.editor) {
+    if (tg.kind === "wire" && editable && this.editor && !this.selectionBar) {
       const key = tg.key;
       actions.push({ label: t("Delete wire"), run: () => this.editor?.deleteWire(key) });
     }

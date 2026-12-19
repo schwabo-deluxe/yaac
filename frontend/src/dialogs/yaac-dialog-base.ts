@@ -74,7 +74,7 @@ export class YaacDialogBase extends LitElement {
   };
 
   protected ghostButton() {
-    return html`<button class="ghost-btn ${this.ghost ? "on" : ""}" title=${t("Transparency 50 % (plan visible behind)")}
+    return html`<button class="ghost-btn ${this.ghost ? "on" : ""}" title=${t("Transparency 50 % (plan visible behind)")} aria-label=${t("Transparency 50 % (plan visible behind)")} aria-pressed=${this.ghost ? "true" : "false"}
       @click=${() => {
         this.ghost = !this.ghost;
         localStorage.setItem(ghostKey, this.ghost ? "1" : "0");

@@ -6,6 +6,7 @@
  * is in model/central.ts.
  */
 
+import { askApp } from "../dialogs/ask";
 import { defineOnce } from "../define";
 import { t } from "../i18n";
 import { css, html, LitElement, nothing } from "lit";
@@ -107,9 +108,9 @@ export class YaacCentralTargets extends LitElement {
     this.dispatchEvent(new CustomEvent("change", { detail: { value: targetsText(list) }, bubbles: true, composed: true }));
   }
 
-  private jump(r: { plan: string; sheet: string; block: string }): void {
+  private async jump(r: { plan: string; sheet: string; block: string }): Promise<void> {
     const diff = diffTargets(parseTargets(this.initial) ?? [], parseTargets(this.value) ?? []);
-    if ((diff.added.length || diff.removed.length) && !confirm(t("The target changes are not saved and will be lost. Jump anyway?"))) return;
+    if ((diff.added.length || diff.removed.length) && !(await askApp(this, { title: t("Jump anyway?"), body: t("The target changes are not saved and will be lost. Jump anyway?"), ok: t("Jump") }, true))) return;
     this.dispatchEvent(new CustomEvent("jump", { detail: { plan: r.plan, sheet: r.sheet, block: r.block }, bubbles: true, composed: true }));
   }
 

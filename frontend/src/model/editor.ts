@@ -1397,10 +1397,7 @@ export class Editor {
       return undefined;
     }
     const block = this.model.createBlock(type, 0, 0);
-    const taken = this.blocks
-      .filter((b) => b.type !== FRAME)
-      .flatMap((b) => [blockRect(b, entryOf(this.model.catalog, b)), ...textRects(b, entryOf(this.model.catalog, b))])
-      .filter((r): r is Rect => !!r);
+    const taken = this.takenRects();
     Object.assign(block, placeAfter(block, entry, input, out, blockSize(entry, block.params), taken));
     this.placeOnSheet([block]);
     const wire: WireData = { from: [src.id, q.port], to: [block.id, input] };
@@ -1426,11 +1423,22 @@ export class Editor {
     this.emit();
   }
 
+  /** Rectangles of the blocks of the shown sheet and their texts (frames excluded): where a new block must not land. */
+  private takenRects(): Rect[] {
+    return this.blocks
+      .filter((b) => b.type !== FRAME)
+      .flatMap((b) => [blockRect(b, entryOf(this.model.catalog, b)), ...textRects(b, entryOf(this.model.catalog, b))])
+      .filter((r): r is Rect => !!r);
+  }
+
   /** Drop a new block from the library at a screen point (snapped). */
   addBlock(type: string, p: Point): string {
     const w = this.viewport.toWorld(p);
     const block = this.model.createBlock(type, 0, 0);
-    Object.assign(block, onRaster(block, w.x, w.y, this.model));
+    const at = onRaster(block, w.x, w.y, this.model);
+    // dropped onto other blocks: move to the nearest free spot (a block never lands on top of another)
+    const size = blockSize(entryOf(this.model.catalog, block), block.params);
+    Object.assign(block, freeSpot(at, size, this.takenRects()));
     this.placeOnSheet([block]);
     this.history.run(new AddBlocks([block]));
     this.selection.set([block.id]);
@@ -1449,10 +1457,7 @@ export class Editor {
     const entry = entryOf(this.model.catalog, block);
     const size = blockSize(entry, block.params);
     const start = onRaster(block, w.x - size.w / 2, w.y - size.h / 2, this.model);
-    const taken = this.blocks
-      .filter((b) => b.type !== FRAME)
-      .flatMap((b) => [blockRect(b, entryOf(this.model.catalog, b)), ...textRects(b, entryOf(this.model.catalog, b))])
-      .filter((r): r is Rect => !!r);
+    const taken = this.takenRects();
     const tl = this.viewport.toWorld({ x: 0, y: 0 });
     const br = view ? this.viewport.toWorld({ x: view.width, y: view.height }) : null;
     const visible = br ? { x: tl.x + GRID, y: tl.y + GRID, w: br.x - tl.x - 2 * GRID, h: br.y - tl.y - 2 * GRID } : undefined;

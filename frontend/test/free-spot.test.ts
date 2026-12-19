@@ -50,6 +50,17 @@ describe("addBlockFree", () => {
   });
 });
 
+describe("addBlock (drop)", () => {
+  it("dropped onto an existing block it moves to a free spot", () => {
+    const ed = new Editor(emptyPlan("f", "F"), catalogMap(CATALOG));
+    const a = ed.addBlock("AND", { x: 300, y: 200 });
+    const b = ed.addBlock("AND", { x: 300, y: 200 });
+    const ba = ed.model.block(a)!;
+    const bb = ed.model.block(b)!;
+    expect(Math.abs(ba.x - bb.x) >= 100 || Math.abs(ba.y - bb.y) >= 60).toBe(true);
+  });
+});
+
 describe("touchWords", () => {
   it("uses touch wording and drops Alt shortcuts", () => {
     expect(touchWords("Click: select · drag: branch · Alt+drag: move junction")).toBe("Tap: select · drag: branch");

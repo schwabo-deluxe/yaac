@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
 import { setLang } from "../src/i18n";
-import { changeText, formatSize, kindLabel, planChanges } from "../src/model/history";
+import { changeSentence, changeText, formatSize, kindLabel, planChanges } from "../src/model/history";
 import type { PlanData } from "../src/model/types";
 
 const plan = (): PlanData => ({
@@ -36,6 +36,16 @@ describe("planChanges", () => {
     expect([c.wiresAdded, c.wiresRemoved]).toEqual([2, 1]);
     expect(c.layoutOnly || c.same).toBe(false);
     expect(changeText(c)).toBe("Blocks: +2 −1 1 changed · Wires: +2 −1");
+  });
+
+  it("writes the changes as a plain sentence", () => {
+    const cur = plan();
+    cur.blocks.push({ id: "c", type: "AND", x: 0, y: 0, params: {} });
+    cur.wires.push({ from: ["a", "OUT"], to: ["c", "IN1"] });
+    const c = planChanges(plan(), cur);
+    expect(changeSentence(c)).toBe("1 block and 1 wire added");
+    setLang("de");
+    expect(changeSentence(c)).toBe("1 Baustein und 1 Draht hinzugefügt");
   });
 
   it("flags layout-only changes: moved blocks and rerouted wires", () => {

@@ -100,3 +100,13 @@ describe("navigator filter", () => {
     expect(filterPlanTree(tree, "zzz", sheets).tree).toEqual([]);
   });
 });
+
+describe("navMenu enable entry", () => {
+  it("a running plan offers Disable, a stopped one Enable", () => {
+    const running = { ...plan("r"), status: "running" };
+    const t = (p: PlanSummary): NavTarget => ({ kind: "plan", plan: p, current: false, saved: true, online: false });
+    expect(navMenu(t(running)).some((i) => i?.action === "disable")).toBe(true);
+    expect(navMenu(t(running)).some((i) => i?.action === "enable")).toBe(false);
+    expect(navMenu(t(plan("s"))).some((i) => i?.action === "enable")).toBe(true);
+  });
+});

@@ -25,7 +25,7 @@ export function panelLayout(width: number, height: number): PanelLayout {
 
 export type ToolAction =
   | "new" | "duplicate" | "export" | "import" | "delete" | "settings" | "versions"
-  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme" | "blindsDemo" | "simulation" | "backtest" | "debug";
+  | "undo" | "redo" | "properties" | "arrange" | "untangle" | "snippet" | "deleteSelection" | "theme" | "blindsDemo" | "renameSheet" | "deleteSheet" | "simulation" | "backtest" | "debug";
 
 export interface ToolMenuItem {
   action: ToolAction;
@@ -62,6 +62,8 @@ export interface ToolState {
   blinds?: number;
   /** English text of the theme button. */
   theme: string;
+  /** The shown sheet can be renamed / deleted (set in edit mode only; the menu offers both then). */
+  sheet?: { rename: boolean; remove: boolean };
   /** Backtest mode is shown. */
   backtest?: boolean;
   /** A simulation is running / is starting. */
@@ -110,7 +112,13 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
     null,
     ...modeMenu(s).map((i) => w(i, WHY_NO_PLAN)),
     { action: "debug", label: "Debug", title: DEBUG_TITLE },
-    null,
+    ...(s.sheet
+      ? [
+          { action: "renameSheet" as const, label: "Rename sheet…", disabled: !s.sheet.rename },
+          w({ action: "deleteSheet" as const, label: "Delete sheet…", disabled: !s.sheet.remove, danger: true }, "Only an empty sheet can be deleted"),
+          null,
+        ]
+      : []),
     w({ action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo }, whyUndo),
     w({ action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo }, whyRedo),
     w({ action: "properties", label: "Properties…", disabled: s.online || !s.single }, s.online ? WHY_ONLINE : "Select exactly one block first"),
@@ -134,7 +142,7 @@ export const TOOL_MENU_REASONS = [WHY_ONLINE, WHY_NO_PLAN, WHY_SELECT, "Save the
 /** Every label of the overflow menu (for the translation test). */
 export const TOOL_MENU_LABELS = [
   "New plan", "Duplicate", "Export as JSON", "Import JSON", "Block type settings", "Plan settings", "Versions",
-  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…", "Starting…", DEBUG_TITLE, ...TOOL_MENU_REASONS, // "Debug" is the same in German
+  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Rename sheet…", "Delete sheet…", "Only an empty sheet can be deleted", "Blinds demo…", "Starting…", DEBUG_TITLE, ...TOOL_MENU_REASONS, // "Debug" is the same in German
 ];
 
 /** Lowest zoom the fit uses on a small canvas (readable block texts); 0 = fit the whole plan. */

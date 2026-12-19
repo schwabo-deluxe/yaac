@@ -170,3 +170,15 @@ describe("mode menu (simulation, backtest, online toggle)", () => {
     expect(onlineClick(true, true)).toBe("start");
   });
 });
+
+describe("sheet entries of the overflow menu", () => {
+  const st: ToolState = { editor: true, online: false, typeEdit: false, saved: true, canUndo: false, canRedo: false, single: false, selection: 0, theme: "Auto" };
+  it("appear only with sheet state; delete only for an empty sheet", () => {
+    const find = (s: ToolState, a: string) => toolbarMenu(s).find((i) => i?.action === a);
+    expect(find(st, "renameSheet")).toBeUndefined();
+    const on = { ...st, sheet: { rename: true, remove: false } };
+    expect(find(on, "renameSheet")!.disabled).toBe(false);
+    expect(find(on, "deleteSheet")!.disabled).toBe(true);
+    expect(find({ ...st, sheet: { rename: true, remove: true } }, "deleteSheet")!.disabled).toBe(false);
+  });
+});

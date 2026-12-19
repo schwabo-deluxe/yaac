@@ -133,6 +133,36 @@ export function changeText(c: PlanChanges): string {
   return parts.join(" · ");
 }
 
+const blocksText = (n: number): string => (n === 1 ? t("1 block") : t("{n} blocks", { n }));
+const wiresText = (n: number): string => (n === 1 ? t("1 wire") : t("{n} wires", { n }));
+
+/** The changes as a plain sentence part ("1 block and 1 wire added"); the panel puts "Since then" before it. */
+export function changeSentence(c: PlanChanges): string {
+  if (c.same) return t("No differences");
+  if (c.layoutOnly) return t("Only the layout differs");
+  const join = (a: string[]) => (a.length === 2 ? t("{a} and {b}", { a: a[0], b: a[1] }) : a.join(", "));
+  const parts: string[] = [];
+  const added = [
+    c.blocksAdded.length ? blocksText(c.blocksAdded.length) : "",
+    c.wiresAdded ? wiresText(c.wiresAdded) : "",
+  ].filter(Boolean);
+  if (added.length) parts.push(`${join(added)} ${t("added")}`);
+  const removed = [
+    c.blocksRemoved.length ? blocksText(c.blocksRemoved.length) : "",
+    c.wiresRemoved ? wiresText(c.wiresRemoved) : "",
+  ].filter(Boolean);
+  if (removed.length) parts.push(`${join(removed)} ${t("removed")}`);
+  if (c.blocksChanged.length) parts.push(`${blocksText(c.blocksChanged.length)} ${t("changed")}`);
+  if (c.settings.length) parts.push(t("Plan settings"));
+  if (c.blocksMoved.length || c.wiresRerouted) parts.push(t("layout"));
+  return parts.join(", ");
+}
+
+/** Time column of a version without a stored time: the first version says so instead of a dash. */
+export function unknownTime(rev: number): string {
+  return rev === 1 ? t("first version") : "—";
+}
+
 /** Text of how a version was made or replaced. */
 export function kindLabel(kind: string | null | undefined): string {
   switch (kind) {

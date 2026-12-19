@@ -5,7 +5,7 @@ import { locale, t } from "../i18n";
 import { css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import type { YaacApi } from "../api/api";
-import { formatSize, kindLabel, type HistoryResult, type RevisionInfo, type VersionHead } from "../model/history";
+import { formatSize, kindLabel, unknownTime, type HistoryResult, type RevisionInfo, type VersionHead } from "../model/history";
 import { dialogStyles } from "./dialog-styles";
 import { YaacDialogBase } from "./yaac-dialog-base";
 
@@ -90,14 +90,14 @@ export class YaacHistoryDialog extends YaacDialogBase {
 
   private what(v: VersionHead) {
     const kind = kindLabel(v.kind);
-    return html`${kind || "—"}${v.restored_from !== undefined ? html` <span class="tag">${t("from revision {rev}", { rev: v.restored_from })}</span>` : nothing}
+    return html`${kind || (v.rev === 1 ? t("First version") : "—")}${v.restored_from !== undefined ? html` <span class="tag">${t("from revision {rev}", { rev: v.restored_from })}</span>` : nothing}
       ${v.note ? html`<div class="note">${v.note}</div>` : nothing}`;
   }
 
   private row(r: RevisionInfo) {
     return html`<div class="hr ${this.viewing === r.rev ? "on" : ""}">
       <div class="num c-rev">${r.rev}</div>
-      <div class="c-time">${formatTime(r.ts)}</div>
+      <div class="c-time">${r.ts ? formatTime(r.ts) : unknownTime(r.rev)}</div>
       <div class="c-user">${r.user ?? "—"}</div>
       <div class="what c-what">${this.what(r)}</div>
       <div class="num c-meta" title=${t("{b} blocks, {w} wires, {s} sheets", { b: r.summary.blocks, w: r.summary.wires, s: r.summary.sheets })}>
@@ -126,7 +126,7 @@ export class YaacHistoryDialog extends YaacDialogBase {
                   <div class="hr head"><div class="num">${t("Rev.")}</div><div>${t("Time")}</div><div>${t("User")}</div><div>${t("Type of change")}</div>
                     <div class="num" title=${t("Blocks / wires")}>${t("Blocks / wires")}</div><div class="num">${t("Size")}</div><div></div></div>
                   ${cur
-                    ? html`<div class="hr cur"><div class="num c-rev">${cur.rev}</div><div class="c-time">${formatTime(cur.ts)}</div><div class="c-user">${cur.user ?? "—"}</div>
+                    ? html`<div class="hr cur"><div class="num c-rev">${cur.rev}</div><div class="c-time">${cur.ts ? formatTime(cur.ts) : unknownTime(cur.rev)}</div><div class="c-user">${cur.user ?? "—"}</div>
                         <div class="what c-what">${this.what(cur)}</div><div class="c-meta"></div><div class="c-size"></div><div class="act"><span class="tag">${t("current")}</span></div></div>`
                     : nothing}
                   ${d.revisions.map((r) => this.row(r))}
