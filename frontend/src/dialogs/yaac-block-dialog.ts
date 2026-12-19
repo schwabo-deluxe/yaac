@@ -32,7 +32,7 @@ import { centralDomain, type CentralCandidate } from "../model/central";
 import { blindProblems, blindRows, BLINDS, profileProblems, profileRows, textProblems, textRows } from "../model/blinds";
 import { parsePoints } from "../model/curve";
 import { flatCurve, isLearnCurve, learnAtPort, learnSlots, parseLearnCurve, shownCurve } from "../model/learn-curve";
-import { formatProgram, parseProgram, type ProgramRow } from "../model/program";
+import { DAY_PRESETS, formatProgram, parseProgram, sortProgram, timeInputValue, valueHint, type ProgramRow } from "../model/program";
 import {
   addPort,
   BUNDLE_CHOICE,
@@ -177,6 +177,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ type: Boolean }) liveMode = false;
   @property({ type: Boolean }) openScenes = false;
   @state() private sceneWin = false;
+  /** SCHEDULE: row whose day quick picks are shown. */
+  @state() private progRow = -1;
   @property({ attribute: false }) calendarApi?: CalendarApi;
   @property({ attribute: false }) quickTitles: string[] = [];
 
@@ -429,7 +431,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       if (f.input && wired.has(f.key)) {
         // keep a constant hidden by a wire as it was
         if (f.key in this.block.params) params[f.key] = this.block.params[f.key];
-      } else if (r.ok && r.value !== undefined) params[f.key] = r.value;
+      } else if (r.ok && r.value !== undefined) params[f.key] = f.kind === "text" && f.key === "PROGRAM" && typeof r.value === "string" ? sortProgram(r.value) : r.value;
     }
     const expose: Record<string, ExposeMeta> = {};
     for (const [port, m] of Object.entries(this.expose)) {
@@ -495,7 +497,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     if (f.kind === "choice") {
       return html`<select .value=${String(v)} @change=${text}>
-        ${f.meta.options!.map((o) => html`<option value=${o} ?selected=${o === String(v)}>${o}</option>`)}</select>`;
+        ${f.meta.options!.map((o) => html`<option value=${o} ?selected=${o === String(v)}>${t(o)}</option>`)}</select>`;
     }
     const fromCfg = this.entry.cfg && f.meta.group ? this.cfgPlaceholder(f) : null;
     if (f.kind === "optional" && f.type === "BOOL") {
@@ -512,18 +514,35 @@ export class YaacBlockDialog extends YaacDialogBase {
     }
     if (f.kind === "text" && f.key === "PROGRAM") {
       const rows = parseProgram(String(v));
-      const put = (i: number, k: keyof ProgramRow, val: string) =>
-        this.set(f.key, formatProgram(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r))));
+      // rows keep their place while typing (the text is sorted when the dialog is confirmed)
+      const save = (list: ProgramRow[]) => this.set(f.key, formatProgram(list, false));
+      const put = (i: number, k: keyof ProgramRow, val: string) => save(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)));
       const cell = (i: number, k: keyof ProgramRow, ph: string, w: string) => html`<input autocomplete="off" data-1p-ignore data-lpignore="true"
-        type="text" style="width:${w}" placeholder=${ph} .value=${rows[i][k]} @change=${(e: Event) => put(i, k, (e.target as HTMLInputElement).value)} />`;
+        type="text" style="width:${w}" placeholder=${ph} aria-label=${k === "days" ? t("Days") : k === "value" ? t("Value") : t("Time")} .value=${rows[i][k]}
+        @focus=${() => (this.progRow = i)} @change=${(e: Event) => put(i, k, (e.target as HTMLInputElement).value)} />`;
+      const touch = matchMedia("(pointer: coarse)").matches;
+      const timeCell = (i: number) => {
+        const tv = touch ? timeInputValue(rows[i].time) : null;
+        return tv === null
+          ? cell(i, "time", "06:00", "4.5em")
+          : html`<input type="time" style="width:6.5em" aria-label=${t("Time")} .value=${tv} @focus=${() => (this.progRow = i)}
+              @change=${(e: Event) => put(i, "time", (e.target as HTMLInputElement).value)} />`;
+      };
       return html`<div class="program">
-        ${rows.map(
-          (_, i) => html`<div class="prow">
-            ${cell(i, "days", t("daily"), "7em")} ${cell(i, "time", "06:00", "4.5em")} = ${cell(i, "value", "0", "4em")}
-            <button type="button" title=${t("Delete row")} @click=${() => this.set(f.key, formatProgram(rows.filter((_, j) => j !== i)))}>✕</button>
-          </div>`,
-        )}
-        <button type="button" @click=${() => this.set(f.key, formatProgram([...rows, { days: "Mo-Fr", time: "12:00", value: "0" }]))}>+ ${t("Switch point")}</button>
+        <div class="prow phead"><span style="width:7em">${t("Days")}</span><span style="width:6.5em">${t("Time")}</span><span>${t("Value")}</span></div>
+        ${rows.map((r, i) => {
+          const hint = valueHint(r.value);
+          return html`<div class="prow">
+            ${cell(i, "days", t("daily"), "7em")} ${timeCell(i)} = ${cell(i, "value", "0", "4em")}
+            ${hint ? html`<span class="vhint">${hint === "on" ? t("On") : t("Off")}</span>` : nothing}
+            <button type="button" title=${t("Delete row")} @click=${() => save(rows.filter((_, j) => j !== i))}>✕</button>
+          </div>
+          ${this.progRow === i
+            ? html`<div class="prow chips">${DAY_PRESETS.map((d) => html`<button type="button" class=${r.days.trim() === d.days ? "on" : ""}
+                @pointerdown=${(e: Event) => e.preventDefault()} @click=${() => put(i, "days", d.days)}>${d.days || t("daily")}</button>`)}</div>`
+            : nothing}`;
+        })}
+        <button type="button" @click=${() => save([...rows, { days: "Mo-Fr", time: "12:00", value: "0" }])}>+ ${t("Switch point")}</button>
         ${error ? html`<input type="text" class="bad" .value=${String(v)} @input=${text} />` : nothing}
       </div>`;
     }
@@ -568,7 +587,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   private renderField(f: ParamField, error: string | undefined) {
     const unit = f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing;
     return html`<div class="row">
-      <label title=${f.key}>${portLabel(this.entry, f.key)}${unit}</label>
+      <label title=${f.key}>${this.entry.labels?.[f.key] ?? t(f.key)}${unit}</label>
       <div>
         ${this.renderInput(f, error)}
         ${error ? html`<div class="err">${error}</div>` : nothing}

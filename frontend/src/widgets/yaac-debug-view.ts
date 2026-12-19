@@ -54,6 +54,14 @@ export class YaacDebugView extends LitElement {
       font: 13px var(--yaac-font, system-ui, sans-serif); }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--yaac-border); background: var(--yaac-surface); }
     .bar h2 { margin: 0 8px 0 0; font-size: 15px; }
+    .titlerow { display: contents; }
+    .titlerow .spacer { display: none; }
+    .titlerow button { order: 10; }
+    @media (max-width: 800px) {
+      .titlerow { display: flex; align-items: center; flex: 1 1 100%; gap: 6px; }
+      .titlerow .spacer { display: block; }
+      .titlerow button { order: 0; }
+    }
     .picker { position: relative; flex: 1 1 220px; max-width: 420px; }
     .picker input { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--yaac-border);
       background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
@@ -344,26 +352,26 @@ export class YaacDebugView extends LitElement {
     const hasRows = !!p?.blocks.some((b) => b.ports.some((x) => x.t.length) || b.adapter?.fields.some((x) => x.t.length));
     return html`
       <div class="bar" @yaac-debug-open=${(e: CustomEvent<{ subject: Subject }>) => this.setSubject(e.detail.subject)}>
-        <h2>${t("Debug")}</h2>
+        <div class="titlerow"><h2>${t("Debug")}</h2><span class="spacer"></span>
+          <button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button></div>
         ${this.renderPicker()}
         <div class="ranges">${RANGES_H.map((h) => html`<button class=${h === this.rangeH ? "on" : ""} @click=${() => this.setRange(h)}>${t("Last {n} h", { n: h })}</button>`)}</div>
-        <span class="live ${this.live ? "on" : ""}" style="display:inline-flex;align-items:center;gap:5px"><span class="dot"></span>${t("Live")}</span>
+        <span class="live ${this.live ? "on" : ""}" title=${this.live ? t("Receiving live updates") : t("Not live: pick a block or entity to start receiving updates")} style="display:inline-flex;align-items:center;gap:5px"><span class="dot"></span>${t("Live")}</span>
         ${this.cursor !== null
           ? html`<button @click=${() => (this.cursor = null)}>${t("At {time}", { time: new Date(this.cursor * 1000).toLocaleTimeString(lang()) })} · ${t("Now")}</button>`
           : nothing}
         <span class="spacer"></span>
         <button ?disabled=${!this.subject} @click=${() => void this.export()}>${icon("download", 16)}${t("Export JSON")}</button>
         <button ?disabled=${!this.subject} @click=${() => void this.clear()}>${icon("trash", 16)}<span>${t("Clear recording")}</span></button>
-        <button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button>
       </div>
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
       <div class="body ${this.subject?.kind === "block" ? "single" : ""}" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
         @yaac-zoom=${(e: CustomEvent<{ range: [number, number] | null }>) => (this.zoom = e.detail.range)}
         @yaac-debug-add=${(e: CustomEvent<{ item: SubjectItem }>) => this.addBlock(e.detail.item)}>
         ${!this.subject
-          ? html`<div class="empty">${t("Timeline of every block, also across restarts (24 h)")}</div>`
+          ? html`<div class="empty">${t("Timeline of every block, also across restarts (24 h)")}<br />${t("Nothing selected: search for a block or entity above. If the list stays empty, no plan has been running and recording yet.")}</div>`
           : !p
-            ? html`<div class="empty">${this.live ? t("No data recorded yet") : ""}</div>`
+            ? html`<div class="empty">${this.live ? t("No data recorded yet") : t("Waiting for the recording: it appears once a plan is running.")}</div>`
             : p.deleted
               ? html`<div class="empty">${t("(deleted)")}</div>`
               : html`${this.subject.kind === "entity" ? html`<h4 class="entity">${t("Blocks using this entity")}: ${this.subject.entity}</h4>` : nothing}

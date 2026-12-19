@@ -32,6 +32,9 @@ import {
   overlapRange,
   panRange,
   placePointTime,
+  placePointTimeLinked,
+  moveLanePointLinked,
+  linkedIndex,
   prioOf,
   prioStep,
   removeLamp,
@@ -628,6 +631,19 @@ describe("second usability round", () => {
     expect(placePointTime(set, 1, "a", "bri", 1, 1500)).toMatchObject({ status: "taken", set });
     expect(placePointTime(set, 1, "a", "bri", 1, 5000)).toMatchObject({ status: "range", set });
     expect(placePointTime(set, 1, "a", "bri", 9, 100)).toMatchObject({ status: "range", set });
+  });
+
+  it("moves the colour point at the same time along (linked)", () => {
+    const set = setOf(time({ a: { lanes: { bri: [{ t: 0, bri: 50 }, { t: 180, bri: 5 }], colour: [{ t: 0, ct: 2700 }, { t: 180, rgb: [255, 0, 0] }] } } }, { anchor: "sunset" }));
+    const link = linkedIndex(set, 1, "a", "bri", 1);
+    expect(link).toBe(1);
+    const r = placePointTimeLinked(set, 1, "a", "bri", 1, 240, link);
+    expect(lanesIn(r.set, 1, "a")!.bri![1].t).toBe(240);
+    expect(lanesIn(r.set, 1, "a")!.colour![1].t).toBe(240);
+    const m = moveLanePointLinked(set, 1, "a", "bri", 1, 120, null, link);
+    expect(lanesIn(m, 1, "a")!.colour![1].t).toBe(120);
+    expect(lanesIn(placePointTimeLinked(set, 1, "a", "bri", 1, 240, null).set, 1, "a")!.colour![1].t).toBe(180);
+    expect(linkedIndex(set, 1, "a", "bri", 0)).toBe(0);
   });
 
   it("keeps a start-from-current point only as the first one", () => {

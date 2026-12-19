@@ -37,6 +37,13 @@ export const dialogStyles = css`
   .help { margin-top: 4px; font-size: 12px; color: var(--yaac-muted); line-height: 1.35; }
   .program .prow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
   .program .prow input { min-width: 0; }
+  .program .prow { flex-wrap: wrap; }
+  .program .phead { font-size: 11px; color: var(--yaac-muted); gap: 8px; margin-bottom: 2px; }
+  .program .phead span { display: inline-block; }
+  .program .prow input[type=time] { min-height: 40px; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--yaac-border); background: var(--yaac-surface); color: var(--yaac-text); padding: 0 6px; }
+  .program .vhint { font-size: 11px; color: var(--yaac-muted); min-width: 2em; }
+  .program .chips button { padding: 2px 10px; font-size: 12px; border-radius: 12px; }
+  .program .chips button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
   .err { margin-top: 4px; font-size: 12px; color: var(--yaac-error); }
   .webhook-url { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
   .webhook-url code { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; background: var(--yaac-surface-2); font-size: 12px;

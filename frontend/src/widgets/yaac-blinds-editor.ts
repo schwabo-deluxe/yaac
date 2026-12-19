@@ -65,7 +65,16 @@ export class YaacBlindsEditor extends LitElement {
 
   static styles = css`
     :host { display: block; }
-    .grid { display: grid; grid-template-columns: 1.4em minmax(7em, 1fr) 5em 3.6em minmax(7em, 1fr) minmax(8em, 1.4fr) auto; gap: 4px; align-items: center; }
+    .grid { display: flex; flex-direction: column; gap: 4px; }
+    .brow { display: grid; grid-template-columns: 1.4em minmax(7em, 1fr) 5em 3.6em minmax(7em, 1fr) minmax(8em, 1.4fr) auto; gap: 4px; align-items: center; }
+    @media (max-width: 640px) {
+      .hrow { display: none; }
+      .brow:not(.hrow) { grid-template-columns: 1.4em minmax(0, 1fr) 4.5em 2.4em; padding: 6px 0; border-top: 1px solid var(--yaac-border); }
+      .brow .wtype { grid-column: 2 / 4; }
+      .brow .acts { grid-column: 4; justify-self: end; }
+      .brow .ovr { grid-column: 2 / 5; }
+      .brow .acts button { min-width: 36px; height: 34px; }
+    }
     .head { font-size: 11px; color: var(--yaac-muted); font-weight: 600; }
     .n { font-size: 11px; color: var(--yaac-muted); text-align: right; }
     input[type="text"] { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
@@ -125,22 +134,22 @@ export class YaacBlindsEditor extends LitElement {
     const problems = blindProblems(rows);
     const text = (e: Event) => (e.target as HTMLInputElement).value;
     return html`<div class="grid">
-        <span></span><span class="head">${t("Name")}</span><span class="head">${t("Window")}</span><span class="head">${t("Door")}</span><span class="head" title=${t("Fills the own settings with the values of a window type")}>${t("Window type")}</span><span class="head">${t("Own settings (JSON)")}</span><span></span>
+        <div class="brow hrow"><span></span><span class="head">${t("Name")}</span><span class="head">${t("Window")}</span><span class="head">${t("Door")}</span><span class="head" title=${t("Fills the own settings with the values of a window type")}>${t("Window type")}</span><span class="head">${t("Own settings (JSON)")}</span><span></span></div>
         ${rows.map((r, i) => {
           const draft = this.drafts[i];
           const w = Number.isInteger(r.window) && r.window >= 0;
-          return html`<span class="n">${i + 1}</span>
+          return html`<div class="brow"><span class="n">${i + 1}</span>
             <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" class=${bad.has(i) ? "bad" : ""} .value=${r.name} aria-label=${t("Name")}
               @change=${(e: Event) => this.putBlinds(setBlind(rows, i, { name: text(e).trim() }))} />
-            <input type="text" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" class=${w ? "" : "bad"} .value=${String(r.window)} aria-label=${t("Window")}
+            <input type="text" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" class="wnd ${w ? "" : "bad"}" placeholder=${t("Window")} .value=${String(r.window)} aria-label=${t("Window")}
               title=${t("Window number in the facade block, 0 = no glass geometry")}
               @change=${(e: Event) => {
                 const n = windowNumber(text(e));
                 this.putBlinds(setBlind(rows, i, { window: Number.isNaN(n) ? -1 : n }));
               }} />
-            <input type="checkbox" .checked=${r.door} aria-label=${t("Door")} title=${t("The door input blocks this blind")}
+            <input type="checkbox" class="door" .checked=${r.door} aria-label=${t("Door")} title=${t("The door input blocks this blind")}
               @change=${(e: Event) => this.putBlinds(setBlind(rows, i, { door: (e.target as HTMLInputElement).checked }))} />
-            <select aria-label=${t("Window type")} title=${t("Fills the own settings with the values of a window type")}
+            <select class="wtype" aria-label=${t("Window type")} title=${t("Fills the own settings with the values of a window type")}
               @change=${(e: Event) => {
                 const name = (e.target as HTMLSelectElement).value;
                 if (name) this.putBlinds(setBlind(rows, i, { override: applyWindowType(r, this.schema, name).override }));
@@ -148,14 +157,14 @@ export class YaacBlindsEditor extends LitElement {
               <option value="" ?selected=${appliedWindowType(r, this.schema) === ""}>${t("Choose…")}</option>
               ${windowTypes(this.schema).map(({ name, title }) => html`<option value=${name} ?selected=${appliedWindowType(r, this.schema) === name}>${title}</option>`)}
             </select>
-            <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" class=${draft !== undefined ? "bad" : ""} placeholder='{"pos_shade": 20}'
+            <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" class="ovr ${draft !== undefined ? "bad" : ""}" placeholder='{"pos_shade": 20}'
               .value=${draft ?? (r.override ? JSON.stringify(r.override) : "")} aria-label=${t("Own settings (JSON)")}
               @input=${(e: Event) => this.onOverride(rows, i, text(e))} />
             <span class="acts">
               <button type="button" title=${t("Move up")} ?disabled=${i === 0} @click=${() => this.putBlinds(moveBlind(rows, i, -1))}>↑</button>
               <button type="button" title=${t("Move down")} ?disabled=${i === rows.length - 1} @click=${() => this.putBlinds(moveBlind(rows, i, 1))}>↓</button>
               <button type="button" title=${t("Delete row")} ?disabled=${rows.length <= 1} @click=${() => this.putBlinds(removeBlind(rows, i))}>✕</button>
-            </span>`;
+            </span></div>`;
         })}
       </div>
       ${Object.keys(this.drafts).length ? html`<div class="err">${t("Own settings: a JSON object, e.g. pos_shade: 20")}</div>` : nothing}

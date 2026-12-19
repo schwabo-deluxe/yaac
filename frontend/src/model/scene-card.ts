@@ -61,6 +61,15 @@ export function hsToRgb(h: number, s: number): [number, number, number] {
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }
 
+/** "#rrggbb" to rgb 0..255. */
+export function hexRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+  return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [255, 255, 255];
+}
+
+/** Always-available quick colours of the colour editor (red first: the recent colours rarely hold a pure one). */
+export const QUICK_COLOURS: { rgb: [number, number, number] }[] = [{ rgb: [255, 0, 0] }, { rgb: [255, 120, 0] }, { rgb: [0, 200, 0] }, { rgb: [0, 80, 255] }];
+
 /** rgb 0..255 to hue / saturation (value is dropped, as in Home Assistant's hs_color). */
 export function rgbToHs(rgb: readonly number[]): [number, number] {
   const [r, g, b] = rgb.map((c) => clamp(c, 0, 255) / 255);

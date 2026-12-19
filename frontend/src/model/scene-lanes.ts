@@ -435,6 +435,41 @@ export function placePointTime(set: SceneSet, id: number, lamp: string, lane: La
   return next === set ? { set, status: "range", index: i } : { set: next, status: "reordered", index };
 }
 
+/** Index of the point on the other lane that sits at the same time as point ``i`` of ``lane`` (null when there is none). */
+export function linkedIndex(set: SceneSet, id: number, lamp: string, lane: LaneName, i: number): number | null {
+  const s = set.scenes.find((x) => x.id === id);
+  const l = s && s.kind === "time" ? lanesOf(s.lamps[lamp], anchorOf(s)) : null;
+  if (!s || !l) return null;
+  const tOf = axisOf(anchorOf(s));
+  const p = (lane === "bri" ? l.bri : l.colour)?.[i];
+  if (!p) return null;
+  const at = Math.round(tOf(p));
+  const j = ((lane === "bri" ? l.colour : l.bri) ?? []).findIndex((q) => Math.round(tOf(q)) === at);
+  return j < 0 ? null : j;
+}
+
+/** The other lane of ``lane``. */
+export const otherLane = (lane: LaneName): LaneName => (lane === "bri" ? "colour" : "bri");
+
+/** Like ``placePointTime``, and the linked point on the other lane (``link``, from ``linkedIndex``) goes to the same minute. */
+export function placePointTimeLinked(set: SceneSet, id: number, lamp: string, lane: LaneName, i: number, want: number, link: number | null): { set: SceneSet; status: PlaceStatus; index: number } {
+  const r = placePointTime(set, id, lamp, lane, i, want);
+  if (link === null || (r.status !== "ok" && r.status !== "reordered")) return r;
+  const o = placePointTime(r.set, id, lamp, otherLane(lane), link, want);
+  return o.status === "ok" || o.status === "reordered" ? { ...r, set: o.set } : r;
+}
+
+/** Like ``moveLanePoint``, and the linked point of the other lane (``link``) follows the time. */
+export function moveLanePointLinked(set: SceneSet, id: number, lamp: string, lane: LaneName, i: number, tt: number | null, bri: number | null, link: number | null): SceneSet {
+  const moved = moveLanePoint(set, id, lamp, lane, i, tt, bri);
+  if (link === null || tt === null) return moved;
+  const s = moved.scenes.find((x) => x.id === id);
+  const l = s && s.kind === "time" ? lanesOf(s.lamps[lamp], anchorOf(s)) : null;
+  const p = l ? (lane === "bri" ? l.bri : l.colour)?.[i] : undefined;
+  if (!s || !p) return moved;
+  return moveLanePoint(moved, id, lamp, otherLane(lane), link, axisOf(anchorOf(s))(p));
+}
+
 /** Snap a dragged brightness to 1 % (``coarse``: 5 %). */
 export const snapBri = (v: number, coarse = false): number => clamp(coarse ? Math.round(v / 5) * 5 : Math.round(v), 0, 100);
 

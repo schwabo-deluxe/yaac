@@ -37,6 +37,8 @@ export class YaacTrend extends LitElement {
   static styles = css`
     :host { display: block; position: relative; min-height: 120px; }
     .box { width: 100%; height: 100%; }
+    .u-over { touch-action: none; }
+    .u-legend { padding-bottom: 6px; }
     .empty { padding: 16px; color: var(--yaac-muted); font-size: 12px; }
     .u-legend { font: 11px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); text-align: left; }
     .u-legend .u-marker { border-radius: 3px; }
@@ -159,6 +161,16 @@ export class YaacTrend extends LitElement {
       },
     };
     this.plot = new uPlot(opts, data, box);
+    // touch: a drag scrubs the crosshair like a mouse move (uPlot only follows mouse events for the cursor)
+    const over = this.plot.over;
+    const scrub = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || !this.plot) return;
+      const r = over.getBoundingClientRect();
+      const left = Math.min(Math.max(e.clientX - r.left, 0), r.width);
+      this.plot.setCursor({ left, top: Math.min(Math.max(e.clientY - r.top, 0), r.height) });
+    };
+    over.addEventListener("pointerdown", scrub);
+    over.addEventListener("pointermove", scrub);
     this.plot.over.addEventListener("dblclick", () => this.plot?.setScale("x", { min: res.t0, max: res.t1 }));
     requestAnimationFrame(() => this.fit()); // after layout: the host may just have got its size
   }

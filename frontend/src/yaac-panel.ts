@@ -311,7 +311,8 @@ export class YaacPanel extends LitElement {
       .sim-bar select, .sim-bar input { font-size: 12px; padding: 1px 2px; }
       .sim-bar .sep { width: 1px; height: 16px; background: var(--yaac-border); margin: 0 4px; }
       .trend { display: flex; flex-direction: column; height: 34%; min-height: 170px; border-top: 1px solid var(--yaac-border); background: var(--yaac-surface); }
-      .trend-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px; }
+      .trend-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px; overflow-x: auto; white-space: nowrap; flex: none; scrollbar-width: thin; }
+      .trend-bar > * { flex: none; }
       .trend-bar button { padding: 2px 8px; font-size: 12px; }
       .trend-bar button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
       .trend-bar .spacer { flex: 1; }
@@ -319,6 +320,7 @@ export class YaacPanel extends LitElement {
       .trend-bar .muted { color: var(--yaac-muted); }
       .trend yaac-trend { flex: 1; min-height: 0; padding: 0 8px 4px; }
       .chip.forces { color: #fff; background: var(--yaac-force); cursor: pointer; }
+      :host([layout="phone"]) .trend yaac-trend { padding-bottom: 10px; }
       .chip.forces:hover { filter: brightness(1.1); }
       .main.online { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-ok) 55%, transparent); }
       .main { display: flex; flex: 1; min-height: 0; position: relative; overflow: hidden; }
