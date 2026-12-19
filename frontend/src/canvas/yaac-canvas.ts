@@ -97,7 +97,7 @@ export class YaacCanvas extends LitElement {
   /** Long-press menu (touch has no right click and no keyboard). */
   @state() private menu: { x: number; y: number; target: Target; items: CanvasMenuItem[]; ready: number } | null = null;
   /** Tooltip shown on a tap (touch has no hover). */
-  @state() private tip: { x: number; y: number; text: string } | null = null;
+  @state() private tip: { x: number; y: number; text: string; actions?: { label: string; run: () => void }[] } | null = null;
   private tipTimer = 0;
   /** "Select area" from the menu: the next one-finger drag on the canvas draws a marquee instead of panning. */
   @state() private marqueeNext = false;
@@ -332,6 +332,11 @@ export class YaacCanvas extends LitElement {
       font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
     .quick-add input { box-sizing: border-box; width: 100%; padding: 5px 8px; margin-bottom: 4px; border-radius: 6px;
       border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
+    .qa-head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+    .qa-head input { margin-bottom: 0; flex: 1; min-width: 0; }
+    .qa-close { all: unset; box-sizing: border-box; flex: 0 0 auto; width: 28px; height: 28px; text-align: center; line-height: 28px;
+      border-radius: 6px; cursor: pointer; color: var(--yaac-muted); }
+    .qa-close:hover { background: var(--yaac-surface-hover); color: var(--yaac-text); }
     .quick-add input:focus { border-color: var(--yaac-accent); }
     .qa-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
     .qa-item.sel { background: var(--yaac-surface-hover); }
@@ -356,6 +361,10 @@ export class YaacCanvas extends LitElement {
     .tip { position: absolute; z-index: 4; max-width: min(320px, calc(100% - 24px)); padding: 8px 10px; border-radius: 10px; white-space: pre-line;
       font: 12.5px/1.4 var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); background: var(--yaac-surface);
       box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); pointer-events: none; }
+    .tip.acts { pointer-events: auto; }
+    .tip-acts { display: flex; gap: 8px; margin-top: 8px; }
+    .tip-acts button { all: unset; box-sizing: border-box; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600;
+      background: var(--yaac-accent); color: #fff; }
     /* touch: bigger invisible hit areas (screen pixels at any zoom), bigger controls */
     @media (pointer: coarse) {
       .port .hit, .junction .hit, .bus-grip .hit { stroke: transparent; stroke-width: 14px; vector-effect: non-scaling-stroke; }
@@ -367,7 +376,8 @@ export class YaacCanvas extends LitElement {
       .viewer button { padding: 8px 12px; }
       .force-pop button { padding: 8px 12px; }
       .qa-item { padding: 9px 6px; }
-      .quick-add { width: min(280px, calc(100% - 16px)); }
+      .qa-close { width: 40px; height: 40px; line-height: 40px; }
+      .port .hit { stroke-width: 18px; }
     }
   `;
 
@@ -804,7 +814,9 @@ export class YaacCanvas extends LitElement {
   /** Touch has no hover: a tap shows the tooltip of what was tapped (wires always, everything when only viewing). */
   private showTip(pr: Press): void {
     if (pr.target.kind === "canvas") return;
-    if (!this.live && !this.locked && pr.target.kind !== "wire" && pr.target.kind !== "junction") return;
+    const tg = pr.target;
+    const editable = !this.live && !this.locked && !this.readonly && !this.sim;
+    if (!this.live && !this.locked && tg.kind !== "wire" && tg.kind !== "junction") return;
     let text = "";
     for (const el of pr.path) {
       if (el === this) break;
@@ -815,17 +827,25 @@ export class YaacCanvas extends LitElement {
       }
     }
     if (!text) return;
-    const x = Math.max(8, Math.min(pr.start.x - 40, this.clientWidth - 330));
-    const y = pr.start.y > this.clientHeight / 2 ? Math.max(8, pr.start.y - 90) : pr.start.y + 24;
-    this.tip = { x, y, text };
+    const actions: { label: string; run: () => void }[] = [];
+    // touch has no double-click: the tooltip carries the buttons (edit a block, delete a wire)
+    if (tg.kind === "block" && !this.sim && !this.readonly) actions.push({ label: t("Edit"), run: () => this.requestEdit(tg.id) });
+    if (tg.kind === "wire" && editable && this.editor) {
+      const key = tg.key;
+      actions.push({ label: t("Delete wire"), run: () => this.editor?.deleteWire(key) });
+    }
+    const x = Math.max(8, Math.min(pr.start.x - 40, this.clientWidth - Math.min(320, this.clientWidth - 24) - 12));
+    // below the finger, past the block that was tapped (it stays visible)
+    const y = pr.start.y > this.clientHeight / 2 ? Math.max(8, pr.start.y - (actions.length ? 150 : 90)) : pr.start.y + (tg.kind === "block" ? 56 : 24);
+    this.tip = { x, y, text, actions: actions.length ? actions : undefined };
     clearTimeout(this.tipTimer);
-    this.tipTimer = window.setTimeout(() => (this.tip = null), 4000);
+    this.tipTimer = window.setTimeout(() => (this.tip = null), actions.length ? 7000 : 4000);
   }
 
   /** Insert a block in the middle of the view (library tap on a touch device). */
   insertAtCenter(type: string): void {
     if (!this.editor || this.live) return;
-    this.editor.addBlock(type, { x: this.clientWidth / 2, y: this.clientHeight / 2 });
+    this.editor.addBlockFree(type, { x: this.clientWidth / 2, y: this.clientHeight / 2 }, { width: this.clientWidth, height: this.clientHeight });
     this.focus();
   }
 
@@ -1056,7 +1076,8 @@ export class YaacCanvas extends LitElement {
    * again without moving the view switches to the whole plan and back.
    */
   fit(toggle = false): void {
-    this.fitWhole = toggle && this.autoFit && this.fitCut ? !this.fitWhole : false;
+    // opening / refitting shows the whole plan centred; the fit button then toggles to the readable zoom and back
+    this.fitWhole = toggle && this.autoFit && this.fitCut ? !this.fitWhole : true;
     this.autoFit = true;
     this.fitNow();
   }
@@ -1073,7 +1094,7 @@ export class YaacCanvas extends LitElement {
     const r = this.getBoundingClientRect();
     if (r.width < 50 || r.height < 50) return; // not laid out yet, the observer retries
     const cut = this.editor?.fit(r.width, r.height, this.fitWhole ? 0 : fitMinScale(r.width, r.height));
-    this.fitCut = !!cut || this.fitWhole;
+    this.fitCut = !!cut || (this.fitWhole && fitMinScale(r.width, r.height) > 0);
   }
 
   private openForce(id: string, port: string): void {
@@ -1159,10 +1180,11 @@ export class YaacCanvas extends LitElement {
     };
     const s = ed.viewport.toScreen(p);
     // keep the popup (240 px wide, up to ~260 px high) inside the canvas
-    const left = Math.max(4, Math.min(s.x + 12, this.clientWidth - 256));
+    const width = Math.min(window.matchMedia?.("(pointer: coarse)").matches ? 280 : 240, this.clientWidth - 8);
+    const left = Math.max(4, Math.min(s.x + 12, this.clientWidth - width - 4));
     const top = Math.max(4, Math.min(s.y + 10, this.clientHeight - 270));
-    return html`<div class="quick-add" style="left:${left}px;top:${top}px" @pointerdown=${(e: Event) => e.stopPropagation()}>
-      <input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
+    return html`<div class="quick-add" style="left:${left}px;top:${top}px;width:${width}px" @pointerdown=${(e: Event) => e.stopPropagation()}>
+      <div class="qa-head"><input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
         placeholder=${t("Next block…")} .value=${this.qaText}
         @input=${(e: Event) => {
           this.qaText = (e.target as HTMLInputElement).value;
@@ -1177,7 +1199,7 @@ export class YaacCanvas extends LitElement {
           else if (e.key === "ArrowUp") this.qaIndex = Math.max(sel - 1, 0);
           else return;
           e.preventDefault();
-        }} />
+        }} /><button class="qa-close" title=${t("Close")} aria-label=${t("Close")} @pointerdown=${(ev: Event) => ev.preventDefault()} @click=${close}>✕</button></div>
       ${list.length
         ? list.map((e, i) => html`<div class="qa-item ${i === sel ? "sel" : ""}" @pointerdown=${(ev: Event) => ev.preventDefault()}
               @click=${() => add(e)} @pointerenter=${() => (this.qaIndex = i)}>
@@ -1575,7 +1597,14 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       ${this.live ? this.renderForcePop() : this.renderQuickAdd()}
       ${this.live ? this.renderViewer() : ""}
       ${this.renderMenu()}
-      ${this.tip ? html`<div class="tip" style="left:${this.tip.x}px;top:${this.tip.y}px">${this.tip.text}</div>` : ""}
+      ${this.tip
+        ? html`<div class="tip ${this.tip.actions ? "acts" : ""}" style="left:${this.tip.x}px;top:${this.tip.y}px" @pointerdown=${(e: Event) => e.stopPropagation()}>${this.tip.text}${this.tip.actions
+            ? html`<div class="tip-acts">${this.tip.actions.map((a) => html`<button @click=${() => {
+                this.tip = null;
+                a.run();
+              }}>${a.label}</button>`)}</div>`
+            : ""}</div>`
+        : ""}
       <div class="zoom">
         <button title=${t("Zoom out")} @click=${() => this.zoomStep(1 / 1.25)}>${icon("minus", 16)}</button>
         <span class="pct">${Math.round(ed.viewport.scale * 100)} %</span>

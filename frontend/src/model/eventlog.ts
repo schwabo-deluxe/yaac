@@ -223,6 +223,13 @@ export function kindText(kind: string): string {
   }
 }
 
+/** Known English service errors shown in the user's language (anything else stays as the system wrote it). */
+const KNOWN_ERRORS = ["value out of range"];
+
+export function errorText(text: string): string {
+  return KNOWN_ERRORS.reduce((acc, k) => (acc.includes(k) ? acc.replace(k, t(k)) : acc), text);
+}
+
 /** The plan state word of a ``plan`` entry (``text`` = "started", "error: …", …). */
 function planText(text: string): string {
   const i = text.indexOf(":");
@@ -256,7 +263,7 @@ export function eventMessage(e: EventEntry): string {
       if (e.text === "demo") return t("{entity}: {value} not written (a blinds demo drives the cover)", { entity: e.entity, value: valueText(e.new) });
       return t("{entity}: {value} not written (write protection)", { entity: e.entity, value: valueText(e.new) });
     case "write_failed":
-      return t("{entity}: {value} refused: {error}", { entity: e.entity, value: valueText(e.new), error: e.text });
+      return t("{entity}: {value} refused: {error}", { entity: e.entity, value: valueText(e.new), error: errorText(e.text) });
     case "hand":
       return e.new === null || e.new === undefined
         ? t("{target}: manual mode off", { target })
@@ -274,7 +281,7 @@ export function eventMessage(e: EventEntry): string {
         ? t("block type {id} saved (rev {rev})", { id: e.block, rev: valueText(e.new) })
         : t("saved (rev {rev})", { rev: valueText(e.new) });
     case "block_error":
-      return t("{target}: {error}", { target, error: e.text });
+      return t("{target}: {error}", { target, error: errorText(e.text) });
     default:
       return e.text;
   }

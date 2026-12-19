@@ -25,9 +25,35 @@ export function lang(): Lang {
   return current;
 }
 
+/**
+ * Touch wording: hints written for the mouse ("double-click", "Alt+drag") say "double-tap" and
+ * drop the keyboard shortcuts on a touch screen. Pure, takes the already translated text.
+ */
+export function touchWords(s: string): string {
+  return s
+    .replace(/\s*[·,]?\s*Alt\+(?:drag|Ziehen)[^·;)]*/g, "")
+    .replace(/Doppelklick/g, "Doppeltippen")
+    .replace(/Rechtsklick/g, "Lang drücken")
+    .replace(/Klick auf/g, "Tippen auf")
+    .replace(/Klick(en)?:/g, "Tippen:")
+    .replace(/double-click/g, "double-tap")
+    .replace(/Double-click/g, "Double-tap")
+    .replace(/right-click/g, "long-press")
+    .replace(/click target/g, "tap target")
+    .replace(/Click:/g, "Tap:");
+}
+
+let coarse: boolean | null = null;
+/** The main pointer is a finger (phone, tablet); false without a browser (tests). */
+function isCoarse(): boolean {
+  coarse ??= typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return coarse;
+}
+
 /** Translate ``text`` (the English original) and fill ``{name}`` placeholders. */
 export function t(text: string, vars?: Record<string, string | number>): string {
-  const s = current === "de" ? (DE[text] ?? text) : text;
+  let s = current === "de" ? (DE[text] ?? text) : text;
+  if (isCoarse() && /click|Klick|Alt\+|Doppel/i.test(s)) s = touchWords(s);
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
 

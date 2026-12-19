@@ -59,6 +59,7 @@ import { codeBlockIds, entryOf } from "./model/code-block";
 import { changeText, planChanges, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
 import { version } from "../../custom_components/yaac/manifest.json";
+import { selectionBarActions, SELECTION_BAR_LABELS, type SelectionAction } from "./model/selection-bar";
 import { defaultLocked, keyboardInset, modeMenu, onlineClick, onlineMovable, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
 import { LONG_PRESS_MS, moved } from "./model/touch";
 import { adoptWebhookIds } from "./model/webhook";
@@ -363,6 +364,13 @@ export class YaacPanel extends LitElement {
       .logitem.warning { box-shadow: inset 3px 0 0 var(--yaac-warn); }
       .logitem .trg { color: var(--yaac-muted); }
       .work yaac-canvas { flex: 1; min-height: 0; }
+      .selbar { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(var(--yaac-sab) + 124px); z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+        max-width: calc(100% - 16px); padding: 6px; border-radius: 14px; background: var(--yaac-surface);
+        box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
+      .selbar button, .selbar select { height: 40px; padding: 0 11px; border: 0; border-radius: 10px; font: 600 13px var(--yaac-font, system-ui, sans-serif);
+        color: var(--yaac-text); background: var(--yaac-surface-2); cursor: pointer; white-space: nowrap; min-width: 0; }
+      .selbar select { max-width: 150px; padding: 0 6px; }
+      .selbar button.danger { color: var(--yaac-error); }
       .crumbs { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center;
         gap: 6px; padding: 4px 6px 4px 12px; border-radius: 10px; background: var(--yaac-surface); border: 1px solid var(--yaac-border);
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: 12.5px; white-space: nowrap; }
@@ -422,8 +430,8 @@ export class YaacPanel extends LitElement {
       .ctxmenu { position: fixed; z-index: 41; min-width: 190px; padding: 4px; border-radius: 10px; background: var(--yaac-surface);
         box-shadow: 0 12px 32px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); display: flex; flex-direction: column; font-size: 13px; }
       .ctxmenu button { all: unset; box-sizing: border-box; padding: 7px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
-      .ctxmenu button:hover:not([disabled]), .ctxmenu button:focus-visible { background: var(--yaac-surface-hover); }
-      .ctxmenu button[disabled] { opacity: 0.4; cursor: default; }
+      .ctxmenu button:hover:not([disabled]):not(.dis), .ctxmenu button:focus-visible { background: var(--yaac-surface-hover); }
+      .ctxmenu button[disabled], .ctxmenu button.dis { opacity: 0.4; cursor: default; }
       .ctxmenu button.danger { color: var(--yaac-error); }
       .ctxmenu hr { border: 0; border-top: 1px solid var(--yaac-border); margin: 4px 6px; }
       .ctxmenu .ctxhead { padding: 5px 12px 3px; font-size: 11px; color: var(--yaac-muted); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -495,6 +503,10 @@ export class YaacPanel extends LitElement {
         box-shadow: 0 12px 40px var(--yaac-shadow); padding-bottom: calc(8px + var(--yaac-sab)); }
       .nav.drawer { left: 0; padding-left: calc(6px + var(--yaac-sal)); animation: from-left 0.18s ease-out; }
       yaac-library.drawer { right: 0; border-left: 1px solid var(--yaac-border); padding-right: var(--yaac-sar); animation: from-right 0.18s ease-out; }
+      /* phone: the block library is a bottom sheet that leaves most of the canvas visible */
+      :host([layout="phone"]) yaac-library.drawer { top: auto; left: 0; right: 0; width: auto; max-height: 55%; padding-right: 0;
+        border-left: 0; border-top: 1px solid var(--yaac-border); border-radius: 14px 14px 0 0; animation: from-bottom 0.18s ease-out; }
+      @keyframes from-bottom { from { transform: translateY(100%); } }
       @keyframes from-left { from { transform: translateX(-100%); } }
       @keyframes from-right { from { transform: translateX(100%); } }
       .nav.drawer .plan, .nav.drawer .sheet { padding-top: 10px; padding-bottom: 10px; }
@@ -516,6 +528,7 @@ export class YaacPanel extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.media?.addEventListener("change", this.onMedia);
+    document.addEventListener("keydown", this.onEsc, true);
     this.logTimer = window.setInterval(() => void this.loadLog(), 30000);
     document.addEventListener("visibilitychange", this.syncLoad);
     this.syncLoad();
@@ -545,6 +558,7 @@ export class YaacPanel extends LitElement {
     super.disconnectedCallback();
     clearInterval(this.logTimer);
     document.removeEventListener("visibilitychange", this.syncLoad);
+    document.removeEventListener("keydown", this.onEsc, true);
     this.loadPoller.stop();
     this.stopEvents();
     this.stopLive();
@@ -620,6 +634,7 @@ export class YaacPanel extends LitElement {
       canRedo: !!(this.live || this.backtest || this.revView ? ed?.history.canRedoMove : ed?.history.canRedo),
       single: !!ed?.singleBlock,
       selection: ed?.selection.size ?? 0,
+      wires: ed?.wireSelection.size ?? 0,
       blinds: ed ? blindsBlocks(ed.model.plan).length : 0,
       theme: MODE_TEXT[this.themeMode],
       backtest: !!this.backtest,
@@ -688,9 +703,13 @@ export class YaacPanel extends LitElement {
         @keydown=${(e: KeyboardEvent) => e.key === "Escape" && close(e)}>
         ${(m.brand ? this.brandItems() : toolbarMenu(this.toolState())).map((i) =>
           i
-            ? html`<button role="menuitem" class="${i.danger ? "danger" : ""} ${i.active ? "on" : ""}" ?disabled=${i.disabled}
-                title=${i.title ? t(i.title) : ""} aria-checked=${i.active ? "true" : "false"}
-                @click=${() => this.toolAction(i.action)}>${t(i.label)}</button>`
+            ? html`<button role="menuitem" class="${i.danger ? "danger" : ""} ${i.active ? "on" : ""} ${i.disabled ? "dis" : ""}" aria-disabled=${i.disabled ? "true" : "false"}
+                title=${i.disabled && i.why ? t(i.why) : i.title ? t(i.title) : ""} aria-checked=${i.active ? "true" : "false"}
+                @click=${() => {
+                  if (!i.disabled) return this.toolAction(i.action);
+                  this.toolMenu = null;
+                  if (i.why) this.notify(t(i.why));
+                }}>${t(i.label)}</button>`
             : html`<hr />`,
         )}
       </div>`;
@@ -1055,8 +1074,26 @@ export class YaacPanel extends LitElement {
     void this.updateComplete.then(() => {
       if (this.editor === ed && ed.arrangeIfMissing()) hint();
       this.canvas?.fit();
+      // a touch device opens locked: say why dragging does not move anything and how to change that
+      if (this.editor === ed && this.lockable && this.locked && !this.lockHinted) {
+        this.lockHinted = true;
+        this.notify(t("Plan is locked (view only). Tap the lock button to edit."));
+      }
     });
   }
+
+  private lockHinted = false;
+
+  /** Esc closes the open menu or drawer (the menu has no focus of its own). */
+  private onEsc = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    if (this.toolMenu) {
+      this.toolMenu = null;
+      e.stopPropagation();
+    } else if (this.libDrawer || this.navDrawer) {
+      this.libDrawer = this.navDrawer = false;
+    }
+  };
 
   private async open(id: string): Promise<void> {
     if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
@@ -2713,22 +2750,57 @@ export class YaacPanel extends LitElement {
         ed.addSheet();
         this.requestUpdate();
       }}>+</button>`}
-      ${editable && ed.selection.size && ed.sheets.length > 1
-        ? html`<select title=${t("Move selection to another sheet")} @change=${(e: Event) => {
-            const to = (e.target as HTMLSelectElement).value;
-            (e.target as HTMLSelectElement).value = "";
-            const n = to ? ed.crossingCount(to) : 0;
-            // wires that would connect sheets: offer jump marks (same behaviour as the wires)
-            if (n && !confirm(t("{n} wire(s) would connect sheets. Replace them with jump marks?", { n }))) return;
-            const err = to && ed.moveSelectionToSheet(to, n > 0);
-            if (err) this.notify(err, "error");
-            this.requestUpdate();
-          }}>
-            <option value="">${t("Move selection to …")}</option>
-            ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${s.name}</option>`)}
-          </select>`
+      ${editable && ed.selection.size && ed.sheets.length > 1 && !this.selectionBarOn()
+        ? this.renderMoveSelect(ed, "")
         : ""}
       ${this.renderLoad(ed)}
+    </div>`;
+  }
+
+  /** Select that moves the selected blocks to another sheet (wires across sheets become jump marks, after asking). */
+  private renderMoveSelect(ed: Editor, cls: string, label = "Move selection to …") {
+    return html`<select class=${cls} title=${t("Move selection to another sheet")} @change=${(e: Event) => {
+      const to = (e.target as HTMLSelectElement).value;
+      (e.target as HTMLSelectElement).value = "";
+      const n = to ? ed.crossingCount(to) : 0;
+      // wires that would connect sheets: offer jump marks (same behaviour as the wires)
+      if (n && !confirm(t("{n} wire(s) would connect sheets. Replace them with jump marks?", { n }))) return;
+      const err = to && ed.moveSelectionToSheet(to, n > 0);
+      if (err) this.notify(err, "error");
+      this.requestUpdate();
+    }}>
+      <option value="">${t(label)}</option>
+      ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${s.name}</option>`)}
+    </select>`;
+  }
+
+  /** The floating selection toolbar replaces the scattered selection actions on touch screens. */
+  private selectionBarOn(): boolean {
+    const ed = this.editor;
+    const online = !!this.live || !!this.backtest || !!this.revView;
+    return !!ed && (mq("(pointer: coarse)") || this.layout.size === "phone") && !online && !this.drill.length && !(this.lockable && this.locked);
+  }
+
+  /** Floating toolbar over the sheet tabs: edit, duplicate, move, delete for the selected blocks or wires. */
+  private renderSelectionBar() {
+    const ed = this.editor;
+    if (!ed || ed.quickAdd || !this.selectionBarOn()) return "";
+    const acts = selectionBarActions({ editable: true, blocks: ed.selection.size, wires: ed.wireSelection.size, sheets: ed.sheets.length });
+    if (!acts.length) return "";
+    const run = (a: SelectionAction) => {
+      if (a === "edit") this.editBlock(ed.singleBlock);
+      else if (a === "duplicate") {
+        const data = ed.copySelection();
+        if (data) ed.paste(data);
+      } else ed.deleteSelection();
+      this.requestUpdate();
+    };
+    return html`<div class="selbar" role="toolbar" aria-label=${t("Selection")}>
+      ${acts.map((a) =>
+        a === "move"
+          ? this.renderMoveSelect(ed, "selmove", "Move to …")
+          : html`<button class=${a === "delete" || a === "deleteWire" ? "danger" : ""} @click=${() => run(a)}>${t(SELECTION_BAR_LABELS[a])}</button>`,
+      )}
     </div>`;
   }
 
@@ -2926,7 +2998,7 @@ export class YaacPanel extends LitElement {
             this.closeRevision();
             this.stopLive();
           }}>
-            ${icon("edit")}<span class="label">Edit</span></button>
+            ${icon("edit")}<span class="label">${t("Edit")}</span></button>
           <button class="${this.live && !this.sim ? "on online" : ""}" aria-pressed=${this.live && !this.sim ? "true" : "false"} ?disabled=${!ed || !summary}
             title=${summary
               ? onlineClick(!!this.live, !!this.sim) === "stop"
@@ -2940,7 +3012,7 @@ export class YaacPanel extends LitElement {
                 this.closeRevision();
                 this.stopLive();
               } else void this.goOnline();
-            }}>${icon("play")}<span class="label">Online</span></button>
+            }}>${icon("play")}<span class="label">${t("Online")}</span></button>
         </div>
         ${summary && !this.typeEdit
           ? html`<button title=${summary.enabled ? t("Stop plan") : t("Start plan")} @click=${() => this.toggleEnabled()}>
@@ -3027,6 +3099,7 @@ export class YaacPanel extends LitElement {
             .readonly=${this.drill.length > 0 || !!this.backtest || !!this.revView} .pick=${!!this.backtest}
             .locked=${this.lockable && this.locked && !online} .sim=${!!this.sim} .movable=${this.movable} .fed=${this.drill.at(-1)?.fed ?? NO_FED}
             @yaac-snippet-inserted=${(e: CustomEvent<{ name: string; ids: string[] }>) => this.snippetInserted(e.detail.name, e.detail.ids)}></yaac-canvas>
+          ${this.renderSelectionBar()}
           ${this.renderTrend()}
           ${this.renderSimBar()}
           ${this.revView ? this.renderTabs(this.revView.editor, true) : ed && !this.drill.length ? this.renderTabs(ed, online) : ""}

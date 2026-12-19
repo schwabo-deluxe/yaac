@@ -31,6 +31,7 @@ import {
 import { AddBlocks, blockIdError, History, MoveBlocks, PlanModel, RemoveBlocks, RenameBlock, sameWire, type Catalog, type Command } from "./plan-model";
 import { constantCommand, SetPlanSettings, UpdateBlock, type BlockPatch, type PlanSettings, inputCountCommand } from "./params";
 import { approachY, commutativePorts, composeSwaps, crossings, inputSwaps, inverseSwaps, permutations, PermuteInputs, type InputSwap } from "./commute";
+import { freeSpot } from "./free-spot";
 import { bestFirst, fitFrame, frameAnchor, layoutMissing, lazyVariants, onRaster, posKey, problems, SetPositions, type Positions } from "./layout";
 import { collapsedView, frameContents, frameOwners, isCollapsed, portKey, standIn, type CollapsedView } from "./frames";
 import { Selection } from "./selection";
@@ -1430,6 +1431,32 @@ export class Editor {
     const w = this.viewport.toWorld(p);
     const block = this.model.createBlock(type, 0, 0);
     Object.assign(block, onRaster(block, w.x, w.y, this.model));
+    this.placeOnSheet([block]);
+    this.history.run(new AddBlocks([block]));
+    this.selection.set([block.id]);
+    this.offerNext(block.id);
+    this.emit();
+    return block.id;
+  }
+
+  /**
+   * Add a block of ``type`` near the screen point ``p`` (library tap/click): at the nearest free spot,
+   * inside the ``view`` (screen size) when possible, never on top of another block.
+   */
+  addBlockFree(type: string, p: Point, view?: { width: number; height: number }): string {
+    const w = this.viewport.toWorld(p);
+    const block = this.model.createBlock(type, 0, 0);
+    const entry = entryOf(this.model.catalog, block);
+    const size = blockSize(entry, block.params);
+    const start = onRaster(block, w.x - size.w / 2, w.y - size.h / 2, this.model);
+    const taken = this.blocks
+      .filter((b) => b.type !== FRAME)
+      .flatMap((b) => [blockRect(b, entryOf(this.model.catalog, b)), ...textRects(b, entryOf(this.model.catalog, b))])
+      .filter((r): r is Rect => !!r);
+    const tl = this.viewport.toWorld({ x: 0, y: 0 });
+    const br = view ? this.viewport.toWorld({ x: view.width, y: view.height }) : null;
+    const visible = br ? { x: tl.x + GRID, y: tl.y + GRID, w: br.x - tl.x - 2 * GRID, h: br.y - tl.y - 2 * GRID } : undefined;
+    Object.assign(block, freeSpot(start, size, taken, visible));
     this.placeOnSheet([block]);
     this.history.run(new AddBlocks([block]));
     this.selection.set([block.id]);

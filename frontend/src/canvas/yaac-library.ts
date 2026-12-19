@@ -197,8 +197,8 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
             </h4>
             ${(isCollapsed(cat, this.collapsed, this.filter) ? [] : list).map(
               (e) => html`
-                <div class="item" draggable=${this.drawer ? "false" : "true"} title=${`${e.title} (${e.type})\n${e.desc}${isInstance(e.type) ? `\n${t("Double-click: edit block type")}` : ""}`}
-                     @click=${() => this.drawer && this.emit("yaac-block-insert", { type: e.type })}
+                <div class="item" draggable=${this.drawer ? "false" : "true"} title=${`${e.title} (${e.type})\n${e.desc}\n${t("Click or drag onto the canvas to add")}${isInstance(e.type) ? `\n${t("Double-click: edit block type")}` : ""}`}
+                     @click=${(ev: MouseEvent) => (this.drawer || (!isInstance(e.type) && ev.detail < 2)) && this.emit("yaac-block-insert", { type: e.type })}
                      @dblclick=${() => isInstance(e.type) && this.emit("yaac-type-open", { id: e.type.slice(USER_PREFIX.length) })}
                      @dragstart=${(ev: DragEvent) => {
                        ev.dataTransfer!.setData(DRAG_MIME, e.type);

@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { html, LitElement } from "lit";
 import { state } from "lit/decorators.js";
 import { ghostKey } from "../model/dialog-pos";
+import { tapIgnored } from "../model/tap-guard";
 
 export class YaacDialogBase extends LitElement {
   @state() protected dx = 0;
@@ -11,12 +12,25 @@ export class YaacDialogBase extends LitElement {
   @state() protected ghost = localStorage.getItem(ghostKey) === "1";
   private drag: { x: number; y: number; dx: number; dy: number } | null = null;
 
+  private openedAt = 0;
+  private static GUARDED = ["pointerdown", "pointerup", "click", "change", "touchstart", "touchend"];
+
   connectedCallback(): void {
     super.connectedCallback();
+    this.openedAt = performance.now();
+    // the tap that opened the sheet must not land in it (ghost tap): swallow input for a moment
+    for (const ev of YaacDialogBase.GUARDED) this.addEventListener(ev, this.onGhost, true);
     this.addEventListener("pointerdown", this.onHostDown);
   }
 
+  private onGhost = (e: Event) => {
+    if (!tapIgnored(this.openedAt, performance.now())) return;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
   disconnectedCallback(): void {
+    for (const ev of YaacDialogBase.GUARDED) this.removeEventListener(ev, this.onGhost, true);
     this.removeEventListener("pointerdown", this.onHostDown);
     super.disconnectedCallback();
   }

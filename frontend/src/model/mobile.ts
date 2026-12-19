@@ -37,6 +37,8 @@ export interface ToolMenuItem {
   active?: boolean;
   /** Hover text (English, translated by the panel). */
   title?: string;
+  /** Why the entry is disabled (English, translated by the panel; shown on tap instead of nothing). */
+  why?: string;
 }
 
 /** What the overflow menu needs to know about the panel. */
@@ -54,6 +56,8 @@ export interface ToolState {
   canRedo: boolean;
   single: boolean;
   selection: number;
+  /** Selected wires (a wire can be deleted, nothing else). */
+  wires?: number;
   /** BLINDS blocks in the plan (the menu offers the blinds demo when there are some). */
   blinds?: number;
   /** English text of the theme button. */
@@ -90,35 +94,47 @@ export function onlineClick(live: boolean, sim: boolean): "start" | "stop" {
  */
 export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
   const noEdit = !s.editor || s.online;
+  /** Disabled entry with the reason shown on tap. */
+  const w = (item: ToolMenuItem, why: string, reasonWhen = !!item.disabled): ToolMenuItem => (reasonWhen ? { ...item, why } : item);
+  const offline = (item: ToolMenuItem) => w(item, !s.editor ? WHY_NO_PLAN : WHY_ONLINE);
+  const whyUndo = s.online && !s.movable ? WHY_ONLINE : "Nothing to undo";
+  const whyRedo = s.online && !s.movable ? WHY_ONLINE : "Nothing to redo";
   return [
-    { action: "new", label: "New plan", disabled: s.online },
-    { action: "duplicate", label: "Duplicate", disabled: noEdit || s.typeEdit },
-    { action: "export", label: "Export as JSON", disabled: !s.editor || s.typeEdit },
-    { action: "import", label: "Import JSON", disabled: s.online },
-    { action: "settings", label: s.typeEdit ? "Block type settings" : "Plan settings", disabled: noEdit },
-    { action: "versions", label: "Versions", disabled: !s.saved || s.typeEdit },
-    { action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true },
+    w({ action: "new", label: "New plan", disabled: s.online }, WHY_ONLINE),
+    offline({ action: "duplicate", label: "Duplicate", disabled: noEdit || s.typeEdit }),
+    w({ action: "export", label: "Export as JSON", disabled: !s.editor || s.typeEdit }, WHY_NO_PLAN),
+    w({ action: "import", label: "Import JSON", disabled: s.online }, WHY_ONLINE),
+    offline({ action: "settings", label: s.typeEdit ? "Block type settings" : "Plan settings", disabled: noEdit }),
+    w({ action: "versions", label: "Versions", disabled: !s.saved || s.typeEdit }, "Save the plan first"),
+    offline({ action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true }),
     null,
-    ...modeMenu(s),
+    ...modeMenu(s).map((i) => w(i, WHY_NO_PLAN)),
     { action: "debug", label: "Debug", title: DEBUG_TITLE },
     null,
-    { action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo },
-    { action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo },
-    { action: "properties", label: "Properties…", disabled: s.online || !s.single },
-    { action: "arrange", label: "Arrange", disabled: noEdit },
-    { action: "untangle", label: "Untangle inputs", disabled: noEdit },
-    ...(s.blinds ? [{ action: "blindsDemo" as const, label: "Blinds demo…", disabled: !s.editor || s.typeEdit }] : []),
-    { action: "snippet", label: "Save selection as snippet", disabled: s.online || !s.selection },
-    { action: "deleteSelection", label: "Delete selection", disabled: s.online || !s.selection, danger: true },
+    w({ action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo }, whyUndo),
+    w({ action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo }, whyRedo),
+    w({ action: "properties", label: "Properties…", disabled: s.online || !s.single }, s.online ? WHY_ONLINE : "Select exactly one block first"),
+    offline({ action: "arrange", label: "Arrange", disabled: noEdit }),
+    offline({ action: "untangle", label: "Untangle inputs", disabled: noEdit }),
+    ...(s.blinds ? [w({ action: "blindsDemo" as const, label: "Blinds demo…", disabled: !s.editor || s.typeEdit }, WHY_NO_PLAN)] : []),
+    w({ action: "snippet", label: "Save selection as snippet", disabled: s.online || !s.selection }, s.online ? WHY_ONLINE : WHY_SELECT),
+    w({ action: "deleteSelection", label: "Delete selection", disabled: s.online || !(s.selection + (s.wires ?? 0)), danger: true }, s.online ? WHY_ONLINE : "Select a block or wire first"),
     null,
     { action: "theme", label: s.theme },
   ];
 }
 
+export const WHY_ONLINE = "Not in online mode: switch to Edit first";
+export const WHY_NO_PLAN = "Open a plan first";
+export const WHY_SELECT = "Select a block first";
+
+/** Reasons shown for disabled entries (for the translation test). */
+export const TOOL_MENU_REASONS = [WHY_ONLINE, WHY_NO_PLAN, WHY_SELECT, "Save the plan first", "Nothing to undo", "Nothing to redo", "Select exactly one block first", "Select a block or wire first"];
+
 /** Every label of the overflow menu (for the translation test). */
 export const TOOL_MENU_LABELS = [
   "New plan", "Duplicate", "Export as JSON", "Import JSON", "Block type settings", "Plan settings", "Versions",
-  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…", "Starting…", DEBUG_TITLE, // "Debug" is the same in German
+  "Delete block type", "Delete plan", "Undo", "Redo", "Properties…", "Arrange", "Save selection as snippet", "Delete selection", "Blinds demo…", "Starting…", DEBUG_TITLE, ...TOOL_MENU_REASONS, // "Debug" is the same in German
 ];
 
 /** Lowest zoom the fit uses on a small canvas (readable block texts); 0 = fit the whole plan. */
