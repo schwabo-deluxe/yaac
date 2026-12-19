@@ -3,7 +3,7 @@
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const C = globalThis, W = C.ShadowRoot && (C.ShadyCSS === void 0 || C.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, K = Symbol(), j = /* @__PURE__ */ new WeakMap();
+const C = globalThis, W = C.ShadowRoot && (C.ShadyCSS === void 0 || C.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, K = Symbol(), G = /* @__PURE__ */ new WeakMap();
 let re = class {
   constructor(e, n, i) {
     if (this._$cssResult$ = !0, i !== K) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
@@ -14,7 +14,7 @@ let re = class {
     const n = this.t;
     if (W && e === void 0) {
       const i = n !== void 0 && n.length === 1;
-      i && (e = j.get(n)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), i && j.set(n, e));
+      i && (e = G.get(n)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), i && G.set(n, e));
     }
     return e;
   }
@@ -22,7 +22,7 @@ let re = class {
     return this.cssText;
   }
 };
-const ce = (t) => new re(typeof t == "string" ? t : t + "", void 0, K), Me = (t, ...e) => {
+const ce = (t) => new re(typeof t == "string" ? t : t + "", void 0, K), Ze = (t, ...e) => {
   const n = t.length === 1 ? t[0] : e.reduce((i, s, a) => i + ((r) => {
     if (r._$cssResult$ === !0) return r.cssText;
     if (typeof r == "number") return r;
@@ -35,7 +35,7 @@ const ce = (t) => new re(typeof t == "string" ? t : t + "", void 0, K), Me = (t,
     const i = document.createElement("style"), s = C.litNonce;
     s !== void 0 && i.setAttribute("nonce", s), i.textContent = n.cssText, t.appendChild(i);
   }
-}, G = W ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((e) => {
+}, j = W ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((e) => {
   let n = "";
   for (const i of e.cssRules) n += i.cssText;
   return ce(n);
@@ -45,7 +45,7 @@ const ce = (t) => new re(typeof t == "string" ? t : t + "", void 0, K), Me = (t,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: ge, defineProperty: pe, getOwnPropertyDescriptor: fe, getOwnPropertyNames: be, getOwnPropertySymbols: we, getPrototypeOf: ke } = Object, b = globalThis, J = b.trustedTypes, ve = J ? J.emptyScript : "", Z = b.reactiveElementPolyfillSupport, T = (t, e) => t, x = { toAttribute(t, e) {
+const { is: ge, defineProperty: pe, getOwnPropertyDescriptor: fe, getOwnPropertyNames: be, getOwnPropertySymbols: we, getPrototypeOf: ke } = Object, b = globalThis, J = b.trustedTypes, ve = J ? J.emptyScript : "", O = b.reactiveElementPolyfillSupport, T = (t, e) => t, x = { toAttribute(t, e) {
   switch (e) {
     case Boolean:
       t = t ? ve : null;
@@ -129,8 +129,8 @@ let A = class extends HTMLElement {
     const n = [];
     if (Array.isArray(e)) {
       const i = new Set(e.flat(1 / 0).reverse());
-      for (const s of i) n.unshift(G(s));
-    } else e !== void 0 && n.push(G(e));
+      for (const s of i) n.unshift(j(s));
+    } else e !== void 0 && n.push(j(e));
     return n;
   }
   static _$Eu(e, n) {
@@ -278,15 +278,15 @@ let A = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[T("elementProperties")] = /* @__PURE__ */ new Map(), A[T("finalized")] = /* @__PURE__ */ new Map(), Z == null || Z({ ReactiveElement: A }), (b.reactiveElementVersions ?? (b.reactiveElementVersions = [])).push("2.1.2");
+A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[T("elementProperties")] = /* @__PURE__ */ new Map(), A[T("finalized")] = /* @__PURE__ */ new Map(), O == null || O({ ReactiveElement: A }), (b.reactiveElementVersions ?? (b.reactiveElementVersions = [])).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const D = globalThis, Q = (t) => t, L = D.trustedTypes, q = L ? L.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, oe = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, le = "?" + f, Se = `<${le}>`, y = document, $ = () => y.createComment(""), N = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, ye = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", M = `[ 	
-\f\r]`, B = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${M}(?:([^\\s"'>=/]+)(${M}*=${M}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, he = /^(?:script|style|textarea|title)$/i, de = (t) => (e, ...n) => ({ _$litType$: t, strings: e, values: n }), Oe = de(1), We = de(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
+const D = globalThis, Q = (t) => t, L = D.trustedTypes, q = L ? L.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, oe = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, le = "?" + f, Se = `<${le}>`, y = document, N = () => y.createComment(""), $ = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, ye = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", Z = `[ 	
+\f\r]`, B = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${Z}(?:([^\\s"'>=/]+)(${Z}*=${Z}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, he = /^(?:script|style|textarea|title)$/i, de = (t) => (e, ...n) => ({ _$litType$: t, strings: e, values: n }), Me = de(1), We = de(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
 function ue(t, e) {
   if (!I(t) || !t.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return q !== void 0 ? q.createHTML(e) : e;
@@ -323,8 +323,8 @@ class _ {
           const u = s.textContent.split(f), g = u.length - 1;
           if (g > 0) {
             s.textContent = L ? L.emptyScript : "";
-            for (let p = 0; p < g; p++) s.append(u[p], $()), v.nextNode(), l.push({ type: 2, index: ++a });
-            s.append(u[g], $());
+            for (let p = 0; p < g; p++) s.append(u[p], N()), v.nextNode(), l.push({ type: 2, index: ++a });
+            s.append(u[g], N());
           }
         }
       } else if (s.nodeType === 8) if (s.data === le) l.push({ type: 2, index: a });
@@ -344,7 +344,7 @@ function E(t, e, n = t, i) {
   var r, d;
   if (e === z) return e;
   let s = i !== void 0 ? (r = n._$Co) == null ? void 0 : r[i] : n._$Cl;
-  const a = N(e) ? void 0 : e._$litDirective$;
+  const a = $(e) ? void 0 : e._$litDirective$;
   return (s == null ? void 0 : s.constructor) !== a && ((d = s == null ? void 0 : s._$AO) == null || d.call(s, !1), a === void 0 ? s = void 0 : (s = new a(t), s._$AT(t, n, i)), i !== void 0 ? (n._$Co ?? (n._$Co = []))[i] = s : n._$Cl = s), s !== void 0 && (e = E(t, s._$AS(t, e.values), s, i)), e;
 }
 class ze {
@@ -395,7 +395,7 @@ class P {
     return this._$AB;
   }
   _$AI(e, n = this) {
-    e = E(this, e, n), N(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== z && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : ye(e) ? this.k(e) : this._(e);
+    e = E(this, e, n), $(e) ? e === m || e == null || e === "" ? (this._$AH !== m && this._$AR(), this._$AH = m) : e !== this._$AH && e !== z && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : ye(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -404,7 +404,7 @@ class P {
     this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
   }
   _(e) {
-    this._$AH !== m && N(this._$AH) ? this._$AA.nextSibling.data = e : this.T(y.createTextNode(e)), this._$AH = e;
+    this._$AH !== m && $(this._$AH) ? this._$AA.nextSibling.data = e : this.T(y.createTextNode(e)), this._$AH = e;
   }
   $(e) {
     var a;
@@ -423,7 +423,7 @@ class P {
     I(this._$AH) || (this._$AH = [], this._$AR());
     const n = this._$AH;
     let i, s = 0;
-    for (const a of e) s === n.length ? n.push(i = new P(this.O($()), this.O($()), this, this.options)) : i = n[s], i._$AI(a), s++;
+    for (const a of e) s === n.length ? n.push(i = new P(this.O(N()), this.O(N()), this, this.options)) : i = n[s], i._$AI(a), s++;
     s < n.length && (this._$AR(i && i._$AB.nextSibling, s), n.length = s);
   }
   _$AR(e = this._$AA.nextSibling, n) {
@@ -451,11 +451,11 @@ class F {
   _$AI(e, n = this, i, s) {
     const a = this.strings;
     let r = !1;
-    if (a === void 0) e = E(this, e, n, 0), r = !N(e) || e !== this._$AH && e !== z, r && (this._$AH = e);
+    if (a === void 0) e = E(this, e, n, 0), r = !$(e) || e !== this._$AH && e !== z, r && (this._$AH = e);
     else {
       const d = e;
       let l, h;
-      for (e = a[0], l = 0; l < a.length - 1; l++) h = E(this, d[i + l], n, l), h === z && (h = this._$AH[l]), r || (r = !N(h) || h !== this._$AH[l]), h === m ? e = m : e !== m && (e += (h ?? "") + a[l + 1]), this._$AH[l] = h;
+      for (e = a[0], l = 0; l < a.length - 1; l++) h = E(this, d[i + l], n, l), h === z && (h = this._$AH[l]), r || (r = !$(h) || h !== this._$AH[l]), h === m ? e = m : e !== m && (e += (h ?? "") + a[l + 1]), this._$AH[l] = h;
     }
     r && !s && this.j(e);
   }
@@ -511,7 +511,7 @@ const De = (t, e, n) => {
   let s = i._$litPart$;
   if (s === void 0) {
     const a = (n == null ? void 0 : n.renderBefore) ?? null;
-    i._$litPart$ = s = new P(e.insertBefore($(), a), a, void 0, n ?? {});
+    i._$litPart$ = s = new P(e.insertBefore(N(), a), a, void 0, n ?? {});
   }
   return s._$AI(t), s;
 };
@@ -548,15 +548,15 @@ class R extends A {
 }
 var ae;
 R._$litElement$ = !0, R.finalized = !0, (ae = S.litElementHydrateSupport) == null || ae.call(S, { LitElement: R });
-const O = S.litElementPolyfillSupport;
-O == null || O({ LitElement: R });
+const M = S.litElementPolyfillSupport;
+M == null || M({ LitElement: R });
 (S.litElementVersions ?? (S.litElementVersions = [])).push("4.2.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const $e = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged: V }, Ne = (t = $e, e, n) => {
+const Ne = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged: V }, $e = (t = Ne, e, n) => {
   const { kind: i, metadata: s } = n;
   let a = globalThis.litPropertyMetadata.get(s);
   if (a === void 0 && globalThis.litPropertyMetadata.set(s, a = /* @__PURE__ */ new Map()), i === "setter" && ((t = Object.create(t)).wrapped = !0), a.set(n.name, t), i === "accessor") {
@@ -578,7 +578,7 @@ const $e = { attribute: !0, type: String, converter: x, reflect: !1, hasChanged:
   throw Error("Unsupported decorator location: " + i);
 };
 function _e(t) {
-  return (e, n) => typeof n == "object" ? Ne(t, e, n) : ((i, s, a) => {
+  return (e, n) => typeof n == "object" ? $e(t, e, n) : ((i, s, a) => {
     const r = s.hasOwnProperty(a);
     return s.constructor.createProperty(a, i), r ? Object.getOwnPropertyDescriptor(s, a) : void 0;
   })(t, e, n);
@@ -838,8 +838,8 @@ const He = {
   "Search plans": "Plan suchen",
   "No plans found": "Keine Pläne gefunden",
   "Next block…": "Nächster Baustein…",
-  "No block takes {type}": "Kein Baustein nimmt {type}",
-  "No block for {type} matches “{text}”": "Kein Baustein für {type} passt zu „{text}“",
+  "No block fits this output": "Kein Baustein passt an diesen Ausgang",
+  "No block matches “{text}” here": "Hier passt kein Baustein zu „{text}“",
   "Add block": "Baustein einfügen",
   "Select blocks first": "Erst Bausteine auswählen",
   Selection: "Auswahl",
@@ -1510,6 +1510,15 @@ const He = {
   "Own settings (JSON)": "Eigene Einstellungen (JSON)",
   "Window number in the facade block, 0 = no glass geometry": "Fensternummer im Fassaden-Baustein, 0 = keine Glasgeometrie",
   "The door input blocks this blind": "Der Türeingang sperrt diese Jalousie",
+  "Room: {value}": "Raum: {value}",
+  "Window no.": "Fenster-Nr.",
+  "Search settings": "Einstellungen suchen",
+  "No setting found": "Keine Einstellung gefunden",
+  "Apply stays disabled until this is fixed.": "Übernehmen bleibt gesperrt, bis das behoben ist.",
+  'Own settings must be a JSON object, e.g. {"pos_shade": 20}': 'Eigene Einstellungen müssen ein JSON-Objekt sein, z. B. {"pos_shade": 20}',
+  "Invalid JSON": "Ungültiges JSON",
+  'Invalid JSON: line {line}, column {col}, unexpected "{ch}"': 'Ungültiges JSON: Zeile {line}, Spalte {col}, unerwartetes Zeichen "{ch}"',
+  "Invalid JSON: line {line}, column {col}": "Ungültiges JSON: Zeile {line}, Spalte {col}",
   "Own settings: a JSON object, e.g. pos_shade: 20": "Eigene Einstellungen: ein JSON-Objekt, z. B. pos_shade: 20",
   Blind: "Jalousie",
   Blinds: "Jalousien",
@@ -2128,8 +2137,10 @@ const He = {
   "Overrides manual changes": "Übersteuert Hand",
   "When this scene starts it takes the lamps back, even if somebody changed them by hand.": "Wenn diese Szene startet, holt sie sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat.",
   "When this scene starts": "Beim Start der Szene",
-  "Override changes made by hand": "Hand-Änderungen übersteuern",
-  "The scene takes the lamps back even if somebody changed them by hand, and it wins over the scenes that were started before it.": "Die Szene holt sich die Lampen zurück, auch wenn jemand sie von Hand verstellt hat, und gewinnt gegen die Szenen, die vor ihr gestartet wurden.",
+  "At start: take lamps back from hand changes": "Beim Start: von Hand verstellte Lampen zurückholen",
+  "Off: a lamp somebody changed by hand stays as it is. On: the scene takes it back at its start and wins over the scenes started before it.": "Aus: eine von Hand verstellte Lampe bleibt, wie sie ist. An: die Szene holt sie beim Start zurück und gewinnt gegen vorher gestartete Szenen.",
+  "This point cannot be removed: a lamp curve needs at least 2 points.": "Dieser Punkt lässt sich nicht entfernen: eine Lampenkurve braucht mindestens 2 Punkte.",
+  "Point removed": "Punkt entfernt",
   "{where}: automation may override has no effect, the scene overrides manual changes": "{where}: „Automatik darf übersteuern“ wirkt nicht, die Szene übersteuert Handänderungen",
   "A change by hand pauses this scene for that lamp.": "Eine Handänderung pausiert diese Szene für die betroffene Lampe.",
   "Unsaved changes": "Ungespeichert",
@@ -2156,14 +2167,61 @@ const He = {
   "Plan is locked (view only). Tap the lock button to edit.": "Plan ist gesperrt (nur Ansicht). Zum Bearbeiten das Schloss antippen.",
   "value out of range": "Wert außerhalb des Bereichs",
   Online: "Online",
-  "Move to …": "Verschieben nach …"
+  "Move to …": "Verschieben nach …",
+  "{key} of {name} reset to default": "{key} von {name} auf Standard zurückgesetzt",
+  "All own settings of {name} reset": "Alle eigenen Einstellungen von {name} zurückgesetzt",
+  "Blind {name} removed": "Jalousie {name} entfernt",
+  "{key}: a number": "{key}: eine Zahl",
+  "Unknown setting: kept as it is, edit it in the JSON": "Unbekannte Einstellung: bleibt unverändert, im JSON bearbeiten",
+  "Back to the default ({value})": "Zurück zum Standard ({value})",
+  "Reset {key} to default": "{key} auf Standard zurücksetzen",
+  "Window type…": "Fenstertyp…",
+  "Own settings": "Eigene Einstellungen",
+  "Reset all": "Alle zurücksetzen",
+  "Advanced: JSON": "Erweitert: JSON",
+  "Inherits the room settings. Add a setting to deviate for this blind.": "Übernimmt die Raumeinstellungen. Eine Einstellung hinzufügen, um bei dieser Jalousie abzuweichen.",
+  "Add setting": "Einstellung hinzufügen",
+  "First version": "Erste Version",
+  "1 block": "1 Baustein",
+  "1 wire": "1 Draht",
+  "{n} wires": "{n} Drähte",
+  "{a} and {b}": "{a} und {b}",
+  added: "hinzugefügt",
+  removed: "entfernt",
+  changed: "geändert",
+  "first version": "erste Version",
+  "Jump anyway?": "Trotzdem springen?",
+  Jump: "Springen",
+  "This cannot be undone.": "Das lässt sich nicht rückgängig machen.",
+  "Locked – tap the lock to edit": "Gesperrt – Schloss antippen zum Bearbeiten",
+  Unlock: "Entsperren",
+  "Save as snippet": "Als Snippet speichern",
+  "The existing snippet is replaced.": "Das vorhandene Snippet wird ersetzt.",
+  Overwrite: "Überschreiben",
+  "Block type “{name}” already exists": "Bausteintyp „{name}“ gibt es schon",
+  "“{name}” ({id}) exists with other content. Import it as new block type “{copy}”, or cancel to use the existing one.": "„{name}“ ({id}) gibt es schon mit anderem Inhalt. Als neuen Bausteintyp „{copy}“ importieren, oder abbrechen und den vorhandenen verwenden.",
+  "Import as new": "Als neu importieren",
+  "The plan was never saved and is lost.": "Der Plan wurde nie gespeichert und geht verloren.",
+  "Restore deleted plan “{name}”?": "Gelöschten Plan „{name}“ wiederherstellen?",
+  "Revision {rev} comes back, switched off.": "Revision {rev} kommt zurück, ausgeschaltet.",
+  "Save anyway": "Trotzdem speichern",
+  "not saved yet": "noch nicht gespeichert",
+  "New group": "Neue Gruppe",
+  "Sheet menu": "Blattmenü",
+  "Sheet menu: rename, delete, switch off": "Blattmenü: umbenennen, löschen, ausschalten",
+  "Your changes to the open plan are not saved.": "Deine Änderungen am offenen Plan sind nicht gespeichert.",
+  "Rename sheet…": "Blatt umbenennen…",
+  "Delete sheet…": "Blatt löschen…",
+  "Only an empty sheet can be deleted": "Nur ein leeres Blatt lässt sich löschen",
+  "Global control": "Globale Steuerung",
+  "Room control": "Raumsteuerung"
 };
 let w = "en";
-function je(t) {
+function Ge(t) {
   const e = t != null && t.toLowerCase().startsWith("de") ? "de" : "en", n = e !== w;
   return w = e, n;
 }
-function Ge() {
+function je() {
   return w;
 }
 function Ce(t) {
@@ -2375,9 +2433,9 @@ function qe(t) {
 export {
   m as A,
   z as E,
-  Me as a,
-  Oe as b,
-  Ge as c,
+  Ze as a,
+  Me as b,
+  je as c,
   Ie as d,
   qe as e,
   Qe as f,
@@ -2387,7 +2445,7 @@ export {
   Je as l,
   _e as n,
   Ve as r,
-  je as s,
+  Ge as s,
   o as t,
   We as w
 };
