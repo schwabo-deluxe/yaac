@@ -36,7 +36,6 @@ def rig(params: dict[str, Any] | None = None, model: Any = MODEL, **start: Any) 
     assert validate(p) == []
     r = Rig(p)
     r.set(**{"en": True, "win": False, "u": 10.0, "sp": 20.0, "t": 20.0, **start})
-    r.clock.advance(1000)  # start-up inhibit (inhibit_after_s) is over
     return r
 
 
@@ -222,3 +221,20 @@ def test_pid_hold_freezes_integrator() -> None:
     r.set(h=False)
     r.clock.advance(100)
     assert r.rt.blocks["c"].i > i_free
+
+
+def test_unset_inputs_at_startup_do_not_suppress() -> None:
+    p = plan(
+        [
+            ("u", "IN_REAL"),
+            ("sp", "IN_REAL"),
+            ("t", "IN_REAL"),
+            ("m", "CONST_DATA", {"value": MODEL}),
+            ("b", "HEAT_BOOST", {}),
+        ],
+        ["u.OUT>b.IN", "sp.OUT>b.SP", "t.OUT>b.T_ROOM", "m.OUT>b.MODEL"],
+    )
+    r = Rig(p)
+    r.set(u=10.0, sp=20.0, t=20.0)
+    r.set(sp=21.0)
+    assert o(r, "ACTIVE") is True

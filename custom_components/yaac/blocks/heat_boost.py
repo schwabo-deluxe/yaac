@@ -68,8 +68,16 @@ class HeatBoost(Block):
         "min_delta_k": {"unit": "K", "min": 0, "desc": "room at least this far below SP"},
         "step_k": {"unit": "K", "min": 0.01, "desc": "setpoint rise that counts as a step"},
         "level": {"unit": "%", "min": 0, "max": 100, "desc": "valve level of the boost"},
-        "min_per_k": {"unit": "min", "min": 0, "desc": "valve minutes per K without a valid model (0 = no boost then)"},
-        "settle_h": {"unit": "h", "min": 0, "desc": "HOLD / credit after a boost; 0 = 2 x floor lag"},
+        "min_per_k": {
+            "unit": "min",
+            "min": 0,
+            "desc": "valve minutes per K without a valid model (0 = no boost then)",
+        },
+        "settle_h": {
+            "unit": "h",
+            "min": 0,
+            "desc": "HOLD / credit after a boost; 0 = 2 x floor lag",
+        },
         "inhibit_after_s": {"unit": "s", "min": 0, "desc": "no boost this long after INHIBIT"},
         "REMAIN": {"unit": "min"},
         "Y": {"unit": "min"},
@@ -127,7 +135,7 @@ class HeatBoost(Block):
             add = max(max(u, level) - self.u0, 0.0) / 100.0 * dt / 60.0
             self.given += add
             self.budget -= add
-        blocked = inp.get("INHIBIT") is True or inp.get("EN") is not True
+        blocked = inp.get("INHIBIT") is True or inp.get("EN") is False  # None = no information
         if blocked:
             self.inhibit_left = self._f("inhibit_after_s")
         elif self.inhibit_left > 0:
@@ -183,7 +191,18 @@ class HeatBoost(Block):
         }
 
     def get_state(self) -> Any:
-        keys = ("sp_ref", "active", "budget", "given", "elapsed", "u0", "credit", "credit_rate", "hold_left", "y")
+        keys = (
+            "sp_ref",
+            "active",
+            "budget",
+            "given",
+            "elapsed",
+            "u0",
+            "credit",
+            "credit_rate",
+            "hold_left",
+            "y",
+        )
         return {k: getattr(self, k) for k in keys}
 
     def set_state(self, state: Any) -> None:
