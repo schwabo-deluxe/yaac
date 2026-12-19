@@ -80,7 +80,19 @@ const blinds: PlanData = {
 };
 // a real room plan (sanitized) with the blinds behind jump marks on several sheets: for the blinds demo
 const blindsReal = { ...(realBlinds as unknown as PlanData), id: "blinds_real", name: "Blinds (jump marks, 7 sheets)", group: "Room control", enabled: false, rev: 1 } as PlanData;
-const api = new MockApi([room, global, random, ramp, blinds, blindsReal]);
+// a blinds room with three blinds (own settings on two of them): for the blinds dialog
+const blindsRoom: PlanData = {
+  id: "blinds_wz", name: "Blinds living room (3 blinds)", group: "Room control", version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
+  blocks: [
+    { id: "jal", type: "BLINDS", x: 240, y: 80, params: { blinds: [
+      { name: "Links", window: 1, door: false, override: { pos_shade: 20, elev_min: 20, hold_closed: true } },
+      { name: "Rechts", window: 2, door: false },
+      { name: "Terrassentuer", window: 3, door: true, override: { facade_az: 200, t_max_min: 18, wind_present_by: "home", zz_custom: 7 } },
+    ] } },
+  ],
+  wires: [],
+};
+const api = new MockApi([room, global, random, ramp, blinds, blindsReal, blindsRoom]);
 // event log samples for the console
 api.record({ kind: "plan", plan: "room_wz", new: 1, text: "started" });
 api.record({ kind: "write", plan: "room_wz", block: "out", entity: "input_number.yaac_test_out", old: 20.5, new: 21, trigger: "ref:setpoint" });

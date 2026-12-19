@@ -134,3 +134,12 @@ export function migrateBlock<B extends Pick<BlockData, "type" | "params">>(b: B)
   if (b.type !== LEGACY_BLIND_CFG) return b;
   return { ...b, type: CFG, params: { [KIND]: "blind", ...(b.params ?? {}) } };
 }
+
+/** Kind of the settings a BLINDS block reads at its `cfg` input (the catalog does not name it for this block). */
+export const BLINDS_CFG_KIND = "blind";
+
+/** Schema for the settings dialog of a block: its `cfg` kind, for BLINDS the kind `blind`; undefined for others. */
+export function blockCfgSchema(entry: Pick<CatalogEntry, "type" | "cfg">, catalog: Map<string, CatalogEntry>): CfgSchema | undefined {
+  const kind = entry.cfg ?? (entry.type === "BLINDS" ? BLINDS_CFG_KIND : undefined);
+  return kind ? catalog.get(CFG)?.schemas?.[kind] : undefined;
+}

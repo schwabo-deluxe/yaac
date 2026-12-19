@@ -1,5 +1,6 @@
 /** Root panel: plan selection, toolbar, library and canvas. */
 
+import { blockCfgSchema } from "./model/cfg";
 import { centralJumpTarget, type CentralLink } from "./model/central";
 import { defineOnce } from "./define";
 import { UndoStore } from "./model/undo-store";
@@ -2218,7 +2219,7 @@ export class YaacPanel extends LitElement {
       }
     }
     return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .calendarApi=${this.api} .planLoad=${(id: string) => this.api!.getPlan(id)} .scenePreview=${this.api ? (plan: string, block: string, level: PreviewLevel | null) => this.api!.lampPreview(plan, block, level) : undefined} .regGet=${this.hass ? (entity: string) => this.hass!.callWS({ type: "config/entity_registry/get", entity_id: entity }) : undefined} ?liveMode=${!!this.live} ?openScenes=${!!d.scenes}
-      .sceneClearLearned=${this.live ? (sc?: number, lp?: string) => this.api!.sceneClearLearned(ed.model.plan.id, b.id, sc, lp) : undefined} .quickTitles=${houseModeTitles(ed.model.plan)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${entry.cfg ? ed.model.catalog.get("CFG")?.schemas?.[entry.cfg] : undefined}
+      .sceneClearLearned=${this.live ? (sc?: number, lp?: string) => this.api!.sceneClearLearned(ed.model.plan.id, b.id, sc, lp) : undefined} .quickTitles=${houseModeTitles(ed.model.plan)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${blockCfgSchema(entry, ed.model.catalog)}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
       ?typeActions=${!this.live}
