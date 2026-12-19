@@ -18,10 +18,10 @@ Arbitration, highest first:
    from the claims that started before it (see below);
 4. no claim: the base state (the snapshot taken when the lamp was first claimed, colour
    included); but when a time claim at brightness 0 (any one that was not held back, not only the
-   winner) ends (a scene switched the lamp off, e.g. the sunrise fade-out), the base becomes off: the lamp stays off when the
-   remaining claims end instead of going back to an older "on" state captured earlier. When the
-   last claim ends during a hand pause the hand level becomes the base and, after
-   ``CLAIMS_GONE_S``, the pause ends (no dangling ``HAND`` / ``ASK``).
+   winner) ends (a scene switched the lamp off, e.g. the sunrise fade-out), the base becomes off:
+   the lamp stays off when the remaining claims end instead of going back to an older "on" state
+   captured earlier. When the last claim ends during a hand pause the hand level becomes the base
+   and, after ``CLAIMS_GONE_S``, the pause ends (no dangling ``HAND`` / ``ASK``).
 
 Colour-only claim (``keep_bri``): a level with a colour but no brightness. It takes part only while
 the lamp is on (read back, else what we commanded); it then writes the colour with the brightness

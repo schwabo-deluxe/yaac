@@ -265,11 +265,12 @@ describe("editor gestures", () => {
   it("adds from the library at the drop point, deletes and nudges", () => {
     const ed = new Editor(samplePlan(), cat);
     ed.viewport.pan(100, 0);
-    const id = ed.addBlock("TON", { x: 213, y: 47 });
-    expect(ed.model.block(id)).toMatchObject({ x: 120, y: 50 }); // ports on the raster
+    // a drop onto other blocks moves to a free spot (see free-spot tests); this one lands in the open
+    const id = ed.addBlock("TON", { x: 613, y: 447 });
+    expect(ed.model.block(id)).toMatchObject({ x: 520, y: 450 }); // ports on the raster (free spot, away from the sample blocks)
     expect(ed.selection.list()).toEqual([id]);
     ed.nudge(1, -1);
-    expect(ed.model.block(id)).toMatchObject({ x: 130, y: 40 });
+    expect(ed.model.block(id)).toMatchObject({ x: 530, y: 440 });
     ed.deleteSelection();
     expect(ed.model.block(id)).toBeUndefined();
     expect(ed.selection.size).toBe(0);
