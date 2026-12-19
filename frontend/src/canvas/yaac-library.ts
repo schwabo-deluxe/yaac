@@ -8,6 +8,7 @@ import { glyphIcon } from "../blocks/glyph-view";
 import { icon } from "../icons";
 import { glyphOf } from "../model/glyphs";
 import { badge, isInstance, USER_PREFIX } from "../model/block-types";
+import { matchesSearch, fold } from "../model/search-keys";
 import { hasDoc, openDoc } from "../model/block-doc";
 import type { CatalogEntry, SnippetData } from "../model/types";
 import { DRAG_MIME, SNIPPET_MIME } from "./yaac-canvas";
@@ -34,12 +35,11 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export function groupCatalog(entries: CatalogEntry[], filter = ""): [string, CatalogEntry[]][] {
-  const f = filter.trim().toLowerCase();
+  const f = filter.trim();
   const groups = new Map<string, CatalogEntry[]>();
   for (const cat of Object.keys(CATEGORY_LABELS)) groups.set(cat, []);
   for (const e of entries) {
-    const text = `${e.type} ${e.symbol} ${e.title} ${e.desc} ${t(CATEGORY_LABELS[e.category] ?? "")}`;
-    if (f && !text.toLowerCase().includes(f)) continue;
+    if (f && !matchesSearch(e, f, t(CATEGORY_LABELS[e.category] ?? ""))) continue;
     if (!groups.has(e.category)) groups.set(e.category, []);
     groups.get(e.category)!.push(e);
   }
@@ -51,8 +51,8 @@ export const COLLAPSED_BY_DEFAULT = ["math_adv", "templates"];
 
 /** Snippets matching the search text, split into shipped templates and the user's own. */
 export function splitSnippets(snippets: SnippetData[], filter: string): { templates: SnippetData[]; own: SnippetData[] } {
-  const f = filter.trim().toLowerCase();
-  const hit = snippets.filter((s) => !f || `${s.name} ${s.desc ?? ""}`.toLowerCase().includes(f));
+  const f = fold(filter.trim());
+  const hit = snippets.filter((s) => !f || fold(`${s.name} ${s.desc ?? ""}`).includes(f));
   const byName = (a: SnippetData, b: SnippetData) => a.name.localeCompare(b.name);
   return { templates: hit.filter((s) => s.builtin).sort(byName), own: hit.filter((s) => !s.builtin) };
 }
@@ -135,6 +135,21 @@ export class YaacLibrary extends LitElement {
     @media (pointer: coarse) { input { font-size: 16px; } }
   `;
 
+  /** Where the last touch went down: a click only counts when it follows a press on the same row (no ghost taps after the sheet moved). */
+  private down: { key: string; x: number; y: number; at: number } | null = null;
+
+  private pressed(key: string) {
+    return (ev: PointerEvent) => (this.down = { key, x: ev.clientX, y: ev.clientY, at: Date.now() });
+  }
+
+  /** A click on row ``key``: in the sheet it needs a press on that row shortly before, that did not travel (scroll). */
+  private genuine(key: string, ev: MouseEvent): boolean {
+    if (!this.drawer) return true;
+    const d = this.down;
+    this.down = null;
+    return !!d && d.key === key && Date.now() - d.at < 1500 && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 12;
+  }
+
   private toggle(cat: string): void {
     const next = new Set(this.collapsed);
     if (!next.delete(cat)) next.add(cat);
@@ -147,7 +162,8 @@ export class YaacLibrary extends LitElement {
         title=${`${s.name}
 ${s.desc ?? ""}
 ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
-        @click=${() => this.emit("yaac-snippet-insert", { id: s.id })}
+        @pointerdown=${this.pressed(`s:${s.id}`)}
+        @click=${(ev: MouseEvent) => this.genuine(`s:${s.id}`, ev) && this.emit("yaac-snippet-insert", { id: s.id })}
         @dragstart=${(ev: DragEvent) => {
           ev.dataTransfer!.setData(SNIPPET_MIME, JSON.stringify(s));
           ev.dataTransfer!.effectAllowed = "copy";
@@ -198,7 +214,8 @@ ${t("{n} blocks – drag or click to insert", { n: s.blocks.length })}`}
             ${(isCollapsed(cat, this.collapsed, this.filter) ? [] : list).map(
               (e) => html`
                 <div class="item" draggable=${this.drawer ? "false" : "true"} title=${`${e.title} (${e.type})\n${e.desc}\n${t("Click or drag onto the canvas to add")}${isInstance(e.type) ? `\n${t("Double-click: edit block type")}` : ""}`}
-                     @click=${(ev: MouseEvent) => (this.drawer || (!isInstance(e.type) && ev.detail < 2)) && this.emit("yaac-block-insert", { type: e.type })}
+                     @pointerdown=${this.pressed(e.type)}
+                     @click=${(ev: MouseEvent) => this.genuine(e.type, ev) && (this.drawer || (!isInstance(e.type) && ev.detail < 2)) && this.emit("yaac-block-insert", { type: e.type })}
                      @dblclick=${() => isInstance(e.type) && this.emit("yaac-type-open", { id: e.type.slice(USER_PREFIX.length) })}
                      @dragstart=${(ev: DragEvent) => {
                        ev.dataTransfer!.setData(DRAG_MIME, e.type);

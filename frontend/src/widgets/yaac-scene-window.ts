@@ -228,7 +228,8 @@ const PAD_Y = 10;
 /** Below this timeline width the lane headers sit above their lanes. */
 const NARROW = 620;
 const DOUBLE_MS = 350;
-const DRAG_SLOP = 4;
+/** A pointer movement below this (px) is a tap, not a drag (fingers jitter more than mice). */
+const DRAG_SLOP = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? 6 : 4;
 
 /** A small arrow that points right (folded) or down (open). */
 const chev = (open: boolean) => svg`<svg class="chev ${open ? "open" : ""}" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
@@ -314,7 +315,7 @@ export class YaacSceneWindow extends LitElement {
   private throttles = new Map<string, PreviewThrottle>();
   private timer: ReturnType<typeof setInterval> | null = null;
   /** The point under the pointer; it only moves once the pointer left ``DRAG_SLOP`` px (a click or double-click does not nudge it). */
-  private drag: (Pick & { pid: number; x: number; y: number; moved: boolean; link: number | null }) | null = null;
+  private drag: (Pick & { pid: number; x: number; y: number; ox: number; oy: number; moved: boolean; link: number | null }) | null = null;
   /** Moving a point also moves the point of the other lane that sits at the same time. */
   @state() private linkLanes = true;
   private pan: { pid: number; x: number; from: Range } | null = null;
@@ -359,7 +360,8 @@ export class YaacSceneWindow extends LitElement {
     input[type="range"].ct::-moz-range-thumb { width: 14px; height: 18px; border-radius: 6px; background: var(--yaac-surface); border: 2px solid var(--yaac-accent); }
     button { height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); cursor: pointer; font: inherit; font-size: 12px; }
     button:hover:not(:disabled) { background: var(--yaac-surface-hover); }
-    button:disabled { opacity: 0.45; cursor: default; }
+    button:disabled { opacity: 0.6; cursor: default; border-style: dashed; }
+    button.dim { opacity: 0.6; border-style: dashed; }
     button.on, button.primary, button.on:hover:not(:disabled), button.primary:hover:not(:disabled) { background: var(--yaac-accent); color: var(--yaac-accent-text, #fff); border-color: var(--yaac-accent); }
     button.icon { padding: 0; width: 32px; flex: none; }
     button.flat { border-color: transparent; background: none; }
@@ -489,7 +491,7 @@ export class YaacSceneWindow extends LitElement {
     .trans .sentence { flex: 1 1 100%; }
     .colbody { display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; }
     .tip { position: fixed; z-index: 8; pointer-events: none; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: var(--yaac-text); color: var(--yaac-surface); white-space: nowrap; }
-    .toast { position: absolute; z-index: 9; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 14px;
+    .toast { position: absolute; z-index: 9; left: 50%; bottom: calc(64px + var(--sheet-h, 0px)); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 14px;
       border-radius: 8px; background: var(--yaac-text); color: var(--yaac-surface); font-size: 13px; box-shadow: 0 6px 24px var(--yaac-shadow); max-width: calc(100% - 24px); }
     .toast button { height: 28px; min-height: 0; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); }
 
@@ -517,7 +519,7 @@ export class YaacSceneWindow extends LitElement {
     @media (max-width: 800px) {
       .win { width: 100%; height: 100%; border-radius: 0; }
       .main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-      .left { border-right: 0; border-bottom: 1px solid var(--yaac-border); max-height: 28vh; padding: 8px; }
+      .left { border-right: 0; border-bottom: 1px solid var(--yaac-border); max-height: 56vh; padding: 8px; }
       .left.closed { max-height: none; overflow: visible; }
       .left.closed .slist, .left.closed .addrow { display: none; }
       .listbar { display: flex; align-items: center; gap: 8px; }
@@ -532,7 +534,7 @@ export class YaacSceneWindow extends LitElement {
       .srow > .seg { flex-wrap: nowrap; }
       .srow > .seg button { flex: 1 1 0; min-width: 0; padding: 0 4px; }
       .srow > button { min-width: 0; }
-      .right { padding: 10px 10px 20px; }
+      .right { padding: 10px 10px calc(20px + var(--sheet-h, 0px)); }
       .tlrow.ruler { top: -10px; }
     }
     .tl.narrow .tlrow { flex-direction: column; }
@@ -986,8 +988,8 @@ export class YaacSceneWindow extends LitElement {
       <h3>${t("When this scene starts")}</h3>
       <label title=${t("When this scene starts it takes the lamps back, even if somebody changed them by hand.")}>
         <input type="checkbox" .checked=${overridesHand(s)} @change=${(e: Event) => this.edit(setOverrideHand(set, s.id, (e.target as HTMLInputElement).checked))} />
-        ${t("Override changes made by hand")}</label>
-      <div class="help hint">${t("The scene takes the lamps back even if somebody changed them by hand, and it wins over the scenes that were started before it.")}</div>
+        ${t("At start: take lamps back from hand changes")}</label>
+      <div class="help hint">${t("Off: a lamp somebody changed by hand stays as it is. On: the scene takes it back at its start and wins over the scenes started before it.")}</div>
     </div>`;
   }
 
@@ -1167,7 +1169,7 @@ export class YaacSceneWindow extends LitElement {
               ${rest.map((l) => html`<button type="button" @click=${() => { this.edit(addLaneLamp(set, s.id, l.lamp)); this.refit(); }}>+ ${this.lampTitle(l)}</button>`)}</div>`
           : nothing}
       </div>
-      <div class="help">${typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches
+      <div class="help">${typeof matchMedia !== "undefined" && (matchMedia("(pointer: coarse)").matches || this.isSheet())
         ? t("Tap a line to add a point, drag a point to move it. To delete a point, tap it and press Remove point. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.")
         : t("Click a line to add a point (or click beside the last point to add one there), drag a point to move it, double-click it or press Remove point to delete it. Each lane has its own points, so brightness and colour can change at different times. Dashed grey: other schedules on the same lamp; a hatched area is where a stronger one wins.")}</div>`;
   }
@@ -1398,6 +1400,21 @@ export class YaacSceneWindow extends LitElement {
 
   private onPointDown(ev: PointerEvent, s: Scene, l: LampInfo, lane: LaneName, i: number): void {
     ev.stopPropagation();
+    // close points (< ~24 px) overlap their touch targets: the point nearest to the finger wins
+    let el = ev.currentTarget as Element;
+    const all = Array.from(el.closest("svg")?.querySelectorAll(".pt") ?? []);
+    if (all.length > 1) {
+      const dist = (e: Element) => {
+        const b = e.querySelector(".knob")!.getBoundingClientRect();
+        return Math.hypot(ev.clientX - (b.left + b.width / 2), ev.clientY - (b.top + b.height / 2));
+      };
+      let best = all.indexOf(el);
+      for (let j = 0; j < all.length; j++) if (dist(all[j]) < dist(all[best]) - 0.5) best = j;
+      if (best >= 0 && all[best] !== el) {
+        el = all[best];
+        i = best;
+      }
+    }
     const key = `${l.lamp}/${lane}/${i}`;
     const now = Date.now();
     if (this.lastTap && this.lastTap.key === key && now - this.lastTap.at < DOUBLE_MS) {
@@ -1408,8 +1425,12 @@ export class YaacSceneWindow extends LitElement {
     }
     this.lastTap = { key, at: now };
     this.dragSeq++;
-    (ev.currentTarget as Element).setPointerCapture(ev.pointerId);
-    this.drag = { lamp: l.lamp, lane, i, pid: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false, link: this.linkLanes ? linkedIndex(this.set, s.id, l.lamp, lane, i) : null };
+    el.setPointerCapture(ev.pointerId);
+    // grab offset: the point keeps its place under the finger (a tap or the first pixels of a drag never jump it to the pointer)
+    const kb = el.querySelector(".knob")?.getBoundingClientRect();
+    const ox = kb ? ev.clientX - (kb.left + kb.width / 2) : 0;
+    const oy = kb ? ev.clientY - (kb.top + kb.height / 2) : 0;
+    this.drag = { lamp: l.lamp, lane, i, pid: ev.pointerId, x: ev.clientX, y: ev.clientY, ox, oy, moved: false, link: this.linkLanes ? linkedIndex(this.set, s.id, l.lamp, lane, i) : null };
     this.pick = { lamp: l.lamp, lane, i };
     this.show(l.lamp, this.pointPreview(this.set, s.id, l, lane, i));
   }
@@ -1420,7 +1441,8 @@ export class YaacSceneWindow extends LitElement {
     if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < DRAG_SLOP) return;
     d.moved = true;
     this.lastTap = null;
-    const p = this.local(ev, ev.currentTarget as Element);
+    const p0 = this.local(ev, ev.currentTarget as Element);
+    const p = { x: p0.x - d.ox, y: p0.y - d.oy };
     const next = moveLanePointLinked(this.set, s.id, l.lamp, lane, i, snapTime(ax.unX(p.x), ev.altKey), lane === "bri" ? snapBri(unY(p.y), ev.shiftKey) : null, d.link);
     if (next !== this.set) this.edit(next, l.lamp, this.pointPreview(next, s.id, l, lane, i), `!drag${this.dragSeq}`);
     const q = (lane === "bri" ? lanesOf(next.scenes.find((x) => x.id === s.id)?.lamps[l.lamp], ax.anchor)?.bri : lanesOf(next.scenes.find((x) => x.id === s.id)?.lamps[l.lamp], ax.anchor)?.colour)?.[i];
@@ -1458,6 +1480,7 @@ export class YaacSceneWindow extends LitElement {
     this.pick = null;
     this.endDrag();
     this.edit(next, l.lamp, null);
+    this.notify(t("Point removed"));
   }
 
   private isSheet(): boolean {
@@ -1469,8 +1492,12 @@ export class YaacSceneWindow extends LitElement {
     const pop = this.renderRoot.querySelector<HTMLElement>(".pop");
     if (!pop) {
       this.revealKey = "";
+      this.style.removeProperty("--sheet-h");
       return;
     }
+    // bottom sheet: room below the content (so the picked point can scroll above the sheet) and the toast sits on top of the sheet
+    if (this.isSheet()) this.style.setProperty("--sheet-h", `${pop.offsetHeight}px`);
+    else this.style.removeProperty("--sheet-h");
     const knob = this.renderRoot.querySelector(".pt.sel .knob");
     const right = this.renderRoot.querySelector(".right")?.getBoundingClientRect();
     const win = this.renderRoot.querySelector(".win")!.getBoundingClientRect();
@@ -1550,6 +1577,7 @@ export class YaacSceneWindow extends LitElement {
     this.timeMsg = null;
     this.pick = { lamp: l.lamp, lane, i: r.index };
     this.edit(r.set, l.lamp, this.pointPreview(r.set, s.id, l, lane, r.index));
+    if (!this.view) this.frozen = null; // an automatic axis frames the points at their new times
     if (r.status === "reordered") this.notify(t("Moved to {time}; the points are in order again.", { time: label }));
   }
 
@@ -1650,7 +1678,8 @@ export class YaacSceneWindow extends LitElement {
             apply(lane === "bri" ? setLaneBri(set, s.id, l.lamp, i, cur.bri) : c ? setLaneColour(set, s.id, l.lamp, i, c) : set);
           }}>${t("Use the lamp's current state")}</button>
         <span style="flex:1"></span>
-        <button type="button" class="danger" ?disabled=${!canRemove} @click=${() => this.removePoint(s, l, lane, i)}>${t("Remove point")}</button>
+        <button type="button" class="danger ${canRemove ? "" : "dim"}" aria-disabled=${canRemove ? "false" : "true"} title=${canRemove ? "" : t("This point cannot be removed: a lamp curve needs at least 2 points.")}
+          @click=${() => (canRemove ? this.removePoint(s, l, lane, i) : this.notify(t("This point cannot be removed: a lamp curve needs at least 2 points."), false))}>${t("Remove point")}</button>
       </div>
       ${lane === "bri"
         ? html`<div class="row">

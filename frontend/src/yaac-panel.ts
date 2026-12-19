@@ -348,6 +348,7 @@ export class YaacPanel extends LitElement {
       .trend yaac-trend { flex: 1; min-height: 0; padding: 0 8px 4px; }
       :host([layout="phone"]) .trend yaac-trend { padding-bottom: 10px; }
       .chip.forces { color: #fff; background: var(--yaac-force); cursor: pointer; }
+      :host([layout="phone"]) .trend-bar { flex-wrap: wrap; overflow-x: visible; white-space: normal; row-gap: 4px; }
       .chip.forces:hover { filter: brightness(1.1); }
       .main.online { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-ok) 55%, transparent); }
       .main { display: flex; flex: 1; min-height: 0; position: relative; overflow: hidden; }
@@ -533,7 +534,7 @@ export class YaacPanel extends LitElement {
       .nav.drawer { left: 0; padding-left: calc(6px + var(--yaac-sal)); animation: from-left 0.18s ease-out; }
       yaac-library.drawer { right: 0; border-left: 1px solid var(--yaac-border); padding-right: var(--yaac-sar); animation: from-right 0.18s ease-out; }
       /* phone: the block library is a bottom sheet that leaves most of the canvas visible */
-      :host([layout="phone"]) yaac-library.drawer { top: auto; left: 0; right: 0; width: auto; max-height: 55%; padding-right: 0;
+      :host([layout="phone"]) yaac-library.drawer { top: auto; left: 0; right: 0; width: auto; height: 55%; padding-right: 0;
         border-left: 0; border-top: 1px solid var(--yaac-border); border-radius: 14px 14px 0 0; animation: from-bottom 0.18s ease-out; }
       @keyframes from-bottom { from { transform: translateY(100%); } }
       @keyframes from-left { from { transform: translateX(-100%); } }
@@ -1928,8 +1929,14 @@ export class YaacPanel extends LitElement {
     const out: Record<string, string> = {};
     for (const k of keys) {
       const [id] = k.split(".");
-      const ent = ed?.model.block(id)?.params.entity_id;
-      out[k] = typeof ent === "string" && ent ? `${k} (${ent})` : k;
+      const b = ed?.model.block(id);
+      const ent = b?.params.entity_id;
+      // a readable name first (entity name, block note, block type title), the technical id behind it
+      const friendly = typeof ent === "string" && ent ? this.hass?.states?.[ent]?.attributes?.friendly_name : undefined;
+      const note = b?.comment?.split("\n")[0].trim();
+      const title = b ? ed?.model.catalog.get(b.type)?.title : undefined;
+      const name = (typeof friendly === "string" && friendly) || note || title;
+      out[k] = name ? `${name} (${k})` : typeof ent === "string" && ent ? `${k} (${ent})` : k;
     }
     return out;
   }
@@ -2865,14 +2872,14 @@ export class YaacPanel extends LitElement {
   /** True while the floating selection bar is on screen (same conditions as renderSelectionBar). */
   private selectionBarVisible(): boolean {
     const ed = this.editor;
-    if (!ed || ed.quickAdd || !this.selectionBarOn()) return false;
+    if (!ed || ed.quickAdd || !this.selectionBarOn() || this.libSheetOpen()) return false;
     return selectionBarActions({ editable: true, blocks: ed.selection.size, wires: ed.wireSelection.size, sheets: ed.sheets.length }).length > 0;
   }
 
   /** Floating toolbar over the sheet tabs: edit, duplicate, move, delete for the selected blocks or wires. */
   private renderSelectionBar() {
     const ed = this.editor;
-    if (!ed || ed.quickAdd || !this.selectionBarOn()) return "";
+    if (!ed || ed.quickAdd || !this.selectionBarOn() || this.libSheetOpen()) return "";
     const acts = selectionBarActions({ editable: true, blocks: ed.selection.size, wires: ed.wireSelection.size, sheets: ed.sheets.length });
     if (!acts.length) return "";
     const run = (a: SelectionAction) => {
@@ -2926,6 +2933,11 @@ export class YaacPanel extends LitElement {
   private async setSheetOn(id: string, on: boolean): Promise<void> {
     const ed = this.editor;
     if (!ed || this.typeEdit || this.revView) return;
+  /** The block library sheet is open: the selection bar would sit on top of it and shift it, so it waits. */
+  private libSheetOpen(): boolean {
+    return this.layout.drawers && this.libDrawer;
+  }
+
     if (this.sim || this.backtest || this.starting)
       return this.notify(t("Not during a simulation or backtest: stop it first"), "error");
     if (!this.live) {

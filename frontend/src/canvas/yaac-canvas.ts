@@ -327,7 +327,7 @@ export class YaacCanvas extends LitElement {
     .force-pop input { width: 70px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--yaac-border);
       background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
     .force-pop input.error { border-color: var(--yaac-error); }
-    .quick-add { position: absolute; z-index: 3; width: 240px; padding: 6px; border-radius: 10px;
+    .quick-add { box-sizing: border-box; max-width: calc(100% - 8px); position: absolute; z-index: 3; width: 240px; padding: 6px; border-radius: 10px;
       background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border);
       font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
     .quick-add input { box-sizing: border-box; width: 100%; padding: 5px 8px; margin-bottom: 4px; border-radius: 6px;
@@ -341,7 +341,8 @@ export class YaacCanvas extends LitElement {
     .qa-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
     .qa-item.sel { background: var(--yaac-surface-hover); }
     .qa-item b { min-width: 26px; padding: 2px 4px; border-radius: 4px; color: #fff; font-size: 10px; text-align: center; }
-    .qa-item span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .qa-item span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .qa-item b, .qa-item small { flex: none; }
     .qa-item small { color: var(--yaac-muted); }
     .qa-none { padding: 4px 6px; color: var(--yaac-muted); }
     .empty b { display: block; color: var(--yaac-text); font-size: 16px; margin-bottom: 4px; }
@@ -1212,8 +1213,8 @@ export class YaacCanvas extends LitElement {
               @click=${() => add(e)} @pointerenter=${() => (this.qaIndex = i)}>
               <b style="background:${e.color}">${badge(e)}</b><span>${e.title}</span><small>${e.type}</small></div>`)
         : html`<div class="qa-none">${this.qaText.trim()
-            ? t("No block for {type} matches “{text}”", { type, text: this.qaText.trim() })
-            : t("No block takes {type}", { type })}</div>`}
+            ? t("No block matches “{text}” here", { text: this.qaText.trim() })
+            : t("No block fits this output")}</div>`}
     </div>`;
   }
 

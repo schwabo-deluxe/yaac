@@ -9,7 +9,9 @@
     html, body { margin: 0; height: 100%; }
     yaac-panel { height: 100vh; }
     #fps { position: fixed; right: 8px; bottom: 8px; font: 12px monospace; background: #0008; color: #fff;
-      padding: 2px 6px; border-radius: 3px; pointer-events: none; }
+      padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 1; }
+    /* dev meter only: hidden on phones / touch (it overlapped the sheet tabs); still updated for dev/perf.py */
+    @media (max-width: 900px), (pointer: coarse) { #fps { display: none; } }
   </style>
 </head>
 <body>

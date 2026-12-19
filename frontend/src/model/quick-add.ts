@@ -2,6 +2,7 @@
 
 import { GRID, inputsOf, ports, RASTER, type XY } from "./geometry";
 import { FRAME, NOTE } from "./geometry";
+import { fold, matchesSearch } from "./search-keys";
 import { compatible } from "./wiring";
 import type { BlockData, CatalogEntry, PortType } from "./types";
 
@@ -18,12 +19,12 @@ export function firstInput(entry: CatalogEntry, params: BlockData["params"], typ
  * hits at the start of the type or title first, then the rest in catalog order.
  */
 export function quickMatches(catalog: CatalogEntry[], type: PortType, filter: string): CatalogEntry[] {
-  const f = filter.trim().toLowerCase();
+  const f = fold(filter.trim());
   const rank = (e: CatalogEntry) => {
     if (!f) return 0;
-    if (e.type.toLowerCase().startsWith(f) || e.symbol.toLowerCase() === f) return 0;
-    if (e.title.toLowerCase().startsWith(f)) return 1;
-    return `${e.type} ${e.symbol} ${e.title} ${e.desc}`.toLowerCase().includes(f) ? 2 : 3;
+    if (fold(e.type).startsWith(f) || fold(e.symbol) === f) return 0;
+    if (fold(e.title).startsWith(f)) return 1;
+    return matchesSearch(e, f) ? 2 : 3;
   };
   return catalog
     .filter((e) => e.type !== NOTE && e.type !== FRAME && firstInput(e, e.params, type) !== undefined)
