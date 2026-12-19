@@ -57,7 +57,7 @@ Test before you write: run a plan over the recorder history (**Backtest**) or in
 **Block library** (about 150 block types, each with a manual page via `?` in its properties)
 - Logic, comparison, math, conversion and selection: `AND`, `RS`, `GT`, `ADD`, `SEL`, `INTERP`, `DEWPOINT`, ...
 - Timers and time: `TON`, `TOF`, `TP`, `TAPS`, `SEQ`, `SCHEDULE`, `SUN`, `CLOCK`, `TIME_WINDOW`.
-- Control: `PID`, `PWM`, `HYST`, `RAMP`, `PT1`, `PREHEAT`, `HVAC_MODE`, `HAND_OVERRIDE`, learning blocks (`SETPOINT_LEARN`, `SHADE_LEARN`).
+- Control: `PID`, `PWM`, `HYST`, `RAMP`, `PT1`, `PREHEAT`, `HEAT_BOOST`, `HVAC_MODE`, `HAND_OVERRIDE`, learning blocks (`SETPOINT_LEARN`, `SHADE_LEARN`).
 - Inputs/outputs: entities, climate, lights (`LIGHT_CTRL`, `COLOR`, `RGBWW`), covers, any action (`OUT_DATA`), questions to your phone (`ASK`), weather and PV forecasts (`FORECAST`).
 - Network: HTTP, MQTT, UDP, TCP, WebSocket, webhooks, pollers and Modbus (`NET_*`).
 - Random blocks for presence simulation, Python code (`PY`).

@@ -27,6 +27,7 @@ from . import (  # noqa: F401
     energy_thermal_id,
     energy_thermal_plan,
     facade,
+    heat_boost,
     house,
     hvac_mode,
     inout,

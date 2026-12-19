@@ -26,6 +26,8 @@ class Pid(Block):
     - TRACK (>= 0, unwired = -1): the duty that is really delivered (e.g. PWM ``TRACK``).
       Back-calculation pulls the I part by ``(TRACK - u) / Tt`` per second, ``Tt`` =
       ``track_ti`` (0 = TI / 2). Unwired TRACK = clamping only.
+    - HOLD: the I part keeps its value (no integration, no tracking), e.g. while HEAT_BOOST
+      doses the heat of a setpoint step; P and D go on.
     - ``i_rate_pct_h`` (> 0): the error-driven I part changes by at most this many % per hour.
     - ``deadband_k`` (> 0): errors within +-deadband_k count as 0 (soft: only the part beyond
       it counts, so the output stays continuous).
@@ -48,6 +50,7 @@ class Pid(Block):
         "MAN": B,
         "MAN_VAL": R,
         "TRACK": R,
+        "HOLD": B,
     }
     outputs = {"OUT": R}
     input_defaults = {
@@ -57,6 +60,7 @@ class Pid(Block):
         "OUT_MIN": 0.0,
         "OUT_MAX": 100.0,
         "TRACK": -1.0,
+        "HOLD": False,
     }
     params = {
         "reverse": False,
@@ -108,7 +112,7 @@ class Pid(Block):
             return {"OUT": out}
 
         i_new = self.i
-        if ti > 0 and self.e_prev is not None:
+        if ti > 0 and self.e_prev is not None and not inp["HOLD"]:
             inc = kp * self.e_prev * dt / ti
             rate = float(self.p["i_rate_pct_h"])
             if rate > 0:

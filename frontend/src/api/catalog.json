@@ -7305,6 +7305,155 @@
   }
  },
  {
+  "type": "HEAT_BOOST",
+  "category": "control",
+  "symbol": "BST",
+  "color": "#f44336",
+  "retain": true,
+  "doc": "Boost after a setpoint step: a block of valve-open minutes from the room model.",
+  "title": "Heating boost after a setpoint step",
+  "desc": "Sits between the PID and the valve. When the setpoint rises while the room is at least min_delta_k below it, the valve is forced to `level` for a time sized from the room model (THERMAL_ID MODEL): share x 60 x tau / k_h x rise / (1 - duty before the step), at most max_min. HOLD freezes the I part of the PID meanwhile. INHIBIT (e.g. window open) aborts and suppresses it. Without a valid model there is no boost unless min_per_k > 0.",
+  "port_desc": {
+   "IN": "Valve duty from the regulator (%), passed on when no boost runs",
+   "SP": "Setpoint (°C)",
+   "T_ROOM": "Room temperature (°C)",
+   "MODEL": "THERMAL_ID MODEL (tau, k_h, tau_floor, ok); not ok or unwired: fallback min_per_k, 0 = no boost",
+   "INHIBIT": "true = abort the boost and do not start one (e.g. window open); also for inhibit_after_s afterwards",
+   "EN": "false = off (like INHIBIT)",
+   "OUT": "Valve: max(IN, level) while boosting, else IN",
+   "ACTIVE": "A boost is running",
+   "HOLD": "Wire to PID HOLD: true while boosting and while the floor still gives the heat off",
+   "REMAIN": "Minutes of boost left",
+   "Y": "Planned length of the last boost in minutes",
+   "share": "Part (0..1) of the heat for the rise that is given at once",
+   "max_min": "Longest boost in minutes",
+   "min_min": "No boost shorter than this (minutes)",
+   "min_delta_k": "The room must be at least this far below SP (K)",
+   "step_k": "Setpoint rise that counts as a step (K)",
+   "level": "Valve level of the boost (%)",
+   "min_per_k": "Valve minutes per K when there is no valid model (0 = no boost then)",
+   "settle_h": "HOLD / credit time after a boost in hours (0 = 2 x floor lag)",
+   "inhibit_after_s": "No boost this long (s) after INHIBIT / EN false"
+  },
+  "i18n": {
+   "de": {
+    "title": "Heiz-Boost nach Sollwertsprung",
+    "desc": "Sitzt zwischen PID und Ventil. Steigt der Sollwert, während der Raum mindestens min_delta_k darunter liegt, wird das Ventil für eine aus dem Raummodell (THERMAL_ID MODEL) bemessene Zeit auf `level` gezwungen: share x 60 x tau / k_h x Anstieg / (1 - Stellgrad vor dem Sprung), höchstens max_min. HOLD friert dabei den I-Anteil des PID ein. INHIBIT (z. B. Fenster offen) bricht ab und unterdrückt. Ohne gültiges Modell kein Boost, außer min_per_k > 0.",
+    "port_desc": {
+     "IN": "Ventil-Stellgrad vom Regler (%), durchgereicht, wenn kein Boost läuft",
+     "SP": "Sollwert (°C)",
+     "T_ROOM": "Raumtemperatur (°C)",
+     "MODEL": "THERMAL_ID MODEL (tau, k_h, tau_floor, ok); nicht ok oder unverbunden: Ersatz min_per_k, 0 = kein Boost",
+     "INHIBIT": "wahr = Boost abbrechen und keinen starten (z. B. Fenster offen); danach noch inhibit_after_s",
+     "EN": "falsch = aus (wie INHIBIT)",
+     "OUT": "Ventil: max(IN, level) während des Boosts, sonst IN",
+     "ACTIVE": "Ein Boost läuft",
+     "HOLD": "An PID HOLD verbinden: wahr während des Boosts und solange der Boden noch Wärme abgibt",
+     "REMAIN": "Verbleibende Boost-Minuten",
+     "Y": "Geplante Dauer des letzten Boosts in Minuten",
+     "share": "Anteil (0..1) der Wärme für den Anstieg, der sofort gegeben wird",
+     "max_min": "Längster Boost in Minuten",
+     "min_min": "Kein Boost kürzer als dies (Minuten)",
+     "min_delta_k": "Der Raum muss mindestens so weit unter SP liegen (K)",
+     "step_k": "Sollwertanstieg, der als Sprung zählt (K)",
+     "level": "Ventilstufe des Boosts (%)",
+     "min_per_k": "Ventilminuten je K ohne gültiges Modell (0 = dann kein Boost)",
+     "settle_h": "HOLD- / Gutschrift-Zeit nach einem Boost in Stunden (0 = 2 x Bodenverzögerung)",
+     "inhibit_after_s": "Solange (s) nach INHIBIT / EN falsch kein Boost"
+    }
+   }
+  },
+  "inputs": {
+   "IN": "REAL",
+   "SP": "REAL",
+   "T_ROOM": "REAL",
+   "MODEL": "DATA",
+   "INHIBIT": "BOOL",
+   "EN": "BOOL"
+  },
+  "outputs": {
+   "OUT": "REAL",
+   "ACTIVE": "BOOL",
+   "HOLD": "BOOL",
+   "REMAIN": "REAL",
+   "Y": "REAL"
+  },
+  "params": {
+   "share": 0.5,
+   "max_min": 90.0,
+   "min_min": 10.0,
+   "min_delta_k": 0.3,
+   "step_k": 0.2,
+   "level": 100.0,
+   "min_per_k": 0.0,
+   "settle_h": 0.0,
+   "inhibit_after_s": 900.0
+  },
+  "input_defaults": {
+   "INHIBIT": false,
+   "EN": true
+  },
+  "meta": {
+   "REMAIN": {
+    "unit": "min"
+   },
+   "Y": {
+    "unit": "min"
+   },
+   "share": {
+    "min": 0,
+    "max": 1,
+    "desc": "part of the heat for the rise given at once"
+   },
+   "max_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "longest boost"
+   },
+   "min_min": {
+    "unit": "min",
+    "min": 0,
+    "desc": "no boost shorter than this"
+   },
+   "min_delta_k": {
+    "unit": "K",
+    "min": 0,
+    "desc": "room at least this far below SP"
+   },
+   "step_k": {
+    "unit": "K",
+    "min": 0.01,
+    "desc": "setpoint rise that counts as a step"
+   },
+   "level": {
+    "unit": "%",
+    "min": 0,
+    "max": 100,
+    "desc": "valve level of the boost"
+   },
+   "min_per_k": {
+    "unit": "min",
+    "min": 0,
+    "desc": "valve minutes per K without a valid model (0 = no boost then)"
+   },
+   "settle_h": {
+    "unit": "h",
+    "min": 0,
+    "desc": "HOLD / credit after a boost; 0 = 2 x floor lag"
+   },
+   "inhibit_after_s": {
+    "unit": "s",
+    "min": 0,
+    "desc": "no boost this long after INHIBIT"
+   }
+  },
+  "bundles": {
+   "in": [
+    "MODEL"
+   ]
+  }
+ },
+ {
   "type": "HOUSE_IN",
   "category": "io",
   "symbol": "HIN",
@@ -12017,6 +12166,7 @@
    "MAN": "Manual mode: output = MAN_VAL",
    "MAN_VAL": "Output value in manual mode",
    "TRACK": "Duty really delivered (≥ 0, e.g. PWM TRACK): back-calculation anti-windup; unwired (−1) = off",
+   "HOLD": "Hold the I part (true = integrator frozen, e.g. from HEAT_BOOST HOLD); P and D go on",
    "OUT": "Manipulated variable",
    "reverse": "Reverse action (e.g. cooling: output rises when PV is above SP)",
    "cycle_s": "Calculation interval in seconds",
@@ -12039,6 +12189,7 @@
      "MAN": "Handbetrieb: Ausgang = MAN_VAL",
      "MAN_VAL": "Stellwert im Handbetrieb",
      "TRACK": "Wirklich gelieferter Tastgrad (≥ 0, z. B. PWM TRACK): Anti-Windup durch Rückrechnung; unverbunden (−1) = aus",
+     "HOLD": "I-Anteil halten (wahr = Integrator eingefroren, z. B. von HEAT_BOOST HOLD); P und D laufen weiter",
      "OUT": "Stellgröße",
      "reverse": "Wirkrichtung umkehren (z. B. Kühlen: Ausgang steigt, wenn PV über SP)",
      "cycle_s": "Rechentakt in Sekunden",
@@ -12058,7 +12209,8 @@
    "OUT_MAX": "REAL",
    "MAN": "BOOL",
    "MAN_VAL": "REAL",
-   "TRACK": "REAL"
+   "TRACK": "REAL",
+   "HOLD": "BOOL"
   },
   "outputs": {
    "OUT": "REAL"
@@ -12076,7 +12228,8 @@
    "TD": 0.0,
    "OUT_MIN": 0.0,
    "OUT_MAX": 100.0,
-   "TRACK": -1.0
+   "TRACK": -1.0,
+   "HOLD": false
   },
   "meta": {
    "TI": {

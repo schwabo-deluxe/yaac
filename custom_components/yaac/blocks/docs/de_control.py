@@ -606,7 +606,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Sprungversuch",
-                "text": "Ein Sprungversuch misst die Antwort des Raums auf einen bekannten Ventilsprung. Eine steigende Flanke an STEP fordert ihn an (EN muss an sein). Zusätzlich fordert der Baustein einmal selbst an (`step_auto`, Standard an): wird EN wahr (erster Start oder aus nach an), stellt er dieselbe Anforderung ohne STEP-Flanke, sodass die erste ruhige Nacht nach der Aktivierung genutzt wird. Die Startzeit stellt man mit `step_start` (HH:MM, z. B. später für ein Schlafzimmer) und `step_window_h` ein. Die automatische Anforderung gilt nur für das kommende Nachtfenster: findet sich dort kein ruhiger Start, wird sie verworfen (STATUS `step` zeigt `auto: true`, Ergebnis `timeout`); eine manuelle Anforderung wartet dagegen bis zu `step_request_d` Tage. Das Merkzeichen wird gespeichert, ein Neustart von Plan oder Home Assistant fordert also nicht erneut an; EN aus und wieder an ist eine neue Aktivierung. Ein gespeicherter Zustand einer älteren Version ohne das Merkzeichen fordert beim ersten Start nicht erneut an.",
+                "text": "Ein Sprungversuch misst die Antwort des Raums auf einen bekannten Ventilsprung. Ein wahrer STEP fordert ihn an (EN muss an sein): eine steigende Flanke oder ein STEP, der beim Planstart schon wahr ist (ein angelassener Eingabeschalter). Die Anforderung wird mit ihrem Zeitpunkt gespeichert: ein Neustart von Plan oder Home Assistant behält sie, ein durch einen Neustart abgebrochener Test (STATUS `step` Grund `restart`) wird im nächsten Nachtfenster wiederholt, und sie verfällt nach `step_request_d` Tagen ab dem Moment, in dem STEP wahr wurde. Nur ein beendeter Test (fertig, aus anderem Grund abgebrochen oder Timeout) verbraucht die Anforderung: für einen neuen Test muss STEP falsch und wieder wahr werden. Ein gespeicherter Zustand einer älteren Version ohne Anforderungszeit fordert beim ersten Start erneut an, wenn STEP wahr ist. Zusätzlich fordert der Baustein einmal selbst an (`step_auto`, Standard an): wird EN wahr (erster Start oder aus nach an), stellt er dieselbe Anforderung ohne STEP-Flanke, sodass die erste ruhige Nacht nach der Aktivierung genutzt wird. Die Startzeit stellt man mit `step_start` (HH:MM, z. B. später für ein Schlafzimmer) und `step_window_h` ein. Die automatische Anforderung gilt nur für das kommende Nachtfenster: findet sich dort kein ruhiger Start, wird sie verworfen (STATUS `step` zeigt `auto: true`, Ergebnis `timeout`); eine manuelle Anforderung wartet dagegen bis zu `step_request_d` Tage. Das Merkzeichen wird gespeichert, ein Neustart von Plan oder Home Assistant fordert also nicht erneut an; EN aus und wieder an ist eine neue Aktivierung. Ein gespeicherter Zustand einer älteren Version ohne das Merkzeichen fordert beim ersten Start nicht erneut an.",
                 "sub": [
                     {
                         "title": "Ablauf",
@@ -764,7 +764,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 "table": {
                     "head": ["Uhrzeit", "Ereignis", "state", "VALVE_OUT", "STEP_ACTIVE"],
                     "rows": [
-                        ["18:00", "steigende Flanke an STEP", "wait", "= VALVE", "falsch"],
+                        ["18:00", "STEP wahr", "wait", "= VALVE", "falsch"],
                         [
                             "00:00",
                             "erste Viertelstunde im Fenster mit ruhigem Raum",
@@ -800,6 +800,10 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "- Begrenzung: der I-Anteil stoppt an den Ausgangsgrenzen. Er wird eingefroren, solange er den Ausgang weiter in eine Grenze schieben würde.\n- Rückrechnung: ist TRACK verdrahtet (das tatsächlich gelieferte Tastverhältnis, zum Beispiel PWM TRACK über eine verzögerte Leitung), wird der I-Anteil mit (TRACK − u) / Tt pro Sekunde zu diesem Wert gezogen. Tt = `track_ti`; 0 = TI / 2; ein kürzeres Tt zieht schneller. So zieht ein gesperrtes Ventil oder ein begrenzter Aktor den I-Anteil nicht auf. TRACK wird nur genutzt, wenn es ≥ 0 ist; unverdrahtet (−1) = aus, nur Begrenzung.",
             },
             {
+                "title": "HOLD",
+                "text": "Mit HOLD wahr behält der I-Anteil seinen Wert (keine Integration, keine Rückrechnung); P und D laufen weiter. [[HEAT_BOOST]] nutzt das, während er die Wärme eines Sollwertsprungs dosiert. Unverbunden = falsch.",
+            },
+            {
                 "title": "Handbetrieb",
                 "text": "Mit MAN wahr ist der Ausgang MAN_VAL (auf OUT_MIN … OUT_MAX begrenzt). Der I-Anteil folgt so, dass der Ausgang gleich bleibt, das Zurückschalten auf Automatik ist also stoßfrei.",
             },
@@ -827,9 +831,52 @@ DOCS: dict[str, dict[str, Any]] = {
                 },
             },
         ],
-        "invalid": "OUT_MIN über OUT_MAX macht OUT ungültig. KP, TI, TD, OUT_MIN, OUT_MAX und TRACK haben Standardwerte, solange sie unverdrahtet sind (KP 1, TI 0, TD 0, 0, 100, TRACK −1).",
+        "invalid": "OUT_MIN über OUT_MAX macht OUT ungültig. KP, TI, TD, OUT_MIN, OUT_MAX, TRACK und HOLD haben Standardwerte, solange sie unverdrahtet sind (KP 1, TI 0, TD 0, 0, 100, TRACK −1, HOLD falsch).",
         "start": "I-Anteil, D-Anteil und der letzte Fehler werden gespeichert: nach einem Neustart macht der Regler dort weiter, wo er war.",
         "see": ["PWM", "HYST"],
+    },
+    "HEAT_BOOST": {
+        "description": "Der Heiz-Boost öffnet das Ventil für eine Weile, wenn der Sollwert steigt und der Raum deutlich kälter ist. Er sitzt zwischen **PID** und Ventil (oder PWM): **IN** ist der Stellgrad des Reglers, **OUT** ist IN oder während des Boosts `level` (100 %). Die Dauer kommt aus dem Raummodell, so bekommt eine träge Fußbodenheizung die Wärme des Sprungs sofort, statt auf den I-Anteil zu warten. **HOLD** geht an den HOLD-Eingang des PID und hält dessen I-Anteil in der Zeit vom Aufziehen ab.",
+        "function": [
+            {
+                "title": "Start",
+                "text": "- Ein Anstieg von SP um mindestens `step_k` ist ein Sprung. Langsame Rampen summieren sich, bis sie `step_k` erreichen.\n- Der Boost startet, wenn der Raum mindestens `min_delta_k` unter dem neuen SP liegt, EN wahr ist, INHIBIT seit `inhibit_after_s` falsch ist und die berechnete Dauer mindestens `min_min` beträgt (skaliert mit dem freien Ventilbereich).\n- Ein zweiter Anstieg während eines Boosts addiert seine Wärme zum laufenden (weiter innerhalb `max_min`).",
+            },
+            {
+                "title": "Dauer",
+                "text": "- rate = 60 · tau / k_h in Ventilminuten je K, aus dem Ausgang MODEL von [[THERMAL_ID]] (`ok` wahr). Beispiel: tau 60 h, k_h 17 K ergibt 212 min/K.\n- Dosis = `share` · rate · Defizit (SP − T_ROOM). Nur was über den Stellgrad vor dem Sprung (u0, er deckt die Verluste) hinausgeht, zählt.\n- Y = `share` · rate · Defizit / (1 − u0) Minuten bei 100 %; bei kleinerem `level` verteilen sich die Ventilminuten auf (level − u0). Y ist auf `max_min` begrenzt und an **Y** zu sehen, **REMAIN** zählt herunter.\n- u0 ist IN beim Start, höchstens 50 %. Was ein früherer Boost gegeben hat, wird gutgeschrieben, bis der Raum es zeigt (`settle_h`).",
+            },
+            {
+                "title": "Ende",
+                "text": "Der Boost endet, wenn die Dosis geliefert ist, wenn der Raum innerhalb 0,1 K von SP ist, nach `max_min` oder bei INHIBIT / EN falsch (sofort, OUT = IN). Ein Sollwert, der von einer Fensterabsenkung zurückkommt, ist kein Sprung.",
+            },
+            {
+                "title": "HOLD",
+                "text": "HOLD ist während des Boosts und danach `settle_h` lang wahr (0 = doppelte Bodenverzögerung des Modells), weil der Boden die Wärme noch abgibt. Es endet früher, wenn der Raum innerhalb 0,1 K von SP ist. An HOLD des PID verbinden.",
+            },
+            {
+                "title": "Ohne Modell",
+                "text": "Ist MODEL nicht verbunden oder nicht `ok`, ist das sichere Verhalten: kein Boost. Mit `min_per_k` über 0 ersetzt diese Rate (Ventilminuten je K) das Modell.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Sollwert 20 auf 21 °C",
+                "text": "Raum 20 °C, Reglerstellgrad 10 %, Modell tau 60 h, k_h 17 K (rate 212 min/K), share 0,5, max_min 120:",
+                "table": {
+                    "head": ["Ereignis", "OUT", "ACTIVE", "HOLD", "Y [min]"],
+                    "rows": [
+                        ["vorher", "10", "falsch", "falsch", "0"],
+                        ["SP wird 21", "100", "wahr", "wahr", "118"],
+                        ["nach 118 min", "10", "falsch", "wahr", "118"],
+                        ["Abklingzeit vorbei", "10", "falsch", "falsch", "118"],
+                    ],
+                },
+            }
+        ],
+        "invalid": "IN, SP oder T_ROOM ungültig: kein Boost, OUT folgt IN (ungültiges IN ergibt ungültiges OUT). Ein fehlendes oder nicht ok MODEL bedeutet keinen Boost (siehe oben).",
+        "start": "Der Zustand (Bezugs-Sollwert, laufender Boost, Gutschrift, HOLD-Zeit) wird gespeichert: nach einem Neustart läuft ein laufender Boost weiter.",
+        "see": ["PID", "THERMAL_ID", "PREHEAT", "PWM"],
     },
     "PWM": {
         "description": "Die zeitproportionale Ausgabe (Pulsweitenmodulation) macht aus einem Wert von 0 bis 100 %, zum Beispiel von einem PID, Ein/Aus-Impulse: **Q** ist **IN** % von jedem **CYCLE** an. 30 % von 20 min = 6 min an, 14 min aus. Für Fußbodenheizungs-Ventile mit Stellantrieben oder für ein Thermostat, das über Sollwertverschiebung gesteuert wird.",

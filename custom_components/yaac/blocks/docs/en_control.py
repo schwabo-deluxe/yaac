@@ -597,7 +597,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Step test",
-                "text": "A step test measures the response of the room to a known valve step. A rising edge at STEP asks for it (EN must be on). In addition the block asks once by itself (`step_auto`, default on): when EN becomes true (first start or off to on again) it makes the same request without a STEP edge, so the first quiet night after activation is used. The start time is set with `step_start` (HH:MM, for example later for a bedroom) and `step_window_h`. The automatic request is only valid for the coming night window: if no quiet start is found there it is dropped (STATUS `step` shows `auto: true`, result `timeout`), unlike a manual request which waits up to `step_request_d` days. The flag is retained, so a plan or Home Assistant restart does not request again; EN off and on again is a new activation. A state saved by an older version without the flag does not request again at the first start.",
+                "text": "A step test measures the response of the room to a known valve step. A STEP that is true asks for it (EN must be on): a rising edge, or STEP already true when the plan starts (an input boolean left on). The request is retained with the time it was made: a plan or Home Assistant restart keeps it, a test aborted by a restart (STATUS `step` reason `restart`) is tried again in the next night window, and it expires after `step_request_d` days counted from when STEP became true. Only a test that ended (done, or aborted for another reason, or timeout) uses the request up: STEP must go false and true again for a new test. A state saved by an older version without the request time asks again at the first start when STEP is true. In addition the block asks once by itself (`step_auto`, default on): when EN becomes true (first start or off to on again) it makes the same request without a STEP edge, so the first quiet night after activation is used. The start time is set with `step_start` (HH:MM, for example later for a bedroom) and `step_window_h`. The automatic request is only valid for the coming night window: if no quiet start is found there it is dropped (STATUS `step` shows `auto: true`, result `timeout`), unlike a manual request which waits up to `step_request_d` days. The flag is retained, so a plan or Home Assistant restart does not request again; EN off and on again is a new activation. A state saved by an older version without the flag does not request again at the first start.",
                 "sub": [
                     {
                         "title": "Sequence",
@@ -755,7 +755,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 "table": {
                     "head": ["Time", "Event", "state", "VALVE_OUT", "STEP_ACTIVE"],
                     "rows": [
-                        ["18:00", "rising edge at STEP", "wait", "= VALVE", "false"],
+                        ["18:00", "STEP true", "wait", "= VALVE", "false"],
                         [
                             "00:00",
                             "first quarter in the window with a quiet room",
@@ -791,6 +791,10 @@ DOCS: dict[str, dict[str, Any]] = {
                 "text": "- Clamping: the I part stops at the output limits. It is frozen while it would push the output further into a limit.\n- Back-calculation: with TRACK wired (the duty that is really delivered, for example PWM TRACK over a delayed wire) the I part is pulled towards that value by (TRACK − u) / Tt per second. Tt = `track_ti`; 0 = TI / 2; a shorter Tt pulls faster. So a disabled valve or a limited actuator does not wind up the I part. TRACK is only used when it is ≥ 0; unwired (−1) = off, clamping only.",
             },
             {
+                "title": "HOLD",
+                "text": "With HOLD true the I part keeps its value (no integration, no back-calculation); P and D go on. [[HEAT_BOOST]] uses it while it doses the heat of a setpoint step. Unwired = false.",
+            },
+            {
                 "title": "Manual mode",
                 "text": "With MAN true the output is MAN_VAL (limited to OUT_MIN … OUT_MAX). The I part follows so that the output stays the same, so switching back to automatic is bumpless.",
             },
@@ -818,9 +822,52 @@ DOCS: dict[str, dict[str, Any]] = {
                 },
             },
         ],
-        "invalid": "OUT_MIN above OUT_MAX makes OUT invalid. KP, TI, TD, OUT_MIN, OUT_MAX and TRACK have defaults while unwired (KP 1, TI 0, TD 0, 0, 100, TRACK −1).",
+        "invalid": "OUT_MIN above OUT_MAX makes OUT invalid. KP, TI, TD, OUT_MIN, OUT_MAX, TRACK and HOLD have defaults while unwired (KP 1, TI 0, TD 0, 0, 100, TRACK −1, HOLD false).",
         "start": "The I part, the D part and the last error are retained: after a restart the controller continues where it was.",
         "see": ["PWM", "HYST"],
+    },
+    "HEAT_BOOST": {
+        "description": "The heating boost opens the valve for a while when the setpoint rises and the room is clearly colder. It sits between the **PID** and the valve (or the PWM): **IN** is the regulator's duty, **OUT** is IN, or `level` (100 %) during a boost. The length comes from the room model, so a slow floor heating gets the heat of the step at once instead of waiting for the I part. **HOLD** goes to the PID's HOLD input and keeps its I part from winding up meanwhile.",
+        "function": [
+            {
+                "title": "Start",
+                "text": "- A rise of SP by at least `step_k` is a step. Slow ramps add up until they reach `step_k`.\n- The boost starts when the room is at least `min_delta_k` below the new SP, EN is true, INHIBIT has been false for `inhibit_after_s` and the calculated length is at least `min_min` (scaled by the free valve range).\n- A second rise during a boost adds its heat to the running one (still within `max_min`).",
+            },
+            {
+                "title": "Length",
+                "text": "- rate = 60 · tau / k_h in valve minutes per K, from the MODEL output of [[THERMAL_ID]] (`ok` true). Example: tau 60 h, k_h 17 K gives 212 min/K.\n- Dose = `share` · rate · deficit (SP − T_ROOM). Only what goes beyond the duty before the step (u0, it covers the losses) counts.\n- Y = `share` · rate · deficit / (1 − u0) minutes at 100 %; at a lower `level` the valve minutes are spread over (level − u0). Y is limited to `max_min` and shown at **Y**, **REMAIN** counts down.\n- u0 is the IN at the start, at most 50 %. What an earlier boost gave is credited until the room shows it (`settle_h`).",
+            },
+            {
+                "title": "End",
+                "text": "The boost ends when the dose is delivered, when the room is within 0.1 K of SP, after `max_min`, or at INHIBIT / EN false (immediately, OUT = IN). A setpoint coming back from a window setback is no step.",
+            },
+            {
+                "title": "HOLD",
+                "text": "HOLD is true during the boost and for `settle_h` afterwards (0 = twice the floor lag of the model), because the floor still gives off the heat. It ends early when the room is within 0.1 K of SP. Wire it to HOLD of the PID.",
+            },
+            {
+                "title": "Without a model",
+                "text": "If MODEL is unwired or not `ok` the safe behaviour is no boost. With `min_per_k` above 0 that rate (valve minutes per K) replaces the model.",
+            },
+        ],
+        "example": [
+            {
+                "title": "Setpoint 20 to 21 °C",
+                "text": "Room 20 °C, regulator duty 10 %, model tau 60 h, k_h 17 K (rate 212 min/K), share 0.5, max_min 120:",
+                "table": {
+                    "head": ["Event", "OUT", "ACTIVE", "HOLD", "Y [min]"],
+                    "rows": [
+                        ["before", "10", "false", "false", "0"],
+                        ["SP becomes 21", "100", "true", "true", "118"],
+                        ["after 118 min", "10", "false", "true", "118"],
+                        ["settle time over", "10", "false", "false", "118"],
+                    ],
+                },
+            }
+        ],
+        "invalid": "IN, SP or T_ROOM invalid: no boost, OUT follows IN (invalid IN gives invalid OUT). A MODEL that is missing or not ok means no boost (see above).",
+        "start": "The state (reference setpoint, running boost, credit, HOLD time) is retained: after a restart a running boost continues.",
+        "see": ["PID", "THERMAL_ID", "PREHEAT", "PWM"],
     },
     "PWM": {
         "description": "The time-proportional output (pulse width modulation) turns a 0 to 100 % value, for example from a PID, into on/off pulses: **Q** is on for **IN** % of every **CYCLE**. 30 % of 20 min = 6 min on, 14 min off. Use it for floor-heating valves with thermal actuators or for a thermostat driven by setpoint shifting.",
