@@ -56,6 +56,7 @@ import { instanceType, isInstance, USER_PREFIX, withTypes } from "./model/block-
 import { areaAsType, impactText, replaceAreaCommand, instanceSheet, sheetAsType, typePlan } from "./model/type-edit";
 import { loadMode, nextMode, resolveTheme, storeMode, themeStyles, type ThemeMode } from "./theme";
 import { codeBlockIds, entryOf } from "./model/code-block";
+import { deleteConfirm, restoreConfirm, sheetLabel, lockLabel, ledLegend, type ConfirmText } from "./model/panel-ux";
 import { changeText, planChanges, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
 import { version } from "../../custom_components/yaac/manifest.json";
@@ -150,6 +151,10 @@ export class YaacPanel extends LitElement {
   @state() private editor?: Editor;
   @state() private message = "";
   @state() private messageKind: "ok" | "error" = "ok";
+  /** Action button of the toast (e.g. Undo). */
+  @state() private messageAction: { label: string; run: () => void } | null = null;
+  /** In-app confirm / name prompt; ``resolve`` gets the answer (false/null = cancelled). */
+  @state() private ask: { text: ConfirmText; danger: boolean; input?: string; resolve: (v: string | boolean) => void } | null = null;
   @state() private dialog: Dialog = null;
   /** An archived revision of the open plan shown read-only on the canvas. */
   @state() private revView: { info: Revision; editor: Editor; changes: PlanChanges; unsub: () => void } | null = null;
@@ -268,7 +273,9 @@ export class YaacPanel extends LitElement {
       button.primary { height: 36px; padding: 0 14px; border-radius: 10px; color: var(--yaac-accent-text);
         background: var(--yaac-accent); box-shadow: 0 1px 2px var(--yaac-shadow); }
       button.primary:hover:not(:disabled) { background: var(--yaac-accent); color: var(--yaac-accent-text); filter: brightness(1.1); }
-      .dirty { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      /* corner dot: it must not widen the Save button (the header would shift when the first edit happens) */
+      button.primary { position: relative; }
+      .dirty { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
       .select { position: relative; display: flex; align-items: center; }
       select { appearance: none; height: 36px; max-width: 260px; padding: 0 32px 0 12px; border-radius: 10px;
         border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text);
@@ -287,10 +294,26 @@ export class YaacPanel extends LitElement {
       .chip.fallback { color: var(--yaac-warn); }
       .chip.fallback .led { background: var(--yaac-warn); }
       .chip.warn { color: var(--yaac-warn); }
-      .toast { position: absolute; left: 50%; bottom: calc(20px + var(--yaac-sab)); transform: translateX(-50%); z-index: 2; max-width: 70%;
+      .toast { position: absolute; left: 50%; bottom: calc(60px + var(--yaac-sab)); transform: translateX(-50%); z-index: 2; max-width: 70%;
         padding: 10px 16px; border-radius: 12px; font-size: 13px; color: #fff; background: var(--yaac-toast);
         box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); animation: pop 0.18s ease-out; }
       .toast.error { background: #b91c1c; }
+      .toast.error, .toast { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+      .toast .toastact { margin-left: auto; height: 30px; padding: 0 12px; border-radius: 8px; font-weight: 650; color: #fff;
+        background: rgba(255, 255, 255, 0.2); }
+      .toast .toastact:hover:not(:disabled) { background: rgba(255, 255, 255, 0.32); color: #fff; }
+      .ask-scrim { z-index: 40; }
+      .askbox { position: absolute; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px));
+        box-sizing: border-box; padding: 18px 18px 14px; border-radius: 14px; background: var(--yaac-surface); color: var(--yaac-text);
+        border: 1px solid var(--yaac-border); box-shadow: 0 16px 48px var(--yaac-shadow); }
+      .askbox h3 { margin: 0 0 8px; font-size: 16px; }
+      .askbox p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.45; color: var(--yaac-muted); }
+      .askbox input { box-sizing: border-box; width: 100%; height: 38px; margin: 0 0 14px; padding: 0 10px; border-radius: 8px;
+        border: 1px solid var(--yaac-border); background: var(--yaac-surface-2); color: var(--yaac-text); font: 14px var(--yaac-font); }
+      .askbtns { display: flex; justify-content: flex-end; gap: 8px; }
+      .askbtns button { height: 38px; padding: 0 16px; border: 1px solid var(--yaac-border); }
+      .askbtns button.primary { border-color: transparent; }
+      .askbtns button.danger { color: #fff; background: #b91c1c; border-color: transparent; }
       @keyframes pop { from { opacity: 0; transform: translate(-50%, 8px); } }
       .mode { display: flex; padding: 3px; border-radius: 11px; background: var(--yaac-surface-2); }
       .mode button { height: 30px; padding: 0 12px; }
@@ -320,8 +343,8 @@ export class YaacPanel extends LitElement {
       .trend-bar select { font-size: 12px; padding: 1px 2px; }
       .trend-bar .muted { color: var(--yaac-muted); }
       .trend yaac-trend { flex: 1; min-height: 0; padding: 0 8px 4px; }
-      .chip.forces { color: #fff; background: var(--yaac-force); cursor: pointer; }
       :host([layout="phone"]) .trend yaac-trend { padding-bottom: 10px; }
+      .chip.forces { color: #fff; background: var(--yaac-force); cursor: pointer; }
       .chip.forces:hover { filter: brightness(1.1); }
       .main.online { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--yaac-ok) 55%, transparent); }
       .main { display: flex; flex: 1; min-height: 0; position: relative; overflow: hidden; }
@@ -341,7 +364,7 @@ export class YaacPanel extends LitElement {
       .logpop header { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--yaac-surface);
         border-bottom: 1px solid var(--yaac-border); font-weight: 700; font-size: 13px; }
       .logpop header .sp { flex: 1; }
-      .logpop header button { height: 26px; padding: 0 10px; font-size: 12px; }
+      .logpop header button { height: 26px; padding: 0 10px; font-size: 12px; flex: none; white-space: nowrap; }
       .logitem { padding: 8px 12px; border-bottom: 1px solid var(--yaac-border); cursor: pointer; }
       .logitem:hover { background: var(--yaac-surface-2); }
       .logitem.new { box-shadow: inset 3px 0 0 var(--yaac-accent); }
@@ -419,6 +442,9 @@ export class YaacPanel extends LitElement {
         border: 1px solid transparent; background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
       .navsearch input:focus { border-color: var(--yaac-accent); background: var(--yaac-surface); }
       .navnone { padding: 8px; color: var(--yaac-muted); }
+      .ledlegend { flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 11.5px; color: var(--yaac-muted);
+        border-top: 1px solid var(--yaac-border); }
+      .ledlegend .led:not(:first-child) { margin-left: 8px; }
       .nav details.drop > summary, .nav .newgroup.drop { outline: 2px dashed var(--yaac-accent); outline-offset: -2px; border-radius: 6px;
         background: color-mix(in srgb, var(--yaac-accent) 10%, transparent); }
       .nav .plan.dragging { opacity: 0.45; }
@@ -514,9 +540,26 @@ export class YaacPanel extends LitElement {
       :host([layout="phone"]) .sim-bar { gap: 2px; padding: 4px 6px; }
       :host([layout="phone"]) .trend { min-height: 140px; }
       :host([layout="phone"]) .toast { max-width: 90%; }
+      /* phone: log panel header on two rows (tabs + close, then the actions side by side, never overlapping) */
+      :host([layout="phone"]) .logpop header { display: grid; grid-template-columns: 1fr 1fr 44px; align-items: center; }
+      :host([layout="phone"]) .logpop header .sp { display: none; }
+      :host([layout="phone"]) .logpop header .tabs { grid-column: 1 / 3; min-width: 0; }
+      :host([layout="phone"]) .logpop header > button:last-child { order: 1; }
+      :host([layout="phone"]) .logpop header > button:not(:last-child) { order: 2; }
+      :host([layout="phone"]) .logpop header .tabs button { padding: 0 8px; }
       :host([drawers]) .tabs { padding-left: calc(8px + var(--yaac-sal)); }
       @media (pointer: coarse) {
-        select, input { font-size: 16px; }
+        /* hit targets of at least 40 px: top icons, mode buttons, log panel, sheet tabs */
+        .toolbar > button:not(.primary), .mode button { min-width: 40px; height: 40px; }
+        .toolbar > .select select { height: 40px; }
+        .logbtn { height: 40px; min-width: 40px; }
+        .logpop header button { height: 40px; min-width: 40px; }
+        .logpop header { flex-wrap: wrap; row-gap: 4px; }
+        .logpop header .tabs { height: auto; padding: 0; overflow: visible; background: none; border: 0; }
+        .logpop .evfilter { position: static; }
+        .logpop .evfilter select { height: 38px; }
+        .tabs button { height: 40px; min-width: 40px; }
+        .askbtns button { height: 44px; }
         .tabs { height: 42px; }
         .tab { height: 34px; }
         .sim-bar button, .trend-bar button { min-height: 32px; }
@@ -617,6 +660,8 @@ export class YaacPanel extends LitElement {
     if (!this.narrow && this.hass?.dockedSidebar !== "always_hidden") return "";
     if (customElements.get("ha-menu-button"))
       return html`<ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>`;
+    // without HA (dev page) there is no sidebar to open: no button that does nothing
+    if (this.hass?.dockedSidebar === undefined) return "";
     return html`<button class="hamenu" title=${t("Menu")}
       @click=${() => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))}>${icon("menu", 20)}</button>`;
   }
@@ -1196,23 +1241,48 @@ export class YaacPanel extends LitElement {
     if (!ed) return;
     const id = ed.model.plan.id;
     const saved = this.plans.some((p) => p.id === id);
-    if (!confirm(saved ? t("Delete plan “{name}”? It can be restored from “Deleted plans”.", { name: ed.model.plan.name || id }) : t("Discard unsaved plan?"))) return;
+    const name = ed.model.plan.name || id;
+    if (saved ? !(await this.confirmBox(deleteConfirm(name, this.plans.find((p) => p.id === id)?.status === "running"), true)) : !confirm(t("Discard unsaved plan?"))) return;
     try {
       if (saved) await this.api!.deletePlan(id);
       ed.history.markSaved();
       await this.refresh();
       if (this.plans.length) await this.open(this.plans[0].id);
       else this.newPlan();
-      this.notify(saved ? t("Plan deleted") : "");
+      this.notify(saved ? t("Plan deleted") : "", "ok", saved ? this.undoDelete(id) : null);
     } catch (err) {
       this.fail(err);
     }
   }
 
+  /** Toast action that brings a just deleted plan back (disabled, like the list of deleted plans). */
+  private undoDelete(id: string): { label: string; run: () => void } {
+    return {
+      label: t("Undo"),
+      run: () =>
+        void (async () => {
+          try {
+            const res = await this.api!.restorePlan(id);
+            await this.refresh();
+            this.setEditor(new Editor(res.plan, catalogMap(this.catalog)));
+            this.notify(t("Plan “{name}” restored (revision {rev})", { name: res.name || id, rev: res.rev }));
+          } catch (err) {
+            this.fail(err);
+          }
+        })(),
+    };
+  }
+
   private newPlan(group = ""): void {
+    void this.newPlanAsk(group);
+  }
+
+  private async newPlanAsk(group: string): Promise<void> {
     if (this.editor?.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
+    const asked = await this.promptBox({ title: t("New plan"), body: t("Name of the new plan"), ok: t("Create") }, t("New plan"));
+    if (asked === null) return;
     const id = `plan_${Date.now().toString(36)}`;
-    const plan = emptyPlan(id, t("New plan"));
+    const plan = emptyPlan(id, asked || t("New plan"));
     if (group) plan.group = group;
     this.setEditor(new Editor(plan, catalogMap(this.catalog)));
   }
@@ -1269,20 +1339,27 @@ export class YaacPanel extends LitElement {
   }
 
   /** Restore revision ``rev`` of the open plan as a new revision (it keeps running or stopped as it is). */
-  private async restoreRevision(rev: number): Promise<void> {
+  private async restoreRevision(rev: number, undo = false): Promise<void> {
     const ed = this.editor;
     if (!ed) return;
     const id = ed.model.plan.id;
     const name = ed.model.plan.name || id;
-    if (!confirm(t("Restore revision {rev} of “{name}”? It is saved as a new revision; the current version stays in the history.", { rev, name })))
-      return;
-    if (ed.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
+    const before = ed.model.plan.rev;
+    if (!undo) {
+      const running = this.plans.find((p) => p.id === id)?.status === "running";
+      if (!(await this.confirmBox(restoreConfirm(rev, name, running)))) return;
+      if (ed.history.dirty && !confirm(t("Discard unsaved changes?"))) return;
+    }
     try {
       const res = await this.api!.restorePlan(id, rev, ed.model.plan.rev);
       ed.history.markSaved();
       this.setEditor(new Editor(res.plan, catalogMap(this.catalog)));
       await this.refresh();
-      this.notify(t("Revision {rev} restored as revision {next}", { rev, next: res.rev }));
+      this.notify(
+        t("Revision {rev} restored as revision {next}", { rev, next: res.rev }),
+        "ok",
+        undo ? null : { label: t("Undo"), run: () => this.editor?.model.plan.id === id && void this.restoreRevision(before, true) },
+      );
     } catch (err) {
       this.fail(err);
     }
@@ -2187,7 +2264,7 @@ export class YaacPanel extends LitElement {
     });
     return html`<nav class="nav ${drawer ? "drawer" : ""}" @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, { kind: "empty" })}
         @click=${drawer ? this.drawerClick : null}>
-      <div class="navhead"><span>${t("Plans")}</span>${drawer
+      <div class="navhead"><span title=${ledLegend()}>${t("Plans")}</span>${drawer
         ? html`<button class="navbtn" title=${t("Close")} @click=${() => (this.navDrawer = false)}>✕</button>`
         : html`<button class="navbtn" title=${t("Collapse navigator")} @click=${() => this.toggleNav()}>«</button>`}</div>
       <label class="navsearch">${icon("search", 14)}<input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
@@ -2242,9 +2319,9 @@ export class YaacPanel extends LitElement {
               ${sheets.length > 1 || on || only
                 ? sheets.map(
                     (s) => html`<div class="sheet ${on && ed!.sheet === s.id ? "on" : ""} ${sheetOn(s) ? "" : "off"}"
-                      title=${sheetOn(s) ? s.name : `${s.name}: ${t("switched off, stopped")}`}
+                      title=${sheetOn(s) ? sheetLabel(s.name) : `${sheetLabel(s.name)}: ${t("switched off, stopped")}`}
                       @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, on ? this.sheetTarget(ed!, s) : planTarget(p))}
-                      @click=${() => this.gotoSheet(p.id, s.id)}>${s.name}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}</div>`,
+                      @click=${() => this.gotoSheet(p.id, s.id)}>${sheetLabel(s.name)}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}</div>`,
                   )
                 : ""}`;
           })}</details>`),
@@ -2282,6 +2359,7 @@ export class YaacPanel extends LitElement {
             }}>+ ${t("Drop here for a new group")}</div>`
         : ""}
       </div>
+      <div class="ledlegend"><span class="led running"></span>${t("running")}<span class="led"></span>${t("off")}</div>
     </nav>`;
   }
 
@@ -2419,10 +2497,10 @@ export class YaacPanel extends LitElement {
         }
         case "delete":
           if (current) return await this.deleteCurrent();
-          if (!confirm(t("Delete plan “{name}”? It can be restored from “Deleted plans”.", { name: p.name || p.id }))) return;
+          if (!(await this.confirmBox(deleteConfirm(p.name || p.id, p.status === "running"), true))) return;
           await this.api!.deletePlan(p.id);
           await this.refresh();
-          return this.notify(t("Plan deleted"));
+          return this.notify(t("Plan deleted"), "ok", this.undoDelete(p.id));
       }
     } catch (err) {
       this.fail(err);
@@ -2725,7 +2803,7 @@ export class YaacPanel extends LitElement {
         @pointercancel=${this.navUp} @click=${this.navClick} @contextmenu=${this.navNativeMenu}>
       ${ed.sheets.map((s, i) => {
         const can = sheetTabActions(ed.model.plan, s.id, ed.sheet === s.id, editable);
-        const tip = editable ? t("Click: show · double-click: rename · right-click: menu") : s.name;
+        const tip = editable ? t("Click: show · double-click: rename · right-click: menu") : sheetLabel(s.name);
         return html`<div class="tab ${ed.sheet === s.id ? "on" : ""} ${this.dropSheet === s.id ? "drop" : ""} ${sheetOn(s) ? "" : "off"}"
           title=${sheetOn(s) ? tip : `${tip}\n${t("Switched off: the blocks do not run")}`}
           @click=${() => {
@@ -2734,7 +2812,7 @@ export class YaacPanel extends LitElement {
           }}
           @contextmenu=${(e: MouseEvent) => menu && this.openNavMenu(e, this.sheetTarget(ed, s))}
           @dblclick=${() => editable && this.renameSheet(ed, s.id)}>
-          ${s.name}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}<span class="n">${counts.get(s.id) ?? 0}</span>
+          ${sheetLabel(s.name)}${sheetOn(s) ? "" : html`<span class="offb">${t("off")}</span>`}<span class="n">${counts.get(s.id) ?? 0}</span>
           ${can.move
             ? html`<span class="tb" title=${t("Move left")} @click=${(e: Event) => this.sheetOp(e, () => i > 0 && ed.moveSheet(s.id, -1))}>‹</span>
                 <span class="tb" title=${t("Move right")} @click=${(e: Event) => this.sheetOp(e, () => ed.moveSheet(s.id, 1))}>›</span>`
@@ -2770,7 +2848,7 @@ export class YaacPanel extends LitElement {
       this.requestUpdate();
     }}>
       <option value="">${t(label)}</option>
-      ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${s.name}</option>`)}
+      ${ed.sheets.filter((s) => s.id !== ed.sheet).map((s) => html`<option value=${s.id}>${sheetLabel(s.name)}</option>`)}
     </select>`;
   }
 
@@ -2903,11 +2981,55 @@ export class YaacPanel extends LitElement {
     this.requestUpdate();
   }
 
-  private notify(text: string, kind: "ok" | "error" = "ok"): void {
+  private notify(text: string, kind: "ok" | "error" = "ok", action: { label: string; run: () => void } | null = null): void {
     this.message = text;
     this.messageKind = kind;
+    this.messageAction = action;
     clearTimeout(this.messageTimer);
-    if (text) this.messageTimer = window.setTimeout(() => (this.message = ""), kind === "error" ? 8000 : 3000);
+    if (text) this.messageTimer = window.setTimeout(() => ((this.message = ""), (this.messageAction = null)), kind === "error" || action ? 8000 : 3000);
+  }
+
+  /** In-app confirm dialog (replaces the native one: it can say more and fits a phone). */
+  private confirmBox(text: ConfirmText, danger = false): Promise<boolean> {
+    return new Promise((resolve) => (this.ask = { text, danger, resolve: (v) => resolve(v === true) }));
+  }
+
+  /** In-app prompt for a name; resolves to the text, or null when cancelled. */
+  private promptBox(text: ConfirmText, value: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.ask = { text, danger: false, input: value, resolve: (v) => resolve(typeof v === "string" ? v : null) };
+      void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>(".askbox input")?.focus());
+    });
+  }
+
+  private answer(v: string | boolean): void {
+    const a = this.ask;
+    this.ask = null;
+    a?.resolve(v);
+  }
+
+  private renderAsk() {
+    const a = this.ask;
+    if (!a) return "";
+    const done = (v: string | boolean) => this.answer(v);
+    const val = () => (this.renderRoot.querySelector<HTMLInputElement>(".askbox input")?.value ?? "").trim();
+    return html`<div class="scrim ask-scrim" @click=${() => done(a.input === undefined ? false : (null as unknown as string))}></div>
+      <div class="askbox" role="dialog" aria-label=${a.text.title}
+        @keydown=${(e: KeyboardEvent) => {
+          e.stopPropagation();
+          if (e.key === "Escape") done(a.input === undefined ? false : (null as unknown as string));
+          else if (e.key === "Enter" && a.input !== undefined) done(val());
+        }}>
+        <h3>${a.text.title}</h3>
+        ${a.text.body ? html`<p>${a.text.body}</p>` : ""}
+        ${a.input !== undefined
+          ? html`<input autocomplete="off" data-1p-ignore .value=${a.input} @focus=${(e: Event) => (e.target as HTMLInputElement).select()}>`
+          : ""}
+        <div class="askbtns">
+          <button @click=${() => done(a.input === undefined ? false : (null as unknown as string))}>${t("Cancel")}</button>
+          <button class=${a.danger ? "danger" : "primary"} @click=${() => done(a.input === undefined ? true : val())}>${a.text.ok}</button>
+        </div>
+      </div>`;
   }
 
   private fail(err: unknown): void {
@@ -3040,7 +3162,7 @@ export class YaacPanel extends LitElement {
               <span class="chip count">${t("{n} blocks", { n: ed.model.plan.blocks.length })}</span>`
           : ""}
         ${this.lockable && !this.backtest && !this.revView
-          ? html`<button class="lock ${this.locked ? "on" : ""}" title=${this.locked ? t("Unlock editing") : t("Lock editing (view only)")}
+          ? html`<button class="lock ${this.locked ? "on" : ""}" title=${lockLabel(this.locked)} aria-label=${lockLabel(this.locked)} aria-pressed=${this.locked ? "true" : "false"}
               @click=${() => this.toggleLock()}>${icon(this.locked ? "lock" : "unlock", 20)}</button>`
           : ""}
         ${drawers && !online
@@ -3109,7 +3231,16 @@ export class YaacPanel extends LitElement {
           : ""}
         ${drawers && this.navDrawer ? this.renderNav(true) : ""}
         ${this.renderDialog()}${this.renderNavMenu()}${this.renderRefMenu()}${this.renderWarnings()}${this.renderToolMenu()}
-        ${this.message ? html`<div class="toast ${this.messageKind}">${this.message}</div>` : ""}
+        ${this.renderAsk()}
+        ${this.message
+          ? html`<div class="toast ${this.messageKind}">${this.message}${this.messageAction
+              ? html`<button class="toastact" @click=${() => {
+                  const run = this.messageAction!.run;
+                  this.notify("");
+                  run();
+                }}>${this.messageAction.label}</button>`
+              : ""}</div>`
+          : ""}
       </div>`;
   }
 }

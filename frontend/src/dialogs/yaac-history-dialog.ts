@@ -27,17 +27,36 @@ export class YaacHistoryDialog extends YaacDialogBase {
   static styles = [
     dialogStyles,
     css`
-      table { width: 100%; border-collapse: collapse; font-size: 13px; }
-      th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
-        color: var(--yaac-muted); padding: 4px 6px; border-bottom: 1px solid var(--yaac-border); }
-      td { padding: 6px; border-bottom: 1px solid var(--yaac-border); vertical-align: top; }
-      td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-      td.what .note { color: var(--yaac-muted); font-size: 12px; }
-      tr.cur td { background: color-mix(in srgb, var(--yaac-accent) 8%, transparent); }
-      tr.on td { background: color-mix(in srgb, var(--yaac-accent) 16%, transparent); }
-      td.act { white-space: nowrap; text-align: right; }
-      td.act button { padding: 4px 10px; }
+      /* rows as a grid: one line per revision on a wide window, a stacked card (buttons below) on a phone */
+      .hist { font-size: 13px; }
+      .hr { display: grid; align-items: start; gap: 2px 10px; padding: 6px; border-bottom: 1px solid var(--yaac-border);
+        grid-template-columns: 3em 9.5em 5em minmax(0, 1fr) 5.5em 4.5em auto; }
+      .hr.head { padding-top: 4px; padding-bottom: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+        color: var(--yaac-muted); }
+      .hr .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .hr .what .note { color: var(--yaac-muted); font-size: 12px; }
+      .hr.cur { background: color-mix(in srgb, var(--yaac-accent) 8%, transparent); }
+      .hr.on { background: color-mix(in srgb, var(--yaac-accent) 16%, transparent); }
+      .hr .act { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+      .hr .act button { padding: 4px 10px; }
+      .m-long { display: none; }
       .tag { font-size: 11px; color: var(--yaac-muted); }
+      @media (max-width: 640px) {
+        .hr.head { display: none; }
+        .hr { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "rev time" "what what" "meta meta" "act act";
+          gap: 4px 10px; padding: 10px 6px; }
+        .hr .c-rev { grid-area: rev; font-weight: 700; text-align: left; }
+        .hr .c-time { grid-area: time; }
+        .hr .c-user, .hr .c-size { display: none; }
+        .hr .c-what { grid-area: what; }
+        .hr .c-meta { grid-area: meta; text-align: left; color: var(--yaac-muted); font-size: 12px; }
+        .m-short { display: none; }
+        .m-long { display: inline; }
+        .hr .c-meta:empty { display: none; }
+        .hr .act { grid-area: act; justify-content: stretch; margin-top: 4px; }
+        .hr .act button { flex: 1; min-height: 40px; }
+        .hr .act .tag { padding: 2px 0; }
+      }
     `,
   ];
 
@@ -76,19 +95,19 @@ export class YaacHistoryDialog extends YaacDialogBase {
   }
 
   private row(r: RevisionInfo) {
-    return html`<tr class=${this.viewing === r.rev ? "on" : ""}>
-      <td class="num">${r.rev}</td>
-      <td>${formatTime(r.ts)}</td>
-      <td>${r.user ?? "—"}</td>
-      <td class="what">${this.what(r)}</td>
-      <td class="num" title=${t("{b} blocks, {w} wires, {s} sheets", { b: r.summary.blocks, w: r.summary.wires, s: r.summary.sheets })}>
-        ${r.summary.blocks} / ${r.summary.wires}</td>
-      <td class="num">${formatSize(r.size)}</td>
-      <td class="act">
+    return html`<div class="hr ${this.viewing === r.rev ? "on" : ""}">
+      <div class="num c-rev">${r.rev}</div>
+      <div class="c-time">${formatTime(r.ts)}</div>
+      <div class="c-user">${r.user ?? "—"}</div>
+      <div class="what c-what">${this.what(r)}</div>
+      <div class="num c-meta" title=${t("{b} blocks, {w} wires, {s} sheets", { b: r.summary.blocks, w: r.summary.wires, s: r.summary.sheets })}>
+        <span class="m-short">${r.summary.blocks} / ${r.summary.wires}</span><span class="m-long">${t("{b} blocks, {w} wires, {s} sheets", { b: r.summary.blocks, w: r.summary.wires, s: r.summary.sheets })}</span></div>
+      <div class="num c-size">${formatSize(r.size)}</div>
+      <div class="act">
         <button @click=${() => this.emit("show", r.rev)}>${t("Show")}</button>
         <button @click=${() => this.emit("restore", r.rev)}>${t("Restore")}</button>
-      </td>
-    </tr>`;
+      </div>
+    </div>`;
   }
 
   render() {
@@ -103,17 +122,15 @@ export class YaacHistoryDialog extends YaacDialogBase {
             ? html`<div class="err">${this.error}</div>`
             : !d
               ? html`<p class="desc">${t("Loading…")}</p>`
-              : html`<table>
-                  <thead><tr><th>${t("Rev.")}</th><th>${t("Time")}</th><th>${t("User")}</th><th>${t("Type of change")}</th>
-                    <th title=${t("Blocks / wires")}>${t("Blocks / wires")}</th><th>${t("Size")}</th><th></th></tr></thead>
-                  <tbody>
-                    ${cur
-                      ? html`<tr class="cur"><td class="num">${cur.rev}</td><td>${formatTime(cur.ts)}</td><td>${cur.user ?? "—"}</td>
-                          <td class="what">${this.what(cur)}</td><td></td><td></td><td class="act"><span class="tag">${t("current")}</span></td></tr>`
-                      : nothing}
-                    ${d.revisions.map((r) => this.row(r))}
-                  </tbody>
-                </table>
+              : html`<div class="hist">
+                  <div class="hr head"><div class="num">${t("Rev.")}</div><div>${t("Time")}</div><div>${t("User")}</div><div>${t("Type of change")}</div>
+                    <div class="num" title=${t("Blocks / wires")}>${t("Blocks / wires")}</div><div class="num">${t("Size")}</div><div></div></div>
+                  ${cur
+                    ? html`<div class="hr cur"><div class="num c-rev">${cur.rev}</div><div class="c-time">${formatTime(cur.ts)}</div><div class="c-user">${cur.user ?? "—"}</div>
+                        <div class="what c-what">${this.what(cur)}</div><div class="c-meta"></div><div class="c-size"></div><div class="act"><span class="tag">${t("current")}</span></div></div>`
+                    : nothing}
+                  ${d.revisions.map((r) => this.row(r))}
+                </div>
                 ${d.revisions.length
                   ? nothing
                   : html`<p class="desc">${t("No earlier versions yet. Every save keeps the version it replaces.")}</p>`}
