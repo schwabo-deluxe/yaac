@@ -298,6 +298,8 @@ export class YaacPanel extends LitElement {
         padding: 10px 16px; border-radius: 12px; font-size: 13px; color: #fff; background: var(--yaac-toast);
         box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); animation: pop 0.18s ease-out; }
       .toast.error { background: #b91c1c; }
+      /* a visible selection bar owns the bottom edge: the toast moves to the top of the work area */
+      .toast.abovebar { bottom: auto; top: 64px; }
       .toast.error, .toast { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
       .toast .toastact { margin-left: auto; height: 30px; padding: 0 12px; border-radius: 8px; font-weight: 650; color: #fff;
         background: rgba(255, 255, 255, 0.2); }
@@ -387,7 +389,7 @@ export class YaacPanel extends LitElement {
       .logitem.warning { box-shadow: inset 3px 0 0 var(--yaac-warn); }
       .logitem .trg { color: var(--yaac-muted); }
       .work yaac-canvas { flex: 1; min-height: 0; }
-      .selbar { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(var(--yaac-sab) + 124px); z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+      .selbar { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(var(--yaac-sab) + 132px); z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
         max-width: calc(100% - 16px); padding: 6px; border-radius: 14px; background: var(--yaac-surface);
         box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
       .selbar button, .selbar select { height: 40px; padding: 0 11px; border: 0; border-radius: 10px; font: 600 13px var(--yaac-font, system-ui, sans-serif);
@@ -2859,6 +2861,13 @@ export class YaacPanel extends LitElement {
     return !!ed && (mq("(pointer: coarse)") || this.layout.size === "phone") && !online && !this.drill.length && !(this.lockable && this.locked);
   }
 
+  /** True while the floating selection bar is on screen (same conditions as renderSelectionBar). */
+  private selectionBarVisible(): boolean {
+    const ed = this.editor;
+    if (!ed || ed.quickAdd || !this.selectionBarOn()) return false;
+    return selectionBarActions({ editable: true, blocks: ed.selection.size, wires: ed.wireSelection.size, sheets: ed.sheets.length }).length > 0;
+  }
+
   /** Floating toolbar over the sheet tabs: edit, duplicate, move, delete for the selected blocks or wires. */
   private renderSelectionBar() {
     const ed = this.editor;
@@ -3233,7 +3242,7 @@ export class YaacPanel extends LitElement {
         ${this.renderDialog()}${this.renderNavMenu()}${this.renderRefMenu()}${this.renderWarnings()}${this.renderToolMenu()}
         ${this.renderAsk()}
         ${this.message
-          ? html`<div class="toast ${this.messageKind}">${this.message}${this.messageAction
+          ? html`<div class="toast ${this.messageKind} ${this.selectionBarVisible() ? "abovebar" : ""}">${this.message}${this.messageAction
               ? html`<button class="toastact" @click=${() => {
                   const run = this.messageAction!.run;
                   this.notify("");
