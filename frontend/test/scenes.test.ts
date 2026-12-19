@@ -333,6 +333,13 @@ describe("lamps and live data", () => {
     expect(list.map((l) => [l.lamp, l.name, l.entity])).toEqual([["b", "b", ""], ["a", "Kitchen", "light.a"]]);
   });
 
+  it("uses a short block comment as the name and a long one as a description", () => {
+    const long = "Only writer of the retro lamp (RGB, Matter: hs/xy). Takes the claims of the scene managers and picks by priority.";
+    const p = { p1: { id: "p1", blocks: [{ id: "a", type: "LAMP", params: { lamp: "retro", entity: "light.retro" }, comment: long }, { id: "b", type: "LAMP", params: { lamp: "x", entity: "" }, comment: "Floor lamp" }] } };
+    const list = lampsOf(p, [{ plan: "p1", block: "a" }, { plan: "p1", block: "b" }]);
+    expect(list.map((l) => [l.name, l.desc])).toEqual([["retro", long], ["Floor lamp", ""]]);
+  });
+
   it("adds columns for lamp ids only the scenes know", () => {
     const set = base();
     set.scenes[1].lamps.ghost = { bri: 5 };

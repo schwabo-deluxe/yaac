@@ -36,6 +36,7 @@ import {
   prioStep,
   removeLamp,
   removeLanePoint,
+  rivalCounts,
   rivals,
   sceneSpan,
   setLaneBri,
@@ -368,6 +369,24 @@ describe("other scenes on the same lamp", () => {
     expect(rivals(set, 3, "a").map((r) => [r.scene.name, r.relation])).toEqual([["Wake", "loses"], ["Movie", "wins"], ["Evening", "wins"], ["Night", "wins"]]);
     expect(rivals(set, 1, "c")).toEqual([]);
     expect(rivals(set, 6, "a")).toEqual([]);
+  });
+
+  it("flags a lamp relation that differs from the scene ranking because the entry may be overridden", () => {
+    // Movie (50) beats Motion (20) as a scene, but its entry on lamp a yields to automation: on that lamp Motion wins
+    expect(standing(set, 2).wins.map((s) => s.name)).toContain("Motion");
+    const onA = rivals(set, 2, "a").find((r) => r.scene.name === "Motion")!;
+    expect([onA.relation, onA.capped]).toEqual(["loses", true]);
+    // the same pair seen from Motion: Motion wins on the lamp although the scene ranking says it loses
+    const fromMotion = rivals(set, 3, "a").find((r) => r.scene.name === "Movie")!;
+    expect([fromMotion.relation, fromMotion.capped]).toEqual(["wins", true]);
+    // lamp b is not overridable: no cap
+    expect(rivals(set, 2, "b")).toEqual([]);
+    expect(rivals(set, 3, "a").find((r) => r.scene.name === "Wake")!.capped).toBe(false);
+  });
+
+  it("counts the rivals by relation", () => {
+    expect(rivalCounts(rivals(set, 1, "a"))).toEqual({ wins: 0, loses: 3, tie: 1 });
+    expect(rivalCounts([])).toEqual({ wins: 0, loses: 0, tie: 0 });
   });
 
   it("says who a scene wins over and loses to", () => {

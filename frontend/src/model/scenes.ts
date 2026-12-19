@@ -760,6 +760,8 @@ export interface LampInfo {
   lamp: string;
   entity: string;
   name: string;
+  /** The block's long comment when it is too long to be a title (shown muted below the name), else empty. */
+  desc: string;
   /** False for a column that only exists in the scenes (no LAMP block among the targets). */
   known: boolean;
 }
@@ -769,6 +771,9 @@ interface PlanLike {
   blocks: { id: string; type: string; params: Record<string, Value>; comment?: string }[];
 }
 
+/** A block comment up to this length is the lamp's name; a longer one is a description (the lamp id is the name then). */
+export const NAME_MAX = 32;
+
 /** The LAMP blocks of the target list, in target order (a target that is no LAMP or has no id is skipped). */
 export function lampsOf(plans: Record<string, PlanLike | undefined>, targets: { plan: string; block: string }[]): LampInfo[] {
   const out: LampInfo[] = [];
@@ -777,7 +782,9 @@ export function lampsOf(plans: Record<string, PlanLike | undefined>, targets: { 
     if (!b || b.type !== "LAMP") continue;
     const lamp = String(b.params.lamp ?? "").trim();
     if (!lamp || out.some((l) => l.lamp === lamp)) continue;
-    out.push({ plan: tg.plan, block: tg.block, lamp, entity: String(b.params.entity ?? ""), name: b.comment || lamp, known: true });
+    const comment = (b.comment ?? "").trim();
+    const long = comment.length > NAME_MAX || comment.includes("\n");
+    out.push({ plan: tg.plan, block: tg.block, lamp, entity: String(b.params.entity ?? ""), name: !comment || long ? lamp : comment, desc: long ? comment : "", known: true });
   }
   return out;
 }
@@ -787,7 +794,7 @@ export function columns(lamps: LampInfo[], set: SceneSet): LampInfo[] {
   const out = [...lamps];
   for (const s of set.scenes)
     for (const lamp of Object.keys(s.lamps))
-      if (!out.some((l) => l.lamp === lamp)) out.push({ plan: "", block: "", lamp, entity: "", name: lamp, known: false });
+      if (!out.some((l) => l.lamp === lamp)) out.push({ plan: "", block: "", lamp, entity: "", name: lamp, desc: "", known: false });
   return out;
 }
 

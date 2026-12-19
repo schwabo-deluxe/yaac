@@ -744,6 +744,15 @@ const relate = (mine: number, theirs: number): Relation => (mine > theirs ? "win
 export interface Rival {
   scene: Scene;
   relation: Relation;
+  /** This scene's claim on the lamp is weakened ("Automation may override"), so the relation differs from the scene-level ranking. */
+  capped: boolean;
+}
+
+/** How many rivals of each relation (for the one-chip summary of a lamp). */
+export function rivalCounts(list: Rival[]): Record<Relation, number> {
+  const out: Record<Relation, number> = { wins: 0, loses: 0, tie: 0 };
+  for (const r of list) out[r.relation]++;
+  return out;
 }
 
 /** The other scenes of the manager that want ``lamp`` too, the strongest first. */
@@ -752,7 +761,7 @@ export function rivals(set: SceneSet, id: number, lamp: string): Rival[] {
   if (!me || me.kind === "base") return [];
   return set.scenes
     .filter((s) => s.id !== id && s.kind !== "base" && lamp in s.lamps)
-    .map((s) => ({ scene: s, relation: relate(lampPrio(me, lamp), lampPrio(s, lamp)) }))
+    .map((s) => ({ scene: s, relation: relate(lampPrio(me, lamp), lampPrio(s, lamp)), capped: relate(prioOf(me), prioOf(s)) !== relate(lampPrio(me, lamp), lampPrio(s, lamp)) }))
     .sort((a, b) => lampPrio(b.scene, lamp) - lampPrio(a.scene, lamp));
 }
 

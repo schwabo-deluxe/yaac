@@ -83,6 +83,7 @@ import {
   prioStep,
   removeLamp,
   removeLanePoint,
+  rivalCounts,
   rivals,
   sceneSpan,
   setLaneBri,
@@ -282,6 +283,11 @@ export class YaacSceneWindow extends LitElement {
   /** Why the typed time of the picked point was not taken (for the point ``key``). */
   @state() private timeMsg: { key: string; field: "t" | "at"; text: string; bad: string } | null = null;
   @state() private saved = false;
+  /** A question over the window: discard the unsaved edits (Cancel / close) or delete a scene. */
+  @state() private ask: { kind: "cancel" } | { kind: "delete"; id: number } | null = null;
+  /** A scene that was just added: its name field selects everything on focus (until it is renamed). */
+  private freshId = 0;
+  private askFocused = false;
   /** The state that was loaded or saved last (the Save button shows a dot while the draft differs). */
   private baseline: SceneSet | null = null;
   /** The shown time axis while it is automatic: kept as it is, only widened when a point leaves it (the ``Fit`` button resets it). */
@@ -320,7 +326,7 @@ export class YaacSceneWindow extends LitElement {
     header h2 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 280px) 1fr; }
     .left { border-right: 1px solid var(--yaac-border); overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; background: var(--yaac-surface-2); }
-    .right { overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
+    .right { scroll-padding-bottom: 16px; overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
     .right > * { flex: none; }
     footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px calc(10px + var(--yaac-sab, 0px)); border-top: 1px solid var(--yaac-border); }
     footer .grow { flex: 1; min-width: 0; }
@@ -368,6 +374,26 @@ export class YaacSceneWindow extends LitElement {
     .sitem .name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sitem .sub { grid-column: 2; color: var(--yaac-muted); font-size: 11px; line-height: 1.35; }
     .listbar { display: none; }
+    .rchip { height: 26px; min-height: 0; padding: 0 8px; border-radius: 13px; font-size: 11.5px; white-space: nowrap; }
+    .rchip[aria-expanded="true"] { border-color: var(--yaac-accent); }
+    .rdetail { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
+    .rdetail .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+    .rdetail .legend { color: var(--yaac-muted); font-size: 11px; line-height: 1.4; }
+    .desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--yaac-muted); font-size: 11.5px; line-height: 1.35; font-weight: 400; }
+    .desc.open { -webkit-line-clamp: unset; line-clamp: unset; }
+    button.tiny { padding-left: 0; height: 24px; min-height: 0; padding: 0 6px; font-size: 11.5px; }
+    .lhead { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; min-width: 0; }
+    .scrim { position: absolute; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, #000 45%, transparent); }
+    .askbox { width: min(360px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 12px; background: var(--yaac-surface); box-shadow: 0 12px 40px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); }
+    .askbox p { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+    .askbtns { display: flex; gap: 8px; justify-content: flex-end; }
+    .askbtns button { min-height: 40px; min-width: 96px; }
+    button.solid-danger, button.solid-danger:hover:not(:disabled) { background: var(--yaac-error); border-color: var(--yaac-error); color: #fff; }
+    .setup .head .acts { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .setup .head .name { flex: 1 1 12em; }
+    footer .btn-cancel { min-width: 96px; flex: none; }
+    footer .btn-save { min-width: 112px; flex: none; position: relative; }
+    .dirtydot { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--yaac-real, #f59e0b); border: 2px solid var(--yaac-surface); }
 
     /* scene setup */
     .setup { display: flex; flex-direction: column; gap: 10px; }
@@ -486,24 +512,43 @@ export class YaacSceneWindow extends LitElement {
       .left.closed { max-height: none; overflow: visible; }
       .left.closed .slist, .left.closed .addrow { display: none; }
       .listbar { display: flex; align-items: center; gap: 8px; }
-      .listbar .cur { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .listbar .cur, .listbar .dot { display: none; }
+      .listbar > button { flex: 1 1 0; min-width: 0; min-height: 40px; }
+      .left .addrow { display: none; }
+      .setup .head .name { flex: 1 1 100%; }
+      .setup .head .acts { flex: 1 1 100%; display: grid; grid-template-columns: 44px 44px 1fr 1fr; }
+      .setup .head .acts button.icon { width: 100%; }
+      .srow { grid-template-columns: 1fr 1fr; }
+      .srow > .lhead, .srow > .seg, .srow > .lvl, .srow > .more { grid-column: 1 / -1; }
+      .srow > .seg { flex-wrap: nowrap; }
+      .srow > .seg button { flex: 1 1 0; min-width: 0; padding: 0 4px; }
+      .srow > button { min-width: 0; }
       .right { padding: 10px 10px 20px; }
       .tlrow.ruler { top: -10px; }
-      .srow { grid-template-columns: 1fr auto; }
-      .srow .lvl { grid-column: 1 / -1; }
     }
     .tl.narrow .tlrow { flex-direction: column; }
     .tl.narrow .lh { width: auto; border-right: 0; border-bottom: 1px solid var(--yaac-border); flex-wrap: nowrap; }
     .tl.narrow .lh .val { flex: 0 1 auto; }
+    @media (max-width: 480px) {
+      header .undo .lbl { display: none; }
+      header .undo { width: 40px; padding: 0; }
+      footer label.row { white-space: nowrap; flex: 1 1 auto; }
+      footer .probs { order: -1; }
+    }
     @media (pointer: coarse) {
       input[type="text"], input[type="number"], select { font-size: 16px; height: 40px; }
-      button { min-height: 38px; }
+      button { min-height: 40px; }
+      button.icon { width: 40px; }
+      input[type="range"] { height: 40px; }
+      input[type="range"].ct { height: 40px; padding: 13px 0; background-clip: content-box; background-origin: content-box; }
+      input[type="range"].ct::-webkit-slider-thumb { height: 26px; width: 22px; margin-top: -6px; }
+      button.tiny, .rchip { min-height: 32px; }
       .lh button, .lampbar button { min-height: 40px; height: 40px; }
       .lh button.icon { width: 40px; }
       .stepper button { width: 40px; height: 40px; }
       input[type="checkbox"] { width: 24px; height: 24px; }
       .row > label, label.chk { min-height: 40px; }
-      button.sw { min-height: 36px; width: 36px; height: 36px; }
+      button.sw { min-height: 40px; width: 40px; height: 40px; border: 8px solid transparent; background-clip: padding-box; outline-offset: -2px; }
       .chip { height: 40px; }
     }
   `;
@@ -532,7 +577,7 @@ export class YaacSceneWindow extends LitElement {
   }
 
   private onBackdrop = (e: PointerEvent) => {
-    if (e.composedPath()[0] === this) this.dispatchEvent(new CustomEvent("close"));
+    if (e.composedPath()[0] === this) this.requestClose();
   };
 
   protected willUpdate(): void {
@@ -561,6 +606,11 @@ export class YaacSceneWindow extends LitElement {
 
   protected updated(): void {
     this.placePop();
+    if (!this.ask) this.askFocused = false;
+    else if (!this.askFocused) {
+      this.askFocused = true;
+      this.renderRoot.querySelector<HTMLElement>(".askbox .keep")?.focus();
+    }
     if (this.loadedFor !== this.targets) void this.ensurePlans();
     const tl = this.renderRoot.querySelector(".tl");
     if (tl !== this.observed) {
@@ -658,8 +708,12 @@ export class YaacSceneWindow extends LitElement {
 
   private toggle(key: string): void {
     const next = new Set(this.folded);
-    if (!next.delete(key)) next.add(key);
+    const opened = !next.delete(key);
+    if (opened) next.add(key);
     this.folded = next;
+    // an opened detail (colour picker) of a lamp must be fully visible, not run under the footer
+    if (opened && key.startsWith("+"))
+      void this.updateComplete.then(() => requestAnimationFrame(() => this.renderRoot.querySelector(`[data-more="${CSS.escape(key.slice(1))}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" })));
   }
 
   // -- preview ---------------------------------------------------------------------------------------------
@@ -703,6 +757,16 @@ export class YaacSceneWindow extends LitElement {
     this.showList = false;
   }
 
+  /** The lamp's short title: its name, or (when the block comment is a long description) the name of the light in Home Assistant. */
+  private lampTitle(l: LampInfo): string {
+    const fn = l.desc && l.entity ? (this.states[l.entity]?.attributes as { friendly_name?: unknown } | undefined)?.friendly_name : undefined;
+    return typeof fn === "string" && fn.trim() ? fn.trim() : l.name;
+  }
+
+  private isNarrow(): boolean {
+    return typeof matchMedia !== "undefined" && matchMedia("(max-width: 480px)").matches;
+  }
+
   private current(l: LampInfo): Level | null {
     return l.entity ? levelFromState(this.states[l.entity]) : null;
   }
@@ -733,6 +797,7 @@ export class YaacSceneWindow extends LitElement {
     return html`<div class="listbar">
         <span class="dot k-${sel?.kind ?? "base"}"></span><span class="cur">${sel ? this.sceneName(sel) : t("Scenes")}</span>
         <button type="button" @click=${() => (this.showList = !this.showList)}>${this.showList ? t("Hide list") : t("All scenes ({n})", { n: set.scenes.length })}</button>
+        <button type="button" @click=${() => this.addNew(set)}>+ ${t("New scene")}</button>
       </div>
       <div class="slist" role="listbox" aria-label=${t("Scenes")}>
         ${set.scenes.map(
@@ -750,7 +815,8 @@ export class YaacSceneWindow extends LitElement {
     const next = addScene(set, "manual", uniqueSceneName(set, t("New scene")));
     this.edit(next);
     this.selectScene(next.scenes[next.scenes.length - 1].id);
-    this.setupOpen = true; // (a new scene starts with "when does it run")
+    this.setupOpen = !this.isSheet(); // (a new scene starts with "when does it run"; on a phone the lamps come first)
+    this.freshId = next.scenes[next.scenes.length - 1].id;
   }
 
   private duplicate(set: SceneSet, id: number): void {
@@ -764,7 +830,38 @@ export class YaacSceneWindow extends LitElement {
     const next = removeScene(set, id);
     this.edit(next);
     this.selectScene(next.scenes[0]?.id ?? 0);
-    this.showList = true;
+    this.showList = next.scenes.length === 0;
+    this.notify(t("Scene deleted"));
+  }
+
+  /** Leave the window: with unsaved edits it asks first. */
+  private requestClose(): void {
+    if (this.draft && isDirty(this.hist, this.baseline)) this.ask = { kind: "cancel" };
+    else this.close();
+  }
+
+  private confirmAsk(): void {
+    const a = this.ask;
+    this.ask = null;
+    if (!a) return;
+    if (a.kind === "cancel") this.close();
+    else if (this.draft) this.dropScene(this.draft, a.id);
+  }
+
+  private renderAsk(set: SceneSet | null) {
+    const a = this.ask;
+    if (!a) return nothing;
+    const del = a.kind === "delete";
+    const sc = del ? set?.scenes.find((x) => x.id === a.id) : undefined;
+    return html`<div class="scrim" @pointerdown=${(e: Event) => e.stopPropagation()}>
+      <div class="askbox" role="alertdialog" aria-modal="true" aria-labelledby="askt">
+        <p id="askt">${del ? t("Delete scene “{name}”?", { name: sc ? this.sceneName(sc) : "" }) : t("Discard unsaved changes?")}</p>
+        <div class="askbtns">
+          <button type="button" class="keep" @click=${() => (this.ask = null)}>${del ? t("Keep") : t("Keep editing")}</button>
+          <button type="button" class="solid-danger" @click=${() => this.confirmAsk()}>${del ? t("Delete") : t("Discard")}</button>
+        </div>
+      </div>
+    </div>`;
   }
 
   // -- scene setup -----------------------------------------------------------------------------------------
@@ -772,13 +869,16 @@ export class YaacSceneWindow extends LitElement {
   private renderSetup(set: SceneSet, s: Scene) {
     const i = set.scenes.findIndex((x) => x.id === s.id);
     return html`<div class="setup k-${s.kind}">
-      <div class="row">
+      <div class="row head">
         <input class="name" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label=${t("Scene name")} placeholder=${t("Scene name")} .value=${s.name ?? ""}
-          @change=${(e: Event) => this.edit(renameScene(set, s.id, (e.target as HTMLInputElement).value))} />
+          @focus=${(e: Event) => this.freshId === s.id && (e.target as HTMLInputElement).select()}
+          @change=${(e: Event) => { this.freshId = 0; this.edit(renameScene(set, s.id, (e.target as HTMLInputElement).value)); }} />
+        <span class="acts">
         <button type="button" class="icon" title=${t("Move up")} aria-label=${t("Move up")} ?disabled=${i === 0} @click=${() => this.edit(moveScene(set, i, -1))}>↑</button>
         <button type="button" class="icon" title=${t("Move down")} aria-label=${t("Move down")} ?disabled=${i === set.scenes.length - 1} @click=${() => this.edit(moveScene(set, i, 1))}>↓</button>
         <button type="button" title=${t("Duplicate scene")} @click=${() => this.duplicate(set, s.id)}>${t("Duplicate")}</button>
-        <button type="button" class="danger" title=${t("Remove scene")} @click=${() => this.dropScene(set, s.id)}>${t("Delete")}</button>
+        <button type="button" class="danger" title=${t("Remove scene")} @click=${() => (this.ask = { kind: "delete", id: s.id })}>${t("Delete")}</button>
+        </span>
       </div>
       <div class="summary">
         <button type="button" class="flat fold" id="when" aria-expanded=${this.setupOpen} @click=${() => (this.setupOpen = !this.setupOpen)}>${chev(this.setupOpen)} ${t("When does this scene run?")}</button>
@@ -922,13 +1022,31 @@ export class YaacSceneWindow extends LitElement {
       ${st.tie.length ? html`<span><b>${t("Same strength as:")}</b> ${names(st.tie)} <span class="muted">(${t("the one that came on last wins")})</span></span>` : nothing}`;
   }
 
+  /** One small chip per lamp ("▼ 2 · ▲ 1": how many scenes win / lose here); a tap shows which ones. */
+  private renderRivalChip(key: string, list: Rival[]) {
+    if (!list.length) return nothing;
+    const c = rivalCounts(list);
+    const open = this.folded.has(`r:${key}`);
+    const parts = [c.loses ? `▼ ${c.loses}` : "", c.wins ? `▲ ${c.wins}` : "", c.tie ? `= ${c.tie}` : ""].filter(Boolean).join(" · ");
+    return html`<button type="button" class="rchip" aria-expanded=${open} title=${this.legend()} @click=${() => this.toggle(`r:${key}`)}>${t("Other scenes")}: ${parts} ${open ? "▴" : "▾"}</button>`;
+  }
+
+  private renderRivalDetail(key: string, list: Rival[]) {
+    if (!list.length || !this.folded.has(`r:${key}`)) return nothing;
+    return html`<div class="rdetail"><div class="tags">${this.renderRivals(list)}</div><div class="legend">${this.legend()}</div></div>`;
+  }
+
+  private legend(): string {
+    return [t("▲ this scene wins on this lamp"), t("▼ another scene wins on this lamp"), t("= same strength: the one that came on last wins")].join(" · ");
+  }
+
   private renderRivals(list: Rival[]) {
     return list.map(
       (r) => html`<span class="tag k-${r.scene.kind} ${r.relation}" title=${r.relation === "wins"
         ? t("This scene wins over {name} on this lamp.", { name: this.sceneName(r.scene) })
         : r.relation === "loses"
           ? t("{name} wins on this lamp while it is active.", { name: this.sceneName(r.scene) })
-          : t("Same strength as {name}: the one that came on last wins.", { name: this.sceneName(r.scene) })}>
+          : t("Same strength as {name}: the one that came on last wins.", { name: this.sceneName(r.scene) })}${r.capped ? ` ${t("This differs from the scene ranking because “Automation may override” is on for this lamp.")}` : ""}>
         ${r.relation === "wins" ? "▲" : r.relation === "loses" ? "▼" : "="} ${this.sceneName(r.scene)}</span>`,
     );
   }
@@ -1025,7 +1143,7 @@ export class YaacSceneWindow extends LitElement {
         ${inScene.length === 0 ? html`<div class="adds muted">${t("No lamp follows this schedule yet. Add one below.")}</div>` : nothing}
         ${rest.length
           ? html`<div class="adds"><span class="muted">${t("Add a lamp:")}</span>
-              ${rest.map((l) => html`<button type="button" @click=${() => { this.edit(addLaneLamp(set, s.id, l.lamp)); this.refit(); }}>+ ${l.name}</button>`)}</div>`
+              ${rest.map((l) => html`<button type="button" @click=${() => { this.edit(addLaneLamp(set, s.id, l.lamp)); this.refit(); }}>+ ${this.lampTitle(l)}</button>`)}</div>`
           : nothing}
       </div>
       <div class="help">${typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches
@@ -1041,13 +1159,14 @@ export class YaacSceneWindow extends LitElement {
     return html`<div class="lampbar" @pointerdown=${() => this.activate(l.lamp)}>
         <button type="button" class="icon flat" aria-expanded=${!closed} title=${closed ? t("Show the lanes") : t("Hide the lanes")} aria-label=${closed ? t("Show the lanes") : t("Hide the lanes")}
           @click=${() => this.toggle(l.lamp)}>${chev(!closed)}</button>
-        <span class="title">${l.name}</span>
+        <span class="title" title=${l.desc}>${this.lampTitle(l)}</span>
         ${l.known ? nothing : html`<span class="err">${t("This lamp is not among the targets")}</span>`}
-        ${this.renderRivals(others)}
+        ${this.renderRivalChip(l.lamp, others)}
         ${isLearned(learned, s.id, l.lamp) ? html`<span class="badge" title=${levelText(learned[String(s.id)]?.[l.lamp] as Level)}>${t("learned")}</span>` : nothing}
         ${isLearned(learned, s.id, l.lamp) && this.clearLearned ? html`<button type="button" @click=${() => void this.clearLearned!(s.id, l.lamp)}>${t("Reset learned")}</button>` : nothing}
         <span class="grow"></span>
         <button type="button" class="flat danger" title=${t("The lamp is not touched by this scene.")} @click=${() => { this.pick = null; this.edit(removeLamp(set, s.id, l.lamp), l.lamp, null); }}>${t("Remove from scene")}</button>
+        ${this.renderRivalDetail(l.lamp, others)}
       </div>
       ${closed
         ? html`<div class="tlrow"><div class="lh"><span class="muted">${this.lampSummary(lanes, ax.anchor)}</span></div>${this.renderMini(lanes, k, ax)}</div>`
@@ -1544,11 +1663,20 @@ export class YaacSceneWindow extends LitElement {
       this.edit(fresh, l.lamp, previewLevel(fresh.scenes.find((x) => x.id === s.id)?.lamps[l.lamp]));
     };
     const css1 = card.colour ? colourCss(card.colour, ctColor) : "";
+    const riv = rivals(set, s.id, l.lamp);
+    const descOpen = this.folded.has(`d:${l.lamp}`);
     return html`<div class="srow ${this.active === l.lamp ? "act" : ""}" @pointerdown=${() => this.activate(l.lamp)} @focusin=${() => this.activate(l.lamp)}>
-      <span class="lname">${l.name}
-        ${l.known ? nothing : html`<span class="err">${t("This lamp is not among the targets")}</span>`}
-        ${e ? this.renderRivals(rivals(set, s.id, l.lamp)) : nothing}
-        ${isLearned(learned, s.id, l.lamp) ? html`<span class="badge" title=${levelText(learned[String(s.id)]?.[l.lamp] as Level)}>${t("learned")}</span>` : nothing}</span>
+      <div class="lhead">
+        <span class="lname">${this.lampTitle(l)}
+          ${l.known ? nothing : html`<span class="err">${t("This lamp is not among the targets")}</span>`}
+          ${e ? this.renderRivalChip(l.lamp, riv) : nothing}
+          ${isLearned(learned, s.id, l.lamp) ? html`<span class="badge" title=${levelText(learned[String(s.id)]?.[l.lamp] as Level)}>${t("learned")}</span>` : nothing}</span>
+        ${l.desc
+          ? html`<span class="desc ${descOpen ? "open" : ""}" title=${l.desc}>${l.desc}</span>
+              ${l.desc.length > 70 ? html`<button type="button" class="flat tiny" aria-expanded=${descOpen} @click=${() => this.toggle(`d:${l.lamp}`)}>${descOpen ? t("Less") : t("More")}</button>` : nothing}`
+          : nothing}
+        ${e ? this.renderRivalDetail(l.lamp, riv) : nothing}
+      </div>
       <span class="seg">
         <button type="button" class=${card.state === "none" ? "on" : ""} title=${t("The lamp is not touched by this scene.")} @click=${() => setState("none")}>${t("Not in scene")}</button>
         <button type="button" class=${card.state === "off" ? "on" : ""} title=${t("The scene switches the lamp off.")} @click=${() => setState("off")}>${t("Off")}</button>
@@ -1569,14 +1697,14 @@ export class YaacSceneWindow extends LitElement {
         : card.state === "off" && s.kind === "manual"
           ? html`<button type="button" aria-expanded=${open} @click=${() => this.toggle(`+${l.lamp}`)}>${t("More")} ${open ? "▴" : "▾"}</button>`
           : html`<span></span>`}
-      ${s.kind === "base" ? html`<span></span>` : html`<button type="button" ?disabled=${!cur} title=${cur ? t("Take the lamp's current brightness and colour") : t("The lamp's state is not available (no entity or unavailable)")}
-        @click=${() => cur && this.likeNow(set, s, l.lamp, cur)}>${t("Use the lamp's current state")}</button>`}
+      ${s.kind === "base" ? html`<span></span>` : html`<button type="button" ?disabled=${!cur || card.state === "none"} title=${card.state === "none" ? t("The lamp is not touched by this scene.") : cur ? t("Take the lamp's current brightness and colour") : t("The lamp's state is not available (no entity or unavailable)")}
+        @click=${() => cur && this.likeNow(set, s, l.lamp, cur)}>${t("Copy from lamp")}</button>`}
       ${isLearned(learned, s.id, l.lamp) && this.clearLearned
         ? html`<div class="more"><div class="row"><span class="muted">${t("Learned from a change at the lamp")}: ${levelText(learned[String(s.id)]?.[l.lamp] as Level)}</span>
             <button type="button" @click=${() => void this.clearLearned!(s.id, l.lamp)}>${t("Reset learned")}</button></div></div>`
         : nothing}
       ${open && card.state !== "none"
-        ? html`<div class="more">
+        ? html`<div class="more" data-more=${l.lamp}>
             ${card.state === "level" ? this.renderLevel(set, s, l, card) : nothing}
             ${s.kind === "manual" && !overridesHand(s)
               ? html`<div class="row"><label title=${t("An automatic scene (for example motion) of any manager wins over this lamp while it is active; afterwards this level returns.")}>
@@ -1618,7 +1746,7 @@ export class YaacSceneWindow extends LitElement {
         }} /> s</label>`;
     const favs = this.favs[l.entity] ?? [];
     return html`
-      ${card.cycle ? nothing : this.renderColour(card.colour, (c) => put({ colour: c }), true, favs)}
+      ${card.cycle ? nothing : this.renderColour(card.colour, (c) => put({ colour: c }), true, favs, this.isNarrow() ? 104 : 140)}
       <div class="row"><label><input type="checkbox" .checked=${!!card.cycle}
         @change=${(e: Event) => this.setCardOf(set, s, l.lamp, (e.target as HTMLInputElement).checked ? startCycle(card) : patchCard(card, { cycle: null }))} /> ${t("Cycle through colours")}</label></div>
       ${card.cycle ? this.renderCycle(card, put, favs) : nothing}
@@ -1685,7 +1813,7 @@ export class YaacSceneWindow extends LitElement {
         <button type="button" class=${mode === "hs" ? "on" : ""} @click=${() => to("hs")}>${t("Colour wheel")}</button>
         <button type="button" class=${mode === "rgb" ? "on" : ""} @click=${() => to("rgb")}>RGB</button>
       </span>
-      <div class="colbody" style="min-height:${size + 8}px">
+      <div class="colbody" style=${mode === "hs" ? `min-height:${size + 8}px` : ""}>
       ${mode === "none" ? html`<div class="help">${t("This scene leaves the colour of the lamp as it is.")}</div>` : nothing}
       ${colour && "ct" in colour
         ? html`<div class="row"><input type="range" class="ct" min="1500" max="6500" step="50" style="--ct0:${ctColor(1500)};--ct1:${ctColor(6500)}" .value=${String(colour.ct)} aria-label=${t("White")}
@@ -1701,9 +1829,9 @@ export class YaacSceneWindow extends LitElement {
         : nothing}
       </div>
       ${favs.length
-        ? html`<div class="favs" title=${t("Recent colours of this lamp")}><span class="muted">${t("Recent")}</span>
-            ${favs.map((f) => html`<button type="button" class="sw ${sameColour(f, colour) ? "cur" : ""}" style="background:${colourCss(f, ctColor)}" aria-label=${t("Use this colour")}
-              title=${t("Use this colour")} @click=${() => change(f)}></button>`)}</div>`
+        ? html`<div class="favs" title=${t("Recent colours of this lamp")}><span class="muted">${t("Recent")}:</span>
+            ${favs.map((f) => html`<button type="button" class="sw ${sameColour(f, colour) ? "cur" : ""}" style="background:${colourCss(f, ctColor)}" aria-label=${`${t("Use this colour")}: ${colourName(f)}`}
+              title=${`${t("Use this colour")}: ${colourName(f)}`} @click=${() => change(f)}></button>`)}</div>`
         : nothing}
     </div>`;
   }
@@ -1751,17 +1879,18 @@ export class YaacSceneWindow extends LitElement {
         @keydown=${(e: KeyboardEvent) => {
           const el = e.target as HTMLInputElement;
           if (e.key === "Escape") {
-            if (this.pick) this.pick = null;
-            else this.close();
+            if (this.ask) this.ask = null;
+            else if (this.pick) this.pick = null;
+            else this.requestClose();
           }
           // Enter in a field commits it (the change event fires on blur)
           else if (e.key === "Enter" && el instanceof HTMLInputElement && (el.type === "text" || el.type === "number")) el.blur();
         }}>
       <header>
         <h2>${t("Scenes")}</h2>
-        <button type="button" class="undo" ?disabled=${!canUndo(this.hist)} title=${`${t("Undo")} (Ctrl+Z)`} @click=${() => this.stepHistory(-1)}>↶ ${t("Undo")}</button>
-        <button type="button" class="undo" ?disabled=${!canRedo(this.hist)} title=${`${t("Redo")} (Ctrl+Y)`} @click=${() => this.stepHistory(1)}>↷ ${t("Redo")}</button>
-        <button type="button" class="icon" aria-label=${t("Close")} @click=${() => this.close()}>✕</button>
+        <button type="button" class="undo" ?disabled=${!canUndo(this.hist)} title=${`${t("Undo")} (Ctrl+Z)`} aria-label=${t("Undo")} @click=${() => this.stepHistory(-1)}>↶<span class="lbl"> ${t("Undo")}</span></button>
+        <button type="button" class="undo" ?disabled=${!canRedo(this.hist)} title=${`${t("Redo")} (Ctrl+Y)`} aria-label=${t("Redo")} @click=${() => this.stepHistory(1)}>↷<span class="lbl"> ${t("Redo")}</span></button>
+        <button type="button" class="icon" aria-label=${t("Close")} @click=${() => this.requestClose()}>✕</button>
       </header>
       ${set ? this.renderMain(set) : html`<div class="right"><div class="err">${t("The scenes are not a valid list; fix them in the field below.")}</div></div>`}
       <footer>
@@ -1772,11 +1901,12 @@ export class YaacSceneWindow extends LitElement {
         ${this.previewError ? html`<span class="err" title=${this.previewError}>${t("Preview failed: the lamp is not running")}</span>` : nothing}
         <span class="grow"></span>
         ${set ? this.renderProblems(set) : nothing}
-        <button type="button" @click=${() => this.close()}>${t("Cancel")}</button>
-        <button type="button" class="primary" ?disabled=${!set || problems(set).length > 0} @click=${() => set && this.save(set)} aria-live="polite">${this.saved ? `✓ ${t("Saved")}` : set && isDirty(this.hist, this.baseline) ? `● ${t("Save")}` : t("Save")}</button>
-        ${set && isDirty(this.hist, this.baseline) && !this.saved ? html`<span class="muted dirty">${t("Unsaved changes")}</span>` : nothing}
+        <button type="button" class="btn-cancel" @click=${() => this.requestClose()}>${t("Cancel")}</button>
+        <button type="button" class="primary btn-save" ?disabled=${!set || problems(set).length > 0} @click=${() => set && this.save(set)} aria-live="polite">${this.saved ? `✓ ${t("Saved")}` : t("Save")}
+          ${set && isDirty(this.hist, this.baseline) && !this.saved ? html`<span class="dirtydot" role="img" title=${t("Unsaved changes")} aria-label=${t("Unsaved changes")}></span>` : nothing}</button>
       </footer>
       ${set ? this.renderPopover(set, this.lamps()) : nothing}
+      ${this.renderAsk(set)}
       ${this.toast
         ? html`<div class="toast" role="status"><span>${this.toast.text}</span>${this.toast.undo
             ? html`<button type="button" @click=${() => { this.toast = null; this.stepHistory(-1); }}>${t("Undo")}</button>`
