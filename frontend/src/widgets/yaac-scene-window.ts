@@ -283,6 +283,7 @@ export class YaacSceneWindow extends LitElement {
   /** Why the typed time of the picked point was not taken (for the point ``key``). */
   @state() private timeMsg: { key: string; field: "t" | "at"; text: string; bad: string } | null = null;
   @state() private saved = false;
+  @state() private probsOpen = false;
   /** A question over the window: discard the unsaved edits (Cancel / close) or delete a scene. */
   @state() private ask: { kind: "cancel" } | { kind: "delete"; id: number } | null = null;
   /** A scene that was just added: its name field selects everything on focus (until it is renamed). */
@@ -533,7 +534,12 @@ export class YaacSceneWindow extends LitElement {
       header .undo .lbl { display: none; }
       header .undo { width: 40px; padding: 0; }
       footer label.row { white-space: nowrap; flex: 1 1 auto; }
-      footer .probs { order: -1; }
+      footer .grow { display: none; }
+      footer label.row { margin-right: auto; }
+      footer .probs { order: -1; max-height: none; cursor: pointer; }
+      footer .probs:not(.open) > div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; }
+      footer .probs:not(.open) > div:nth-child(n+2) { display: none; }
+      footer .probs.open { max-height: 40vh; }
     }
     @media (pointer: coarse) {
       input[type="text"], input[type="number"], select { font-size: 16px; height: 40px; }
@@ -1922,7 +1928,7 @@ export class YaacSceneWindow extends LitElement {
       const s = set.scenes[Number(n) - 1];
       return m.startsWith(t("Scene {n}", { n })) && s ? `„${this.sceneName(s)}“` : m;
     }));
-    return p.length ? html`<div class="err probs" role="alert">${p.map((x) => html`<div>${x}</div>`)}</div>` : nothing;
+    return p.length ? html`<div class="err probs ${this.probsOpen ? "open" : ""}" role="alert" @click=${() => { this.probsOpen = !this.probsOpen; }}>${p.map((x) => html`<div>${x}</div>`)}</div>` : nothing;
   }
 
   private renderMain(set: SceneSet) {
