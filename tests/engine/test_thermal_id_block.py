@@ -230,7 +230,8 @@ def test_refit_recovers_tau_and_floor_lag(fitted: dict[str, Any]) -> None:
     st = r.status()
     assert st["source"] == "fit" and st["ok"] is True and st["fit"]["accepted"] is True
     assert st["days"] > 27 and st["last_fit"] is not None and st["next_fit"] > st["last_fit"]
-    assert st["fit"]["persistence24"] > st["fit"]["rmse24"]
+    for r_, p_, _n in st["fit"]["horizons"].values():
+        assert p_ > r_
 
 
 def test_retain_round_trip(fitted: dict[str, Any]) -> None:
@@ -387,8 +388,12 @@ def test_step_waits_for_the_night_window_then_heats_holds_and_returns() -> None:
     assert st["state"] == "idle" and r.out("STEP_ACTIVE") is False and r.out("VALVE_OUT") == 20.0
     assert st["step"]["result"] == "done" and st["step"]["why"] == "max_wait"
     assert 0.1 < st["step"]["rise_k"] < 1.0
-    # the response was fitted: the floor lag seeds the next refit (true value 2.5 h)
-    assert st["seed_floor"] is not None and abs(st["seed_floor"] - 2.5) <= 0.4
+    # the response was fitted (true floor lag 2.5 h)
+    # ... but a rise of 0.3 K does not identify it: no seed, no partial validity
+    fit = st["step"]["fit"]
+    assert fit["ok"] is False and fit["reason"] == "rise_small"
+    assert st["seed_floor"] is None and abs(fit["tau_floor_h"] - 2.5) <= 0.4
+    assert r.out("OK_FLOOR") is False and r.status()["floor_ok"] is False
     assert st["step"]["fit"]["tau_h"] is None
     # the forced valve was recorded, not the plan's command
     forced = [u for _, u, active in room.log if active]
@@ -725,3 +730,74 @@ def test_old_retain_format_without_request_fields() -> None:
     r2 = Rig(state=state, start=at(1, 12.0), sun=False, step=True)
     assert r2.status()["state"] == "wait"
     assert r2.block.step_want == pytest.approx(at(1, 12.0), abs=2.0)
+
+
+# ------------------------------------------------------------------ partial validity (OK_FLOOR)
+
+
+def _big_step() -> tuple[Rig, Room]:
+    r, room = new_room({"step_start": "01:00", "step_h": 5.0, "step_max_rise_k": 3.0})
+    room.run(at(0, 22.5))
+    r.set(st=True)
+    room.run(at(1, 14.0))
+    return r, room
+
+
+def test_identified_step_gives_ok_floor_but_not_ok() -> None:
+    r, _ = _big_step()
+    st = r.status()
+    fit = st["step"]["fit"]
+    assert fit["ok"] is True, fit
+    assert (
+        fit["lo"] - 1e-3 <= fit["tau_floor_h"] <= fit["hi"] + 1e-3 and fit["hi"] / fit["lo"] <= 2.0
+    )
+    assert abs(fit["tau_floor_h"] - 2.5) <= 0.5
+    assert r.out("OK_FLOOR") is True and r.out("OK") is False
+    assert r.out("TAU_FLOOR") == pytest.approx(fit["tau_floor_h"])
+    assert r.out("TAU") == 60.0
+    m = r.out("MODEL")
+    assert isinstance(m, dict) and m["floor_ok"] is True and m["ok"] is False
+    assert m["tau_floor"] == pytest.approx(fit["tau_floor_h"], abs=1e-3)
+    assert r.status()["seed_floor"] == pytest.approx(fit["tau_floor_h"])
+
+
+def test_ok_floor_survives_restart_and_a_later_step_request() -> None:
+    r, _ = _big_step()
+    tf = r.out("TAU_FLOOR")
+    state = _roundtrip(r)
+    r2 = Rig(state=state, start=at(1, 14.0), sun=False)
+    assert r2.out("OK_FLOOR") is True and r2.out("TAU_FLOOR") == tf and r2.out("OK") is False
+    # derived from the retained step fit when the field is missing (older state)
+    del state["floor_step"]
+    r3 = Rig(state=state, start=at(1, 14.0), sun=False)
+    assert r3.out("OK_FLOOR") is True and r3.out("TAU_FLOOR") == tf
+    # the step info is replaced by a new request: the floor lag stays
+    state = _roundtrip(r2)
+    assert state["floor_step"]["tau_floor_h"] == tf
+
+
+def test_old_state_without_identified_fit_is_not_floor_ok() -> None:
+    r, _ = _big_step()
+    state = _roundtrip(r)
+    del state["floor_step"]
+    state["step_info"]["fit"] = {"tau_floor_h": 8.98, "tau_h": None, "rmse": 0.031, "n": 17}
+    state["seed_floor"] = 8.98
+    r2 = Rig(state=state, start=at(1, 14.0), sun=False)
+    assert r2.out("OK_FLOOR") is False and r2.out("TAU_FLOOR") == 1.5
+    assert r2.block.seed_floor is None  # beyond the grid / not identified: ignored
+    # an old seed inside the grid without a verified step fit is not trusted either
+    state["seed_floor"] = 2.0
+    assert Rig(state=state, start=at(1, 14.0), sun=False).block.seed_floor is None
+
+
+def test_eval_h_param() -> None:
+    from custom_components.yaac.blocks.energy_thermal_id import ThermalId
+
+    assert ThermalId.params["eval_h"] == "6,12"
+    assert ThermalId.check_params({}) == []
+    assert ThermalId.check_params({"eval_h": "24"}) == []
+    assert ThermalId.check_params({"eval_h": " 6 , 12 "}) == []
+    for bad in ("", "x", "0.5", "49", "6,x", None):
+        assert ThermalId.check_params({"eval_h": bad}), bad
+    r = Rig({"eval_h": "3,9"})
+    assert r.block._horizons() == (3.0, 9.0)

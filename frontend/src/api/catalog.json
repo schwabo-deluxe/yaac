@@ -16443,7 +16443,7 @@
   "retain": true,
   "doc": "Learns the time constants of a heated room (room tau, floor lag) from its own history:",
   "title": "Room time constants",
-  "desc": "Finds the time constants of a heated room (room tau, floor lag tau_floor) from its own history: samples every 15 minutes, refits weekly and accepts a fit only when it predicts 24 h ahead well. An optional step test of the valve measures the floor lag.",
+  "desc": "Finds the time constants of a heated room (room tau, floor lag tau_floor) from its own history: samples every 15 minutes, refits weekly and accepts a fit only when it predicts 6 and 12 h ahead well. An optional step test of the valve measures the floor lag.",
   "port_desc": {
    "T_ROOM": "Room temperature (°C)",
    "VALVE": "Valve level / heat demand of the room, mean over the circuits (0 to 100 %); the plan's command",
@@ -16453,13 +16453,14 @@
    "STEP": "Request a step test of the valve: rising edge, or true at start (kept over restarts until a test ran; false and true again for the next)",
    "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
    "TAU": "Room time constant in h (last accepted fit, before that tau_default)",
-   "TAU_FLOOR": "Floor / screed lag in h (last accepted fit, before that tau_floor_default)",
-   "RMSE": "Validation error of the last fit at +24 h in K (0 before the first fit)",
+   "TAU_FLOOR": "Floor / screed lag in h (last accepted fit, else an identified step test, before that tau_floor_default)",
+   "RMSE": "Validation error of the last fit at the longest horizon in K (0 before the first fit)",
    "OK": "The last fit was accepted",
+   "OK_FLOOR": "The floor lag is known: accepted fit, or a step test that identified it (TAU_FLOOR is then reliable, TAU is not)",
    "VALVE_OUT": "Valve command to the actuator chain: VALVE, except while a step test forces it",
    "STEP_ACTIVE": "A step test forces the valve (heating or waiting for the peak)",
    "STATUS": "Status bundle: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
-   "MODEL": "Fitted room model for PREHEAT, bundle: tau, tau_floor, k_h, k_s, k_0 and ok (ok only after an accepted fit)",
+   "MODEL": "Fitted room model for PREHEAT, bundle: tau, tau_floor, k_h, k_s, k_0 and ok (ok only after an accepted fit) and floor_ok",
    "K_H": "Temperature rise at a fully open valve in K (last accepted fit, invalid before)",
    "SP_STEP": "Setpoint the step test forces with actuator setpoint (step_sp_hi heating, step_sp_lo cooling); invalid otherwise",
    "refit_days": "Days between two fits (daily until the first accepted fit)",
@@ -16484,12 +16485,13 @@
    "actuator": "valve: the step test forces VALVE_OUT. setpoint (TRV): it forces SP_STEP and VALVE only measures the duty",
    "step_sp_hi": "actuator setpoint: setpoint during the heating step (°C)",
    "step_sp_lo": "actuator setpoint: setpoint while cooling down after the step (°C)",
-   "preset": "radiator: radiator values for the step and tau_floor_default params left at (or equal to) the floor default; step_auto = true is ignored (STATUS note), use STEP"
+   "preset": "radiator: radiator values for the step and tau_floor_default params left at (or equal to) the floor default; step_auto = true is ignored (STATUS note), use STEP",
+   "eval_h": "Validation horizons in h, comma separated (1 to 48 each, e.g. 6,12): a fit needs to beat \"temperature stays\" at every one"
   },
   "i18n": {
    "de": {
     "title": "Raum-Zeitkonstanten",
-    "desc": "Bestimmt die Zeitkonstanten eines beheizten Raums (Raum-tau, Boden-Verzögerung tau_floor) aus seinem eigenen Verlauf: tastet alle 15 Minuten ab, rechnet wöchentlich neu und übernimmt eine Anpassung nur, wenn sie 24 h voraus gut vorhersagt. Ein optionaler Sprungversuch am Ventil misst die Bodenverzögerung.",
+    "desc": "Bestimmt die Zeitkonstanten eines beheizten Raums (Raum-tau, Boden-Verzögerung tau_floor) aus seinem eigenen Verlauf: tastet alle 15 Minuten ab, rechnet wöchentlich neu und übernimmt eine Anpassung nur, wenn sie 6 und 12 h voraus gut vorhersagt. Ein optionaler Sprungversuch am Ventil misst die Bodenverzögerung.",
     "port_desc": {
      "T_ROOM": "Raumtemperatur (°C)",
      "VALVE": "Ventilstellung / Wärmebedarf des Raums, Mittel über die Kreise (0 bis 100 %); der Befehl des Plans",
@@ -16499,13 +16501,14 @@
      "STEP": "Sprungtest des Ventils anfordern: steigende Flanke oder wahr beim Start (bleibt über Neustarts, bis ein Test lief; für den nächsten falsch und wieder wahr)",
      "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
      "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
-     "TAU_FLOOR": "Boden- / Estrich-Verzögerung in h (letzte angenommene Anpassung, davor tau_floor_default)",
-     "RMSE": "Validierungsfehler der letzten Anpassung bei +24 h in K (0 vor der ersten Anpassung)",
+     "TAU_FLOOR": "Boden- / Estrich-Verzögerung in h (letzte angenommene Anpassung, sonst ein erkannter Sprungtest, davor tau_floor_default)",
+     "RMSE": "Validierungsfehler der letzten Anpassung beim längsten Horizont in K (0 vor der ersten Anpassung)",
      "OK": "Die letzte Anpassung wurde angenommen",
+     "OK_FLOOR": "Die Estrichträgheit ist bekannt: angenommene Anpassung oder ein Sprungtest, der sie erkannt hat (TAU_FLOOR ist dann verlässlich, TAU nicht)",
      "VALVE_OUT": "Ventilbefehl an die Stellglied-Kette: VALVE, außer während ein Sprungtest ihn erzwingt",
      "STEP_ACTIVE": "Ein Sprungtest erzwingt das Ventil (Heizen oder Warten auf die Spitze)",
      "STATUS": "Status-Bündel: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
-     "MODEL": "Angepasstes Raummodell für PREHEAT, Bündel: tau, tau_floor, k_h, k_s, k_0 und ok (ok erst nach einem akzeptierten Fit)",
+     "MODEL": "Angepasstes Raummodell für PREHEAT, Bündel: tau, tau_floor, k_h, k_s, k_0 und ok (ok erst nach einem akzeptierten Fit) und floor_ok",
      "K_H": "Temperaturanstieg bei voll offenem Ventil in K (letzter akzeptierter Fit, davor ungültig)",
      "SP_STEP": "Sollwert, den der Sprungtest mit actuator setpoint erzwingt (step_sp_hi beim Heizen, step_sp_lo beim Abkühlen); sonst ungültig",
      "refit_days": "Tage zwischen zwei Anpassungen (täglich bis zur ersten angenommenen)",
@@ -16530,7 +16533,8 @@
      "actuator": "valve: der Sprungtest erzwingt VALVE_OUT. setpoint (TRV): er erzwingt SP_STEP, VALVE misst nur den Tastgrad",
      "step_sp_hi": "actuator setpoint: Sollwert während des Heizsprungs (°C)",
      "step_sp_lo": "actuator setpoint: Sollwert beim Abkühlen nach dem Sprung (°C)",
-     "preset": "radiator: Heizkörperwerte für die Sprung-Params und tau_floor_default, wo auf (oder gleich) dem FBH-Standard; step_auto = true wird ignoriert (STATUS-Hinweis), STEP nutzen"
+     "preset": "radiator: Heizkörperwerte für die Sprung-Params und tau_floor_default, wo auf (oder gleich) dem FBH-Standard; step_auto = true wird ignoriert (STATUS-Hinweis), STEP nutzen",
+     "eval_h": "Validierungshorizonte in h, kommagetrennt (je 1 bis 48, z. B. 6,12): eine Anpassung muss bei jedem \"Temperatur bleibt\" schlagen"
     }
    }
   },
@@ -16548,6 +16552,7 @@
    "TAU_FLOOR": "REAL",
    "RMSE": "REAL",
    "OK": "BOOL",
+   "OK_FLOOR": "BOOL",
    "VALVE_OUT": "REAL",
    "STEP_ACTIVE": "BOOL",
    "STATUS": "DATA",
@@ -16578,7 +16583,8 @@
    "actuator": "valve",
    "step_sp_hi": 30.0,
    "step_sp_lo": 5.0,
-   "preset": "floor"
+   "preset": "floor",
+   "eval_h": "6,12"
   },
   "input_defaults": {
    "STEP": false,
@@ -16731,6 +16737,9 @@
      "floor",
      "radiator"
     ]
+   },
+   "eval_h": {
+    "desc": "validation horizons in hours, e.g. 6,12 (1..48 h each)"
    }
   },
   "bundles": {

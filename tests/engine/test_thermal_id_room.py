@@ -137,3 +137,84 @@ def test_fit_runtime_28_days_15_min_is_a_few_seconds() -> None:
     t = time.perf_counter()
     tid.fit_room(d)
     assert time.perf_counter() - t < 10.0
+
+
+# ------------------------------------------------------------------ identified floor lag
+
+
+def _step(
+    k_h: float, tau_floor: float, noise: float, drift: float = 0.0, heat: int = 8, seed: int = 4
+) -> tuple[tid.IdData, int]:
+    rnd = random.Random(seed)
+    pre, cool = 24, 32
+    n = pre + heat + cool
+    b = th.Building(tau_h=60.0, k_h=k_h, k_s=0.004, k_0=1.5, q_nom_w=1.0, tau_floor_h=tau_floor)
+    u = [0.0] * pre + [1.0] * heat + [0.0] * cool
+    to = [3.0] * n
+    sim = th.simulate(b, 4.5, to, [0.0] * n, u, STEP, u_f0=0.0)
+    temp = [round(v + drift * k * STEP + rnd.gauss(0, noise), 2) for k, v in enumerate(sim[:n])]
+    return tid.IdData(temp, to, [0.0] * n, u, step_h=STEP, warm_h=12.0), pre - 4
+
+
+def test_small_noisy_step_with_drift_is_not_identified() -> None:
+    d, start = _step(k_h=2.0, tau_floor=2.0, noise=0.08, drift=-0.03)
+    r = tid.fit_step(d, 60.0, {"k_s": 0.0}, start=start)
+    assert r is not None
+    assert r.rise_k < tid.STEP_MIN_RISE_K and r.ok is False and r.reason is not None
+
+
+def test_clean_large_step_identifies_the_floor_lag() -> None:
+    d, start = _step(k_h=12.0, tau_floor=2.0, noise=0.02, heat=16)
+    r = tid.fit_step(d, 60.0, {"k_s": 0.0}, start=start)
+    assert r is not None and r.ok is True, r
+    assert abs(r.tau_floor_h - 2.0) <= 0.3
+    assert r.lo is not None and r.hi is not None and r.hi / r.lo <= tid.STEP_MAX_RATIO
+    assert r.to_dict()["reason"] is None
+
+
+def test_floor_lag_at_the_grid_edge_is_never_identified() -> None:
+    d, start = _step(k_h=40.0, tau_floor=9.0, noise=0.0, heat=16)
+    r = tid.fit_step(d, 60.0, {"k_s": 0.0}, start=start)
+    assert r is not None and r.ok is False
+    assert r.reason in ("edge", "unbounded", "wide")
+
+
+# ------------------------------------------------------------------ validation horizons
+
+
+def test_parse_horizons() -> None:
+    assert tid.parse_horizons("6,12") == (6.0, 12.0)
+    assert tid.parse_horizons(" 12 ; 6 6") == (6.0, 12.0)
+    assert tid.parse_horizons([24, 6]) == (6.0, 24.0)
+    for bad in ("", "x", "0.5", "49", None, True, "6,,x"):
+        assert tid.parse_horizons(bad) is None, bad
+
+
+def test_validate_gives_keys_per_horizon() -> None:
+    d = synth_room(days=14, noise=0.02)
+    v = tid.validate(d, 1.0, 2.3, {"k_s": 0.004}, horizons_h=(6, 12))
+    assert v["horizons"] == [6.0, 12.0]
+    for k in ("6", "12"):
+        assert v[f"n_{k}"] > 20 and v[f"rmse_{k}"] < 0.3
+        assert v[f"persistence_{k}"] > v[f"rmse_{k}"] and v[f"bias_{k}"] is not None
+    assert v["n_6"] >= v["n_12"] and "rmse24" not in v
+    v24 = tid.validate(d, 1.0, 2.3, {"k_s": 0.004}, horizons_h=(12, 24))
+    assert v24["rmse_24"] == v24["rmse24"] and v24["n48"] >= 0
+
+
+def _res(val: dict) -> tid.FitResult:
+    return tid.FitResult(th.Building(60.0, 5.0, 0.0, 1.0, 1.0, 2.0), validation=val)
+
+
+def test_accepted_needs_every_horizon() -> None:
+    good = {"horizons": [6.0, 12.0], "rmse_6": 0.1, "persistence_6": 0.4,
+            "rmse_12": 0.2, "persistence_12": 0.5}  # fmt: skip
+    assert _res(good).accepted
+    assert not _res({**good, "rmse_12": 0.4}).accepted  # above the 12 h limit (~0.35 K)
+    assert not _res({**good, "rmse_6": 0.28}).accepted  # above the 6 h limit (0.25 K)
+    assert not _res({**good, "rmse_6": 0.3, "persistence_6": 0.35}).accepted  # vs persistence
+    assert not _res({**good, "rmse_12": None}).accepted
+    assert tid.accept_limit(6) < tid.accept_limit(12) < tid.accept_limit(24) == 0.5
+    # legacy validation (only 24 h keys)
+    assert _res({"rmse24": 0.3, "persistence24": 0.6}).accepted
+    assert not _res({"rmse24": 0.45, "persistence24": 0.6}).accepted

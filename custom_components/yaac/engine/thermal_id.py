@@ -41,6 +41,13 @@ ROOM_WARM_H = 12.0
 RADIATOR_FLOORS = (0.25,)
 # acceptance for use in the optimiser
 ACCEPT_RMSE24_K = 0.5
+#: validation horizons (h) the model is judged on; the absolute RMSE limit at horizon ``h`` is
+#: ``ACCEPT_RMSE24_K * min(1, max(sqrt(h / 24), ACCEPT_SCALE_MIN))`` (0.5 K at >= 24 h, 0.35 K at
+#: 12 h, 0.25 K at 6 h: the error of a free simulation grows about with the square root of the
+#: time, but never below 40 % of the 24 h limit)
+DEFAULT_HORIZONS_H = (24.0,)
+ACCEPT_SCALE_MIN = 0.4
+HORIZON_MIN_H, HORIZON_MAX_H = 1.0, 48.0
 ACCEPT_VS_PERSISTENCE = 0.7
 
 Series = Sequence[float | None]
@@ -580,6 +587,34 @@ def arx_fit(data: IdData) -> dict[str, float] | None:
     }
 
 
+def parse_horizons(value: Any) -> tuple[float, ...] | None:
+    """Validation horizons from "6,12" (or a list of numbers): sorted, unique, 1..48 h each;
+    ``None`` when the text is not usable."""
+    if isinstance(value, str):
+        parts: list[Any] = [x for x in value.replace(";", ",").replace(" ", ",").split(",") if x]
+    elif isinstance(value, (list, tuple)):
+        parts = list(value)
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        parts = [value]
+    else:
+        return None
+    out: set[float] = set()
+    for x in parts:
+        try:
+            h = float(x)
+        except (TypeError, ValueError):
+            return None
+        if not HORIZON_MIN_H <= h <= HORIZON_MAX_H:
+            return None
+        out.add(round(h, 3))
+    return tuple(sorted(out)) if out else None
+
+
+def accept_limit(h: float) -> float:
+    """Absolute RMSE limit (K) of the validation at horizon ``h`` hours."""
+    return ACCEPT_RMSE24_K * min(1.0, max(math.sqrt(h / 24.0), ACCEPT_SCALE_MIN))
+
+
 @dataclass
 class Check:
     key: str
@@ -607,16 +642,21 @@ class FitResult:
 
     @property
     def accepted(self) -> bool:
-        """Good enough for the optimiser (validation RMSE at +24 h and against persistence)."""
+        """Good enough for the optimiser: at EVERY validation horizon the RMSE beats persistence
+        (``ACCEPT_VS_PERSISTENCE``) and stays under ``accept_limit(h)``."""
         v = self.validation
-        r24, p24 = v.get("rmse24"), v.get("persistence24")
-        return (
-            self.building is not None
-            and r24 is not None
-            and p24 is not None
-            and r24 <= ACCEPT_RMSE24_K
-            and r24 <= ACCEPT_VS_PERSISTENCE * p24
-        )
+        if self.building is None:
+            return False
+        hs = v.get("horizons") or ([24.0] if "rmse24" in v else [])
+        if not hs:
+            return False
+        for h in hs:
+            k = f"{h:g}"
+            r = v.get(f"rmse_{k}", v.get("rmse24") if h == 24 else None)
+            p = v.get(f"persistence_{k}", v.get("persistence24") if h == 24 else None)
+            if r is None or p is None or r > accept_limit(h) or r > ACCEPT_VS_PERSISTENCE * p:
+                return False
+        return True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -693,22 +733,27 @@ def validate(
     fixed: Mapping[str, float] | None = None,
     taus: Sequence[float] = TAU_GRID,
     min_len: int = 48,
-    horizon_h: float = 24.0,
+    horizons_h: Sequence[float] = DEFAULT_HORIZONS_H,
     stride_h: float = 6.0,
 ) -> dict[str, Any]:
     """Leave-one-block-out validation: fit on the rest, predict the block from measured starts.
 
-    Errors at +24 h and +48 h of predictions started every ``stride_h`` inside the held-out
-    block; persistence ("temperature stays") as the baseline.
+    For every horizon in ``horizons_h``: ``rmse_<h>``, ``persistence_<h>`` ("temperature stays"),
+    ``bias_<h>``, ``n_<h>`` of predictions started every ``stride_h`` inside the held-out block
+    (a window needs only ``h + 1`` samples). With 24 h among the horizons the legacy keys
+    ``rmse24``, ``persistence24``, ``bias24``, ``max24``, ``n24`` and ``rmse48`` are given too.
     """
     valid = data.valid()
     folds = _folds(valid, data.step_h)
-    h24 = int(round(horizon_h / data.step_h))
-    h48 = 2 * h24
+    hs = sorted({float(h) for h in horizons_h})
+    legacy = 24.0 in hs
+    steps = {h: int(round(h / data.step_h)) for h in hs}
+    if legacy:
+        steps[48.0] = 2 * steps[24.0]
+    hmin, hmax = min(steps.values()), max(steps.values())
     stride = max(int(round(stride_h / data.step_h)), 1)
-    e24: list[float] = []
-    e48: list[float] = []
-    p24: list[float] = []
+    err: dict[float, list[float]] = {h: [] for h in steps}
+    per: dict[float, list[float]] = {h: [] for h in steps}
     used = 0
     for fs, fe in folds:
         train = [v and not (fs <= k < fe) for k, v in enumerate(valid)]
@@ -719,39 +764,52 @@ def validate(
         if b is None:
             continue
         test = [v and fs <= k < fe for k, v in enumerate(valid)]
-        runs = windows(test, h24 + 1, len(test))
+        runs = windows(test, hmin + 1, len(test))
         if not runs:
             continue
         used += 1
         for s, e in runs:
-            for st in range(s, e - h24, stride):
-                end = min(st + h48 + 1, e)
+            for st in range(s, e - hmin, stride):
+                end = min(st + hmax + 1, e)
                 sim = _sim_windows(b, data, [(st, end)])[0][1]
                 t_st = data.temp[st]
-                m24 = data.temp[st + h24]
-                assert t_st is not None and m24 is not None
-                e24.append(sim[h24] - m24)
-                p24.append(t_st - m24)
-                if end - st > h48:
-                    m48 = data.temp[st + h48]
-                    assert m48 is not None
-                    e48.append(sim[h48] - m48)
+                assert t_st is not None
+                for h, hk in steps.items():
+                    if st + hk >= end:
+                        continue
+                    m = data.temp[st + hk]
+                    assert m is not None
+                    err[h].append(sim[hk] - m)
+                    per[h].append(t_st - m)
 
     def rmse(v: Sequence[float]) -> float | None:
         return math.sqrt(sum(x * x for x in v) / len(v)) if v else None
 
-    return {
+    out: dict[str, Any] = {
         "folds": len(folds),
         "folds_used": used,
         "fold_h": (folds[0][1] - folds[0][0]) * data.step_h if folds else None,
-        "n24": len(e24),
-        "rmse24": rmse(e24),
-        "bias24": sum(e24) / len(e24) if e24 else None,
-        "max24": max((abs(x) for x in e24), default=None),
-        "n48": len(e48),
-        "rmse48": rmse(e48),
-        "persistence24": rmse(p24),
+        "horizons": hs,
     }
+    for h in hs:
+        k = f"{h:g}"
+        e = err[h]
+        out[f"n_{k}"] = len(e)
+        out[f"rmse_{k}"] = rmse(e)
+        out[f"bias_{k}"] = sum(e) / len(e) if e else None
+        out[f"persistence_{k}"] = rmse(per[h])
+    if legacy:
+        e24, e48 = err[24.0], err[48.0]
+        out.update(
+            n24=len(e24),
+            rmse24=rmse(e24),
+            bias24=sum(e24) / len(e24) if e24 else None,
+            max24=max((abs(x) for x in e24), default=None),
+            n48=len(e48),
+            rmse48=rmse(e48),
+            persistence24=rmse(per[24.0]),
+        )
+    return out
 
 
 def fit(
@@ -764,6 +822,7 @@ def fit(
     window_h: float = 72.0,
     do_validate: bool = True,
     refine_floor: bool = False,
+    horizons_h: Sequence[float] = DEFAULT_HORIZONS_H,
 ) -> FitResult:
     """Fit ``Building`` parameters; result with standard errors, checks and validation.
 
@@ -885,8 +944,8 @@ def fit(
     res.checks = checks
 
     if do_validate:
-        res.validation = validate(data, q_nom_w, b.tau_floor_h, fixed, taus, min_len)
-        if not res.validation.get("n24"):
+        res.validation = validate(data, q_nom_w, b.tau_floor_h, fixed, taus, min_len, horizons_h)
+        if not any(res.validation.get(f"n_{h:g}") for h in res.validation["horizons"]):
             res.warnings.append("no held-out data for validation")
     res.series = {"t0": data.t0, "step_h": data.step_h, "meas": meas_series, "sim": sim_series}
     return res
@@ -901,6 +960,7 @@ def fit_room(
     seed_floor: float | None = None,
     seed_tau: float | None = None,
     extra_floors: Sequence[float] = (),
+    horizons_h: Sequence[float] = DEFAULT_HORIZONS_H,
 ) -> FitResult:
     """Fit one room with floor heating from 15 min data: the floor lag is always modelled (the
     fine grid without 0, polished by golden section), ``seed_*`` (e.g. from a step test) joins the
@@ -921,24 +981,47 @@ def fit_room(
         taus=sorted(taus),
         floors=sorted(floors),
         refine_floor=True,
+        horizons_h=horizons_h,
     )
+
+
+#: step test: the room must rise by at least this much (K) for the floor lag to count as
+#: identified (sensor resolution ~0.1 K and a room that wanders about +-0.3 K without heating)
+STEP_MIN_RISE_K = 0.5
+#: floor lag profile of ``fit_step``: geometric grid (h); the SSE interval must stay inside it
+STEP_PROFILE = tuple(0.25 * (16.0 / 0.25) ** (i / 29) for i in range(30))
+#: the SSE interval of the floor lag may span at most this ratio hi / lo
+STEP_MAX_RATIO = 2.0
 
 
 @dataclass
 class StepFit:
-    """Result of ``fit_step``: ``tau_h`` only when the step data bound it."""
+    """Result of ``fit_step``: ``tau_h`` only when the step data bound it. ``ok``: the floor lag
+    is identified (see ``fit_step``); ``reason`` says why not, ``lo``/``hi`` is its SSE interval.
+    The RMSE alone proves nothing (a flat response fits any lag)."""
 
     tau_floor_h: float
     tau_h: float | None
     rmse: float
     n: int
+    ok: bool = False
+    reason: str | None = None
+    lo: float | None = None
+    hi: float | None = None
+    rise_k: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        r = lambda v: None if v is None else round(v, 3)  # noqa: E731
         return {
             "tau_floor_h": self.tau_floor_h,
             "tau_h": self.tau_h,
             "rmse": self.rmse,
             "n": self.n,
+            "ok": self.ok,
+            "reason": self.reason,
+            "lo": r(self.lo),
+            "hi": r(self.hi),
+            "rise_k": r(self.rise_k),
         }
 
 
@@ -955,7 +1038,11 @@ def fit_step(
     One window from sample ``start`` (the samples before it only warm up the floor filter, see
     ``IdData.warm_h``) to the end (no gaps allowed). The floor lag is fitted at ``tau_hint``; a
     second fit over ``taus`` only gives a tau when its SSE interval (SSE within 1 + 16/n of the
-    minimum) stays inside the grid. ``None``: gap in the data, no heat gain or too few samples.
+    minimum) stays inside the grid. The floor lag counts as identified (``StepFit.ok``) only when
+    the rise is >= ``STEP_MIN_RISE_K``, the fitted lag is inside the ``floors`` range (not at its
+    edge: the polish may overshoot the last point by 50 %) and its SSE interval over
+    ``STEP_PROFILE`` is bounded at both ends with hi / lo <= ``STEP_MAX_RATIO``.
+    ``None``: gap in the data, no heat gain or too few samples.
     """
     n = len(data)
     if n - start < 8 or not all(data.valid()[start:]):
@@ -981,4 +1068,27 @@ def fit_step(
             tau = joint.tau
             best = joint
     rows = max(best.rows, 1)
-    return StepFit(best.tau_floor, tau, math.sqrt(best.gains.sse / rows), rows)
+    sf = StepFit(best.tau_floor, tau, math.sqrt(best.gains.sse / rows), rows)
+    temps = [t for t in data.temp[start:] if t is not None]
+    sf.rise_k = max(temps) - temps[0] if temps else 0.0
+    # SSE profile over the floor lag at the tau used (same interval rule as for tau)
+    prof = []
+    for f in STEP_PROFILE:
+        g, _rows = _gram(data, wins, best.tau, f)
+        prof.append((f, _solve_gains(g, fixed).sse))
+    lim = best.gains.sse * (1 + 16 / rows) + 1e-9
+    inside = [f for f, sse in prof if sse <= lim]
+    if inside:  # the grid is coarse: the interval always contains the fitted lag itself
+        sf.lo, sf.hi = min(*inside, best.tau_floor), max(*inside, best.tau_floor)
+    edge = max(lagged) * 0.9999 if lagged else 0.0
+    if sf.rise_k < STEP_MIN_RISE_K:
+        sf.reason = "rise_small"
+    elif best.tau_floor >= edge or best.tau_floor <= min(lagged, default=0.0) * 1.0001:
+        sf.reason = "edge"
+    elif sf.lo is None or sf.lo <= STEP_PROFILE[0] * 1.0001 or sf.hi >= STEP_PROFILE[-1] * 0.9999:
+        sf.reason = "unbounded"
+    elif sf.hi / sf.lo > STEP_MAX_RATIO:
+        sf.reason = "wide"
+    else:
+        sf.ok = True
+    return sf

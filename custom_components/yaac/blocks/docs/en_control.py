@@ -593,7 +593,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Fit and acceptance",
-                "text": '- Once `min_days` days of complete samples are in the buffer, the block fits the room model to the whole buffer and repeats that every `refit_days` days (daily until the first fit is accepted).\n- The floor lag is always modelled (0.5 to 6 h), so the fit needs times with a changing valve level. A weak excitation shows in a higher RMSE and a rejected fit.\n- A fit is only accepted when a held-out week is predicted well enough 24 h ahead: RMSE at most 0.5 K and at most 0.7 times the error of "the temperature stays".\n- Only an accepted fit changes TAU and TAU_FLOOR; before that they are `tau_default` and `tau_floor_default`. OK is true when the last fit was accepted, RMSE is its validation error.\n- The fit runs in the background and does not block the plan. A failed job (`failed`) is not repeated before `retry_at`, 6 hours later.\n- Unwired SUN: the sun gain is not fitted.\n- Internal heat gain: wire GAIN (W) with the power of an unmeasured heat source, e.g. a PC from a smart plug (an unwired GAIN is not measured). When it is measured on at least 80 % of the samples since it first appeared, for at least `min_days` days, and varies (standard deviation of at least 20 W), the model gets the term `k_g`: the room rises by `k_g` K per kW of GAIN at steady state (never negative), so waste heat is no longer mistaken for valve heating. Otherwise the fit is exactly the one without GAIN. MODEL carries `k_g` and `gain_used`; [[PREHEAT]] uses `k_g` when the same value is wired to its GAIN input. Samples recorded before GAIN was wired are not used by a fit with the gain term.',
+                "text": '- Once `min_days` days of complete samples are in the buffer, the block fits the room model to the whole buffer and repeats that every `refit_days` days (daily until the first fit is accepted).\n- The floor lag is always modelled (0.5 to 6 h), so the fit needs times with a changing valve level. A weak excitation shows in a higher RMSE and a rejected fit.\n- A fit is only accepted when a held-out week is predicted well enough at EVERY validation horizon of `eval_h` (default `6,12` hours, each 1 to 48): the RMSE must be at most 0.7 times the error of "the temperature stays" and below an absolute limit that grows with the horizon (0.25 K at 6 h, 0.35 K at 12 h, 0.5 K from 24 h on).\n- Only an accepted fit changes TAU and TAU_FLOOR; before that they are `tau_default` and `tau_floor_default`. OK is true when the last fit was accepted, RMSE is its validation error at the longest horizon.\n- Partial validity: the floor lag is often known long before the room tau. While the full fit is not accepted, a step test that really identified the floor lag still sets TAU_FLOOR and OK_FLOOR (and `floor_ok` in MODEL); TAU stays `tau_default` and OK / `ok` stay false, so [[PREHEAT]] and [[HEAT_BOOST]] keep waiting for a full model. A step counts as identified only when the room rose by at least 0.5 K, the fitted lag is inside the grid (0.5 to 6 h, never at its edge) and its error interval (SSE within 1 + 16/n of the minimum) is bounded at both ends with upper / lower at most 2. A small RMSE alone proves nothing: a flat response fits any lag. STATUS `step.fit` shows `ok`, the interval `lo` / `hi`, `rise_k` and the `reason` (`rise_small`, `edge`, `unbounded`, `wide`) of a rejected step; a rejected step seeds nothing.\n- The fit runs in the background and does not block the plan. A failed job (`failed`) is not repeated before `retry_at`, 6 hours later.\n- Unwired SUN: the sun gain is not fitted.\n- Internal heat gain: wire GAIN (W) with the power of an unmeasured heat source, e.g. a PC from a smart plug (an unwired GAIN is not measured). When it is measured on at least 80 % of the samples since it first appeared, for at least `min_days` days, and varies (standard deviation of at least 20 W), the model gets the term `k_g`: the room rises by `k_g` K per kW of GAIN at steady state (never negative), so waste heat is no longer mistaken for valve heating. Otherwise the fit is exactly the one without GAIN. MODEL carries `k_g` and `gain_used`; [[PREHEAT]] uses `k_g` when the same value is wired to its GAIN input. Samples recorded before GAIN was wired are not used by a fit with the gain term.',
             },
             {
                 "title": "Step test",
@@ -601,7 +601,7 @@ DOCS: dict[str, dict[str, Any]] = {
                 "sub": [
                     {
                         "title": "Sequence",
-                        "text": "1. State `wait`: the block waits for a quiet start. From `step_start` (local time HH:MM), within `step_window_h` hours, the room must stay within ±`quiet_k` K (spread at most twice this) and the outdoor temperature must vary at most `out_jump_k` K for `quiet_h` hours. The check runs at the quarters; until then VALVE_OUT follows VALVE.\n2. State `heat`: VALVE_OUT is forced to `step_valve` % for `step_h` hours. STEP_ACTIVE is true.\n3. State `cool`: VALVE_OUT is forced to 0 % until the room peak has passed: T_ROOM `peak_drop_k` below the maximum, at least `step_min_wait_h` h and at most `step_wait_h` h after the heating.\n4. State `idle`: VALVE_OUT follows VALVE again. From the recorded response the floor lag (and tau, when the data bound it) is fitted at once and seeds the next fit, which runs right after the test.",
+                        "text": "1. State `wait`: the block waits for a quiet start. From `step_start` (local time HH:MM), within `step_window_h` hours, the room must stay within ±`quiet_k` K (spread at most twice this) and the outdoor temperature must vary at most `out_jump_k` K for `quiet_h` hours. The check runs at the quarters; until then VALVE_OUT follows VALVE.\n2. State `heat`: VALVE_OUT is forced to `step_valve` % for `step_h` hours. STEP_ACTIVE is true.\n3. State `cool`: VALVE_OUT is forced to 0 % until the room peak has passed: T_ROOM `peak_drop_k` below the maximum, at least `step_min_wait_h` h and at most `step_wait_h` h after the heating.\n4. State `idle`: VALVE_OUT follows VALVE again. From the recorded response the floor lag (and tau, when the data bound it) is fitted at once; when it is identified (see partial validity) it seeds the next fit, which runs right after the test.",
                     },
                     {
                         "title": "Abort and drop",
@@ -635,7 +635,7 @@ DOCS: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Model output and radiators (TRV)",
-                "text": "**MODEL** is a bundle with the fitted model: `tau`, `tau_floor`, `k_h` (also K_H), `k_s`, `k_0` and `ok`. It is kept after the fit, retained, and feeds [[PREHEAT]]; `ok` is true after an accepted fit with all gains (a state of an older version has no `k_0` until the next fit). For a radiator with a thermostat (TRV) the valve command is not under control, so:\n\n- `preset` = `radiator` uses radiator defaults for `step_h` (0.5), `step_max_rise_k` (1.5), `step_wait_h` (2), `step_min_wait_h` (0.5) and `tau_floor_default` (0.3 h) wherever the param is left at its floor heating default, makes no automatic step test request and adds 0.25 h to the floor lag grid. A value that equals the floor default is replaced as well (a plan cannot mark a value as explicit), so `step_auto` = true is ignored under `radiator` (STATUS `note`); request a test with STEP.\n- `actuator` = `setpoint`: the step test forces the setpoint instead of the valve. SP_STEP is `step_sp_hi` (30 °C) while heating and `step_sp_lo` (5 °C) while cooling down, invalid otherwise; wire it (while STEP_ACTIVE) in place of the normal setpoint. VALVE_OUT stays VALVE: the duty of the thermostat is only measured.\n- VALVE needs a number in %. A TRV that reports only heat / idle (for example `running_state` of a Sonoff TRVZB) goes through `B2R` and a `SCALE` (0..1 to 0..100 %). The 15 minute mean over a quarter is then exactly the duty. A step test is optional for a TRV: its two-point control already excites the room.",
+                "text": "**MODEL** is a bundle with the fitted model: `tau`, `tau_floor`, `k_h` (also K_H), `k_s`, `k_0`, `ok` and `floor_ok` (the floor lag is known, see above). It is kept after the fit, retained, and feeds [[PREHEAT]]; `ok` is true after an accepted fit with all gains (a state of an older version has no `k_0` until the next fit). For a radiator with a thermostat (TRV) the valve command is not under control, so:\n\n- `preset` = `radiator` uses radiator defaults for `step_h` (0.5), `step_max_rise_k` (1.5), `step_wait_h` (2), `step_min_wait_h` (0.5) and `tau_floor_default` (0.3 h) wherever the param is left at its floor heating default, makes no automatic step test request and adds 0.25 h to the floor lag grid. A value that equals the floor default is replaced as well (a plan cannot mark a value as explicit), so `step_auto` = true is ignored under `radiator` (STATUS `note`); request a test with STEP.\n- `actuator` = `setpoint`: the step test forces the setpoint instead of the valve. SP_STEP is `step_sp_hi` (30 °C) while heating and `step_sp_lo` (5 °C) while cooling down, invalid otherwise; wire it (while STEP_ACTIVE) in place of the normal setpoint. VALVE_OUT stays VALVE: the duty of the thermostat is only measured.\n- VALVE needs a number in %. A TRV that reports only heat / idle (for example `running_state` of a Sonoff TRVZB) goes through `B2R` and a `SCALE` (0..1 to 0..100 %). The 15 minute mean over a quarter is then exactly the duty. A step test is optional for a TRV: its two-point control already excites the room.",
             },
             {
                 "title": "STATUS",
@@ -648,6 +648,10 @@ DOCS: dict[str, dict[str, Any]] = {
                         ["days", "days of complete samples"],
                         ["source", "default (`tau_default`) or fit (accepted fit)"],
                         ["ok", "the last fit was accepted"],
+                        [
+                            "floor_ok",
+                            "the floor lag is known (accepted fit or identified step test)",
+                        ],
                         ["fitting", "a fit job is running"],
                         ["tau, tau_floor", "the values of TAU and TAU_FLOOR (h)"],
                         ["rmse", "validation error (K)"],
@@ -676,10 +680,9 @@ DOCS: dict[str, dict[str, Any]] = {
                             "rows": [
                                 ["accepted", "the fit was accepted"],
                                 ["rmse", "error of the fit (K)"],
-                                ["rmse24", "validation error 24 h ahead (K)"],
                                 [
-                                    "persistence24",
-                                    'error of "the temperature stays" 24 h ahead (K)',
+                                    "horizons",
+                                    'per validation horizon (h): [RMSE (K), error of "the temperature stays" (K), number of predictions]',
                                 ],
                                 ["hours", "hours of data used in the fit"],
                                 ["k_h", "temperature rise at a fully open valve"],
@@ -709,7 +712,7 @@ DOCS: dict[str, dict[str, Any]] = {
                                 ],
                                 [
                                     "fit",
-                                    "the step fit: tau_floor_h, tau_h (only when the data bound it), rmse, n",
+                                    "the step fit: tau_floor_h, tau_h (only when the data bound it), rmse, n, ok (floor lag identified), reason, lo / hi (error interval), rise_k",
                                 ],
                             ],
                         },

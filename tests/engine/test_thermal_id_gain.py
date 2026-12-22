@@ -77,7 +77,7 @@ def test_gain_fit_is_accepted_and_recovers_k_g(runs: dict[str, Rig]) -> None:
 def test_without_gain_the_same_data_fit_worse(runs: dict[str, Rig]) -> None:
     w, wo = runs["with"].status()["fit"], runs["without"].status()["fit"]
     assert wo["gain_used"] is False
-    assert wo["rmse24"] > 3 * w["rmse24"]
+    assert wo["horizons"]["12"][0] > 3 * w["horizons"]["12"][0]
     assert runs["without"].out("MODEL")["k_g"] == 0.0  # type: ignore[index]
 
 

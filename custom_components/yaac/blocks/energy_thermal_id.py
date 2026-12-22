@@ -11,7 +11,13 @@ gap (a quarter with less than half coverage). The samples are kept as dense colu
 Fit: weekly (``refit_days``, daily until the first accepted fit) over the whole buffer, in an
 executor thread (``Block.offload``): ``engine.thermal_id.fit_room`` (time constants by grid and
 golden section, gains by constrained least squares on the simulation error, held-out weeks for the
-acceptance). Only an accepted fit changes TAU / TAU_FLOOR.
+acceptance). Only an accepted fit changes TAU / TAU_FLOOR. Acceptance: at every horizon of
+``eval_h`` (default "6,12" h) the validation error beats persistence and stays under the limit of
+that horizon.
+
+Partial validity (``OK_FLOOR``): while the full fit is not accepted, a step test whose floor lag is
+*identified* (``StepFit.ok``: rise, interval inside the grid, hi/lo <= 2) still sets TAU_FLOOR and
+``MODEL.floor_ok``; TAU stays the default and OK / ``MODEL.ok`` stay false.
 
 Step test: a STEP that is true (a rising edge, or already true at start) waits for a quiet
 start in a night window, forces the valve to ``step_valve`` for ``step_h`` hours, then to 0
@@ -117,6 +123,7 @@ class ThermalId(Block):
         "TAU_FLOOR": R,
         "RMSE": R,
         "OK": B,
+        "OK_FLOOR": B,
         "VALVE_OUT": R,
         "STEP_ACTIVE": B,
         "STATUS": D,
@@ -149,6 +156,7 @@ class ThermalId(Block):
         "step_sp_hi": 30.0,
         "step_sp_lo": 5.0,
         "preset": "floor",
+        "eval_h": "6,12",
     }
     meta: ClassVar[dict[str, dict[str, Any]]] = {
         **{p: {"unit": "°C"} for p in ("T_ROOM", "T_OUT")},
@@ -163,6 +171,7 @@ class ThermalId(Block):
         "SP_STEP": {"unit": "°C"},
         "actuator": {"options": list(ACTUATORS)},
         "preset": {"options": list(PRESETS)},
+        "eval_h": {"desc": "validation horizons in hours, e.g. 6,12 (1..48 h each)"},
         "step_sp_hi": {"unit": "°C", "min": 10, "max": 40},
         "step_sp_lo": {"unit": "°C", "min": 4, "max": 25},
         "refit_days": {"unit": "d", "min": 1, "max": 90},
@@ -213,6 +222,8 @@ class ThermalId(Block):
         self.seed_floor: float | None = None
         self.seed_tau: float | None = None
         self.step_info: dict[str, Any] = {}
+        #: last step-test floor lag that was identified (``StepFit.to_dict``); retained
+        self.floor_step: dict[str, Any] | None = None
         self.step_mode = "idle"
         self.step_req = 0.0
         self.step_t0 = 0.0
@@ -270,6 +281,8 @@ class ThermalId(Block):
         for key, options in (("actuator", ACTUATORS), ("preset", PRESETS)):
             if p.get(key) not in options:
                 errors.append(f"{key}: one of {', '.join(options)}")
+        if ti.parse_horizons(p.get("eval_h")) is None:
+            errors.append("eval_h: hours from 1 to 48, comma separated (e.g. 6,12)")
         hi, lo = _num(p.get("step_sp_hi")), _num(p.get("step_sp_lo"))
         if hi is not None and lo is not None and hi <= lo:
             errors.append("step_sp_hi must be above step_sp_lo")
@@ -304,7 +317,18 @@ class ThermalId(Block):
         return self.tau if self.tau is not None else self._f("tau_default")
 
     def tau_floor_now(self) -> float:
-        return self.tau_floor if self.tau_floor is not None else self._f("tau_floor_default")
+        if self.tau_floor is not None:
+            return self.tau_floor
+        if self.floor_step is not None:
+            return float(self.floor_step["tau_floor_h"])
+        return self._f("tau_floor_default")
+
+    def _horizons(self) -> tuple[float, ...]:
+        return ti.parse_horizons(self.p.get("eval_h")) or (6.0, 12.0)
+
+    def floor_ok(self) -> bool:
+        """The floor lag is known: accepted fit, or an identified step test."""
+        return self.ok or self.floor_step is not None
 
     # ---------------------------------------------------------------------------- samples
 
@@ -604,6 +628,7 @@ class ThermalId(Block):
         tau_hint = self.tau_now()
         seed_floor, seed_tau = self.seed_floor, self.seed_tau
         t0 = self.t0 or now
+        horizons = self._horizons()
         extra_floors = ti.RADIATOR_FLOORS if self.p.get("preset") == "radiator" else ()
         floors_fine = (*ti.FLOOR_GRID_FINE, *extra_floors)
 
@@ -623,7 +648,7 @@ class ThermalId(Block):
                     sd, tau_hint, {"k_s": 0.0}, floors=floors_fine, start=step["start"]
                 )
                 out["step"] = sr.to_dict() if sr is not None else None
-                if sr is not None:
+                if sr is not None and sr.ok:
                     sf = sr.tau_floor_h
                     st = sr.tau_h if sr.tau_h is not None else st
             out["seed"] = [sf, st]
@@ -638,10 +663,15 @@ class ThermalId(Block):
                 warm_h=ti.ROOM_WARM_H,
                 gain=gn if use_gain else None,
             )
-            res = ti.fit_room(data, fixed, sf, st, extra_floors)
+            res = ti.fit_room(data, fixed, sf, st, extra_floors, horizons)
             b = res.building
             v = res.validation
+            hv = {
+                f"{h:g}": [v.get(f"rmse_{h:g}"), v.get(f"persistence_{h:g}"), v.get(f"n_{h:g}")]
+                for h in v.get("horizons", [])
+            }
             out.update(
+                horizons=hv,
                 accepted=bool(res.accepted),
                 tau=b.tau_h if b else None,
                 tau_floor=b.tau_floor_h if b else None,
@@ -674,15 +704,16 @@ class ThermalId(Block):
         if "step" in out:
             self.step_info = {**self.step_info, "fit": step}
         sf, st = out.get("seed", (None, None))
-        if step is not None:
+        if step is not None and step.get("ok") is True:
             self.seed_floor, self.seed_tau = sf, st
+            self.floor_step = dict(step)
+            self.floor_step["t"] = out["t"]
         info = {
             k: out.get(k)
             for k in (
                 "accepted",
                 "rmse",
-                "rmse24",
-                "persistence24",
+                "horizons",
                 "hours",
                 "warnings",
                 "k_h",
@@ -697,7 +728,9 @@ class ThermalId(Block):
             self.k_h, self.k_s, self.k_0 = (_num(out.get(k)) for k in ("k_h", "k_s", "k_0"))
             self.k_g = _num(out.get("k_g")) or 0.0
             self.gain_used = out.get("gain_used") is True
-            r = out.get("rmse24")
+            hv = out.get("horizons") or {}
+            last = hv.get(max(hv, key=float)) if hv else None
+            r = last[0] if last else None
             self.rmse = float(r if r is not None else out.get("rmse") or 0.0)
 
     def _next_fit(self) -> float | None:
@@ -776,6 +809,7 @@ class ThermalId(Block):
             "TAU_FLOOR": self.tau_floor_now(),
             "RMSE": self.rmse,
             "OK": self.ok,
+            "OK_FLOOR": self.floor_ok(),
             "VALVE_OUT": applied,
             "STEP_ACTIVE": active,
             "STATUS": self._status(now),
@@ -796,6 +830,7 @@ class ThermalId(Block):
             "k_g": _round(self.k_g or 0.0, 4),
             "gain_used": self.gain_used,
             "ok": bool(self.ok and have),
+            "floor_ok": self.floor_ok(),
         }
 
     def _status(self, now: float) -> dict[str, Any]:
@@ -805,6 +840,7 @@ class ThermalId(Block):
             "days": round(self.valid_days(), 2),
             "source": "fit" if self.tau is not None else "default",
             "ok": self.ok,
+            "floor_ok": self.floor_ok(),
             "fitting": self._fitting,
             "tau": self.tau_now(),
             "tau_floor": self.tau_floor_now(),
@@ -852,6 +888,7 @@ class ThermalId(Block):
                 "seed_floor": self.seed_floor,
                 "seed_tau": self.seed_tau,
                 "step_info": dict(self.step_info),
+                "floor_step": dict(self.floor_step) if self.floor_step else None,
                 "step": [self.step_mode, self.step_req],
                 "auto_done": self.auto_done,
                 "auto_until": self.step_auto_until,
@@ -887,6 +924,20 @@ class ThermalId(Block):
             v = state.get(key)
             if isinstance(v, dict):
                 setattr(self, attr, v)
+        fs = state.get("floor_step")
+        fit = self.step_info.get("fit")
+        if not isinstance(fs, dict) and isinstance(fit, dict):
+            fs = fit  # derive from the retained step fit (older state)
+        self.floor_step = None
+        if isinstance(fs, dict) and fs.get("ok") is True:
+            tf = _num(fs.get("tau_floor_h"))
+            if tf is not None and 0 < tf < max(ti.FLOOR_GRID_FINE) * 0.9999:
+                self.floor_step = fs
+        if self.floor_step is None and (self.seed_floor or 0.0) >= max(ti.FLOOR_GRID_FINE) * 0.9999:
+            self.seed_floor = None  # beyond the grid: not identified
+        if self.floor_step is None and not (isinstance(fit, dict) and fit.get("ok") is True):
+            # a seed without an identified step fit (older version) is not trusted
+            self.seed_floor = self.seed_tau = None
         st = state.get("step")
         req = _num(st[1]) if isinstance(st, list) and len(st) == 2 else None
         if isinstance(st, list) and st and st[0] == "wait" and req is not None:
