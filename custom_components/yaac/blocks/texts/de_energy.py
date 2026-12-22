@@ -347,6 +347,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "SUN": "Einstrahlung (W/m²), optional: unverdrahtet = die Sonnenverstärkung wird nicht angepasst",
             "GAIN": "Interne Wärmegewinne in W (z. B. Leistung eines PCs von einer Steckdose), optional: unverdrahtet = nicht gemessen, es wird kein Gewinnterm angepasst",
             "STEP": "Sprungtest des Ventils anfordern: steigende Flanke oder wahr beim Start (bleibt über Neustarts, bis ein Test lief; für den nächsten falsch und wieder wahr)",
+            "WINDOW": "Zeitfenster Sprungtest (Kalender, Wochenprogramm; optional). Beschaltet: jede Einschaltphase fordert einen Test an, ersetzt step_start, step_window_h, STEP, step_auto. Falsch bricht Wartende ab.",
             "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
             "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
             "TAU_FLOOR": "Boden- / Estrich-Verzögerung in h (letzte angenommene Anpassung, sonst ein erkannter Sprungtest, davor tau_floor_default)",

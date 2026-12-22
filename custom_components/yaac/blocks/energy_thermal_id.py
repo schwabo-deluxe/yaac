@@ -26,6 +26,15 @@ whose floor lag seeds the next refit. The request is
 retained (``step_want``, ``step_done``): a restart keeps it, only a finished (or timed out /
 aborted for another reason) test consumes it; STEP must go false and true again for a new one.
 
+Schedule (``WINDOW``): a wired BOOL input (calendar ``ACTIVE``, ``TIME_WINDOW.Q``, ``SCHEDULE.Q``)
+replaces ``step_start`` / ``step_window_h`` (daytime included), ``STEP`` and ``step_auto``. Every
+on-phase (false -> true) requests exactly one test; it starts at the first quarter in which the
+quiet conditions hold while WINDOW is true. WINDOW going false while waiting cancels the request
+(``step`` result ``timeout``, reason ``window``); a running test goes on to its end. WINDOW
+unknown (None) is no window and no edge: nothing starts, a waiting request is kept. ``win_done``
+(a test ended in this on-phase) and ``win_last`` (last known WINDOW) are retained: a restart within
+the on-phase does not repeat a finished test, a waiting or restart-aborted one is requested again.
+
 Radiators / TRVs: ``actuator = setpoint`` makes the step test force a setpoint (``SP_STEP``, high
 while heating, low while cooling) instead of the valve (the TRV's own two-point control then
 produces the duty that is measured at ``VALVE``), and ``preset = radiator`` swaps the defaults of
@@ -115,6 +124,7 @@ class ThermalId(Block):
         "SUN": R,
         "GAIN": R,
         "STEP": B,
+        "WINDOW": B,
         "EN": B,
     }
     input_defaults: ClassVar[dict[str, Any]] = {"STEP": False, "EN": True}
@@ -240,6 +250,11 @@ class ThermalId(Block):
         #: a test ran (or ended for a reason other than a restart) for the current STEP request;
         #: STEP must go false and true again for a new one; retained
         self.step_done = False
+        #: WINDOW wired: a test ended in the current on-phase; last known WINDOW; both retained
+        self.win_done = False
+        self.win_last: bool | None = None
+        #: WINDOW is wired (set in execute, used by the step state machine)
+        self._win_wired = False
         #: state without ``auto_done`` (older version): the first activation requests nothing
         self._auto_legacy = False
         # --- not retained ----------------------------------------------------------------
@@ -438,14 +453,16 @@ class ThermalId(Block):
         return now + left * 60.0
 
     def _quiet_start(self, now: float, t_room: float | None) -> bool:
-        """Night window reached, room and outdoor temperature quiet for ``quiet_h``."""
+        """Night window reached (not with WINDOW wired: that decides), room and outdoor
+        temperature quiet for ``quiet_h``."""
         if t_room is None:
             return False
-        h, m = cal.parse_time(str(self.p.get("step_start")))
-        loc = cal.local(now)
-        minutes = (loc.hour * 60 + loc.minute - (h * 60 + m)) % 1440
-        if minutes >= self._f("step_window_h") * 60.0 - 1e-6:
-            return False
+        if not self._win_wired:
+            h, m = cal.parse_time(str(self.p.get("step_start")))
+            loc = cal.local(now)
+            minutes = (loc.hour * 60 + loc.minute - (h * 60 + m)) % 1440
+            if minutes >= self._f("step_window_h") * 60.0 - 1e-6:
+                return False
         n = max(round(self._f("quiet_h") / STEP_H), 1)
         ts = self.c_t[-n:]
         outs = self.c_out[-n:]
@@ -460,12 +477,19 @@ class ThermalId(Block):
     def _abort(self, now: float, reason: str) -> None:
         self.step_mode = "idle"
         self.step_done = True
+        self.win_done = self._win_wired or self.win_done
         self._lost = None
         self.step_info = {"result": "aborted", "reason": reason, "t": now}
         self._dirty = True
 
     def _step(
-        self, now: float, en: bool, t_room: float | None, crossed: bool, want: bool
+        self,
+        now: float,
+        en: bool,
+        t_room: float | None,
+        crossed: bool,
+        want: bool,
+        win: bool | None = None,
     ) -> float | None:
         """The step test state machine; the valve level to force (None: pass through)."""
         mode = self.step_mode
@@ -475,7 +499,7 @@ class ThermalId(Block):
             if was_en and self.auto_done:
                 self.auto_done = False
                 self._dirty = True
-        elif not self.auto_done and self._auto_on():
+        elif not self._win_wired and not self.auto_done and self._auto_on():
             self.auto_done = True
             self._dirty = True
             if self._auto_legacy:
@@ -491,10 +515,20 @@ class ThermalId(Block):
             self.step_mode = "wait"
             self.step_req = self.step_want if self.step_want is not None else now
             self.step_info = {"result": "waiting", "t": now}
+            if self._win_wired:
+                self.step_req = now
+                self.step_info["window"] = True
             self._dirty = True
             mode = "wait"
-        if mode != "wait":
+        if mode != "wait" or self._win_wired:
             self.step_auto_until = None
+        if mode == "wait" and self._win_wired and win is False:
+            # WINDOW ended while the request was waiting
+            self.step_mode = "idle"
+            self.win_done = True
+            self.step_info = {"result": "timeout", "reason": "window", "t": now}
+            self._dirty = True
+            return None
         if mode == "idle":
             return None
         if not en:
@@ -503,7 +537,7 @@ class ThermalId(Block):
             return None
         if mode == "wait":
             auto = self.step_auto_until
-            if (
+            if not self._win_wired and (
                 (now > auto)
                 if auto is not None
                 else (now - self.step_req > self._f("step_request_d") * 86400.0)
@@ -514,7 +548,12 @@ class ThermalId(Block):
                 self.step_info = {"result": "timeout", "t": now, **({"auto": True} if auto else {})}
                 self._dirty = True
                 return None
-            if crossed and t_room is not None and self._quiet_start(now, t_room):
+            if (
+                crossed
+                and t_room is not None
+                and (win is True or not self._win_wired)
+                and self._quiet_start(now, t_room)
+            ):
                 self.step_mode = mode = "heat"
                 self.step_t0, self.step_T0, self.step_peak = now, t_room, t_room
                 self.step_info = {"result": "running", "t": now, "t0": now, "T0": t_room}
@@ -560,6 +599,7 @@ class ThermalId(Block):
     def _finish_step(self, now: float, why: str) -> None:
         self.step_mode = "idle"
         self.step_done = True
+        self.win_done = self._win_wired or self.win_done
         self.step_info = {
             "result": "done",
             "why": why,
@@ -607,15 +647,39 @@ class ThermalId(Block):
         std = math.sqrt(sum((g - m) ** 2 for g in got) / max(len(got) - 1, 1))
         return std >= GAIN_MIN_STD_W
 
-    def _columns(self, i0: int = 0) -> tuple[list[float | None], ...]:
-        """Copies of the columns from ``i0`` with short gaps filled; ``u`` as 0..1; the last
-        one is the gain in W."""
-        t = ti.fill_gaps(self.c_t[i0:])
-        o = ti.fill_gaps(self.c_out[i0:])
-        s = ti.fill_gaps(self.c_sun[i0:])
-        u = ti.fill_gaps([None if v is None else v / 100.0 for v in self.c_u[i0:]])
-        g = ti.fill_gaps(self.c_gain[i0:])
+    def _columns(self, i0: int = 0, i1: int | None = None) -> tuple[list[float | None], ...]:
+        """Copies of the columns from ``i0`` (to ``i1``) with short gaps filled; ``u`` as 0..1;
+        the last one is the gain in W."""
+        t = ti.fill_gaps(self.c_t[i0:i1])
+        o = ti.fill_gaps(self.c_out[i0:i1])
+        s = ti.fill_gaps(self.c_sun[i0:i1])
+        u = ti.fill_gaps([None if v is None else v / 100.0 for v in self.c_u[i0:i1]])
+        g = ti.fill_gaps(self.c_gain[i0:i1])
         return t, o, s, u, g
+
+    def _restore_step_refit(self) -> None:
+        """Retained step result of an older version (fit without ``ok``): evaluate it once with
+        the current rules when the buffer still covers it (a new fit stores ``ok``, so this does
+        not repeat). Rebuilds the pending step like ``_finish_step``."""
+        si = self.step_info
+        fit = si.get("fit")
+        t0, t = _num(si.get("t0")), _num(si.get("t"))
+        if (
+            si.get("result") != "done"
+            or not isinstance(fit, dict)
+            or "ok" in fit
+            or t0 is None
+            or t is None
+            or self.t0 is None
+            or not self.c_t
+        ):
+            return
+        i0 = round((t0 - STEP_CONTEXT_H * 3600.0 - self.t0) / STEP_S)
+        i1 = round((t - self.t0) / STEP_S)
+        if i0 < 0 or i1 > len(self.c_t) or i1 <= i0:
+            return
+        start = round((t0 - STEP_PRE_H * 3600.0 - self.t0) / STEP_S) - i0
+        self._pending_step = {"cols": self._columns(i0, i1), "start": max(start, 0)}
 
     def _fit_job(self, now: float, sun_wired: bool) -> None:
         """Hand the fit (and a pending step response) to ``offload``."""
@@ -772,6 +836,20 @@ class ThermalId(Block):
 
         crossed = self._sample(now)
         step_in = bool(inp.get("STEP"))
+        win_wired = "WINDOW" in wired
+        self._win_wired = win_wired
+        win: bool | None = None
+        if win_wired:
+            raw = inp.get("WINDOW")
+            win = None if raw is None else bool(raw)
+            if win is False:
+                if self.win_done:
+                    self.win_done, self._dirty = False, True
+            elif win is True and self.win_last is False and self.win_done:
+                self.win_done, self._dirty = False, True  # a new on-phase
+            if win is not None and win != self.win_last:
+                self.win_last, self._dirty = win, True
+            step_in = False  # STEP adds nothing: every on-phase requests a test anyway
         if step_in:
             if self.step_want is None:
                 self.step_want = now
@@ -780,7 +858,8 @@ class ThermalId(Block):
             self.step_want, self.step_done = None, False
             self._dirty = True
         self._first = False
-        forced = self._step(now, en, t_room, crossed, step_in and not self.step_done)
+        want = (win is True and not self.win_done) if win_wired else step_in and not self.step_done
+        forced = self._step(now, en, t_room, crossed, want, win)
         sp_step: float | None = None
         if self._setpoint_mode:
             # the step is forced on the setpoint; the valve (the duty of the TRV) is only measured
@@ -894,6 +973,8 @@ class ThermalId(Block):
                 "auto_until": self.step_auto_until,
                 "step_want": self.step_want,
                 "step_done": self.step_done,
+                "win_done": self.win_done,
+                "win_last": self.win_last,
             }
             self._dirty = False
         return self._cache
@@ -949,6 +1030,10 @@ class ThermalId(Block):
         self.step_want = _num(state.get("step_want"))
         self.step_done = state.get("step_done") is True
         self.auto_done = state.get("auto_done") is True
+        self.win_done = state.get("win_done") is True
+        wl = state.get("win_last")
+        self.win_last = wl if isinstance(wl, bool) else None
+        self._restore_step_refit()
         self._auto_legacy = "auto_done" not in state
         self._dirty = True
         self._ver += 1

@@ -50,6 +50,7 @@ class Rig:
         compute: Any = None,
         gain: bool = False,
         step: bool = False,
+        window: bool = False,
     ) -> None:
         p = plan(
             [
@@ -60,6 +61,7 @@ class Rig:
                 ("st", "IN_BOOL"),
                 ("en", "IN_BOOL"),
                 ("g", "IN_REAL"),
+                ("w", "IN_BOOL"),
                 ("ti", "THERMAL_ID", {"step_auto": False, **(params or {})}),
             ],
             [
@@ -70,6 +72,7 @@ class Rig:
                 "en.OUT>ti.EN",
                 *(["s.OUT>ti.SUN"] if sun else []),
                 *(["g.OUT>ti.GAIN"] if gain else []),
+                *(["w.OUT>ti.WINDOW"] if window else []),
             ],
         )
         assert validate(p) == []
@@ -801,3 +804,241 @@ def test_eval_h_param() -> None:
         assert ThermalId.check_params({"eval_h": bad}), bad
     r = Rig({"eval_h": "3,9"})
     assert r.block._horizons() == (3.0, 9.0)
+
+
+# ------------------------------------------------------------------ WINDOW (schedule input)
+
+
+def new_win(
+    params: dict[str, Any] | None = None, w: bool | None = False, o: Any = 3.0
+) -> tuple[Rig, Room]:
+    r = Rig(params, start=at(0, 6.0), sun=False, window=True)
+    r.set(t=20.0, w=w)
+    room = Room(r, tau_floor=2.5)
+    room.run(at(0, 8.0), o=o)  # two hours of history
+    return r, room
+
+
+def _alt_out(now: float) -> float:
+    """Outdoor temperature jumping by 4 K every quarter: never quiet."""
+    return 3.0 + 4.0 * (math.floor(now / Q) % 2)
+
+
+def test_window_unwired_is_unchanged() -> None:
+    # the other tests run without WINDOW; here the input exists but is not wired
+    from custom_components.yaac.blocks.energy_thermal_id import ThermalId
+
+    assert "WINDOW" in ThermalId.inputs
+    r = Rig({"step_start": "01:00"}, start=at(0, 22.0), sun=False)
+    r.set(t=20.0, st=True)
+    Room(r).run(at(1, 0.5))
+    assert r.status()["state"] == "wait"  # waits for the night window as before
+    assert "WINDOW" not in r.block.wired_inputs
+
+
+def test_window_on_phase_requests_one_test_by_day_without_step() -> None:
+    r, room = new_win({"step_start": "01:00", "step_window_h": 1.0})
+    room.run(at(0, 12.0))
+    assert r.status()["state"] == "idle"
+    r.set(w=True)  # 12:00, far outside step_start / step_window_h
+    room.run(at(0, 12.4))  # the room is steady already: the first quarter hour after the edge
+    st = r.status()
+    assert st["state"] == "heat" and r.out("STEP_ACTIVE") is True
+    assert st["step"]["t0"] == pytest.approx(at(0, 12.25), abs=2.0)
+    # runs to its end: one test
+    room.run(at(0, 20.0))
+    assert r.status()["step"]["result"] == "done"
+    n = len([1 for _, _, a in room.log if a])
+    room.run(at(1, 12.0))  # window still true: not repeated
+    assert len([1 for _, _, a in room.log if a]) == n and r.status()["state"] == "idle"
+    r.set(w=False)
+    room.run(at(1, 14.0))
+    r.set(w=True)  # the next on-phase: one more
+    room.run(at(1, 16.0))
+    assert r.status()["state"] in ("heat", "wait", "cool")
+    assert r.status()["step"]["result"] in ("running", "waiting")
+
+
+def test_window_waits_for_quiet_conditions_while_true() -> None:
+    r, room = new_win(o=_alt_out)
+    r.set(w=True)
+    room.run(at(0, 14.0), o=_alt_out)
+    assert r.status()["state"] == "wait"
+    room.run(at(0, 17.0), o=3.0)
+    assert r.status()["state"] in ("heat", "cool")
+
+
+def test_window_false_while_waiting_cancels_the_request() -> None:
+    r, room = new_win(o=_alt_out)
+    r.set(w=True)
+    room.run(at(0, 10.0), o=_alt_out)
+    assert r.status()["state"] == "wait" and r.status()["step"]["window"] is True
+    r.set(w=False)
+    room.run(at(0, 10.5), o=3.0)
+    st = r.status()
+    assert st["state"] == "idle"
+    assert st["step"]["result"] == "timeout" and st["step"]["reason"] == "window"
+    room.run(at(0, 14.0), o=3.0)  # nothing starts later
+    assert r.status()["state"] == "idle" and r.out("STEP_ACTIVE") is False
+
+
+def test_window_false_does_not_stop_a_running_test() -> None:
+    r, room = new_win()
+    r.set(w=True)
+    room.run(at(0, 9.0))
+    assert r.status()["state"] == "heat"
+    r.set(w=False)
+    room.run(at(0, 9.75))
+    assert r.status()["state"] == "heat" and r.out("STEP_ACTIVE") is True
+    room.run(at(0, 20.0))
+    assert r.status()["step"]["result"] == "done"
+
+
+def test_window_and_step_together_give_one_test_per_on_phase() -> None:
+    r, room = new_win()
+    r.set(st=True)  # STEP alone with the window closed: waits for the on-phase
+    room.run(at(0, 12.0))
+    assert r.status()["state"] == "idle"
+    r.set(w=True)
+    room.run(at(0, 20.0))
+    assert r.status()["step"]["result"] == "done"
+    n = len([1 for _, _, a in room.log if a])
+    r.set(st=False)
+    room.run(at(0, 21.0))
+    r.set(st=True)  # STEP raised again in the same on-phase: no second test
+    room.run(at(1, 6.0))
+    assert len([1 for _, _, a in room.log if a]) == n and r.status()["state"] == "idle"
+
+
+def test_window_wired_step_auto_starts_nothing() -> None:
+    r, room = new_win({"step_auto": True})
+    room.run(at(1, 6.0))
+    assert r.status()["state"] == "idle" and r.status()["step"] == {}
+    assert r.block.auto_done is False
+
+
+def test_window_unknown_is_no_window_and_no_edge() -> None:
+    r, room = new_win(w=None, o=_alt_out)
+    room.run(at(0, 12.0))
+    assert r.status()["state"] == "idle"  # unknown: nothing starts
+    r.set(w=True)
+    room.run(at(0, 10.5), o=_alt_out)
+    assert r.status()["state"] == "wait"
+    r.set(w=None)  # calendar unavailable: the request is kept, nothing starts
+    room.run(at(0, 14.0), o=3.0)
+    assert r.status()["state"] == "wait"
+    r.set(w=True)  # unknown -> true is no new edge: still the same request
+    room.run(at(0, 16.0), o=3.0)
+    assert r.status()["state"] in ("heat", "cool", "idle")
+    assert r.block.win_last is True
+
+
+def test_window_restart_in_the_same_on_phase() -> None:
+    p: dict[str, Any] = {}
+    # a finished test is not repeated
+    r, room = new_win(p)
+    r.set(w=True)
+    room.run(at(0, 20.0))
+    assert r.status()["step"]["result"] == "done"
+    r2 = Rig(p, state=_roundtrip(r), start=r.clock.now(), sun=False, window=True)
+    r2.set(t=20.0, w=True)
+    Room(r2).run(at(1, 2.0))
+    assert r2.status()["state"] == "idle" and r2.block.win_done is True
+    # a waiting one is requested again, also from a state without a running request
+    r3, room3 = new_win(p, o=_alt_out)
+    r3.set(w=True)
+    room3.run(at(0, 10.0), o=_alt_out)
+    assert r3.status()["state"] == "wait"
+    s3 = _roundtrip(r3)
+    s3["step"] = ["idle", 0.0]
+    r4 = Rig(p, state=s3, start=r3.clock.now(), sun=False, window=True)
+    r4.set(t=20.0, w=True)
+    Room(r4).run(r3.clock.now() + 2 * Q)
+    assert r4.status()["state"] == "wait"
+    # a restart-aborted one is requested again
+    r5, room5 = new_win(p)
+    r5.set(w=True)
+    room5.run(at(0, 9.0))
+    assert r5.status()["state"] == "heat"
+    r6 = Rig(p, state=_roundtrip(r5), start=r5.clock.now() + 60, sun=False, window=True)
+    r6.set(t=20.0, w=True)
+    assert r6.block.win_done is False and r6.status()["state"] == "wait"  # requested again
+    Room(r6).run(r5.clock.now() + 3 * H)
+    assert r6.status()["step"]["result"] in ("running", "done")
+    assert r6.status()["step"].get("t0", 0) > r5.clock.now()
+    # an on-phase after an off-phase seen after the restart runs again
+    r7 = Rig(p, state=_roundtrip(r), start=at(1, 9.0), sun=False, window=True)
+    r7.set(t=20.0, w=False)  # the window was closed meanwhile
+    room7 = Room(r7)
+    room7.run(at(1, 11.0))
+    assert r7.block.win_done is False
+    r7.set(w=True)
+    room7.run(at(1, 12.0))
+    assert r7.status()["step"]["result"] in ("running", "done")
+    assert r7.status()["step"]["t0"] > at(1, 11.0)
+
+
+def test_old_state_without_window_fields_loads() -> None:
+    r, room = new_win()
+    state = _roundtrip(r)
+    del state["win_done"], state["win_last"]
+    r2 = Rig(state=state, start=at(0, 8.0), sun=False, window=True)
+    assert r2.block.win_done is False and r2.block.win_last is None
+
+
+# ------------------------------------------------------------------ refit of an older step result
+
+
+def _old_format_state() -> tuple[Any, float]:
+    r = Rig(
+        {"step_start": "01:00", "step_h": 5.0, "step_max_rise_k": 3.0},
+        start=at(-1, 0.0),
+        sun=False,
+    )
+    r.set(t=20.0)
+    room = Room(r, tau_floor=2.5)
+    room.run(at(0, 22.5))
+    r.set(st=True)
+    room.run(at(1, 14.0))
+    assert r.status()["step"]["result"] == "done"
+    state = _roundtrip(r)
+    del state["step_info"]["fit"]["ok"]
+    state["floor_step"] = None
+    return state, r.clock.now()
+
+
+def test_old_step_result_is_refitted_once_after_start() -> None:
+    state, now = _old_format_state()
+    assert "ok" not in state["step_info"]["fit"]
+    r = Rig(state=state, start=now, sun=False)
+    fit = r.status()["step"]["fit"]
+    assert "ok" in fit  # evaluated with the current rules
+    assert r.status()["step"]["result"] == "done" and r.status()["step"]["t0"] == pytest.approx(
+        state["step_info"]["t0"]
+    )
+    # the next restart does not evaluate it again
+    r2 = Rig(state=_roundtrip(r), start=now, sun=False)
+    assert r2.block._pending_step is None
+    assert r2.status()["step"]["fit"] == fit
+
+
+def test_old_step_result_pending_job_is_built_from_t0_and_t() -> None:
+    state, now = _old_format_state()
+    jobs: list[Any] = []
+    r = Rig(state=state, start=now, sun=False, compute=lambda bid, fn, done: jobs.append(fn))
+    assert len(jobs) == 1 and r.status()["fitting"] is True
+    r.block._pending_step = None  # consumed by the job; rebuild to look at it
+    r.block._restore_step_refit()
+    ps = r.block._pending_step
+    assert ps is not None
+    si = state["step_info"]
+    n = round((si["t"] - r.block.t0) / Q) - round((si["t0"] - 16 * H - r.block.t0) / Q)
+    assert len(ps["cols"][0]) == n and ps["start"] == 15 * 4
+
+
+def test_old_step_result_not_covered_by_the_buffer_is_left_alone() -> None:
+    state, now = _old_format_state()
+    state["step_info"]["t0"] -= 40 * 86400.0
+    r = Rig(state=state, start=now, sun=False)
+    assert "ok" not in r.status()["step"]["fit"]
+    assert r.block._pending_step is None

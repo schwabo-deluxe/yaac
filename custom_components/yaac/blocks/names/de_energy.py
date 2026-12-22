@@ -434,6 +434,7 @@ NAMES: dict[str, dict[str, str]] = {
         "SUN": "Einstrahlung",
         "GAIN": "Interne Wärmegewinne",
         "STEP": "Sprungtest anfordern",
+        "WINDOW": "Zeitfenster Sprungtest",
         "EN": "Freigabe",
         "TAU": "Raumzeitkonstante",
         "TAU_FLOOR": "Estrich-Zeitkonstante",

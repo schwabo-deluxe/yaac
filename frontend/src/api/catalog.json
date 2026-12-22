@@ -16451,6 +16451,7 @@
    "SUN": "Irradiance (W/m²), optional: unwired = the sun gain is not fitted",
    "GAIN": "Internal heat gain in W (e.g. the power of a PC from a smart plug), optional: unwired = not measured, no gain term is fitted",
    "STEP": "Request a step test of the valve: rising edge, or true at start (kept over restarts until a test ran; false and true again for the next)",
+   "WINDOW": "Step test time window (calendar, weekly program; optional). Wired: each on-phase requests one test, replacing step_start, step_window_h, STEP, step_auto. Going false cancels a waiting request.",
    "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
    "TAU": "Room time constant in h (last accepted fit, before that tau_default)",
    "TAU_FLOOR": "Floor / screed lag in h (last accepted fit, else an identified step test, before that tau_floor_default)",
@@ -16499,6 +16500,7 @@
      "SUN": "Einstrahlung (W/m²), optional: unverdrahtet = die Sonnenverstärkung wird nicht angepasst",
      "GAIN": "Interne Wärmegewinne in W (z. B. Leistung eines PCs von einer Steckdose), optional: unverdrahtet = nicht gemessen, es wird kein Gewinnterm angepasst",
      "STEP": "Sprungtest des Ventils anfordern: steigende Flanke oder wahr beim Start (bleibt über Neustarts, bis ein Test lief; für den nächsten falsch und wieder wahr)",
+     "WINDOW": "Zeitfenster Sprungtest (Kalender, Wochenprogramm; optional). Beschaltet: jede Einschaltphase fordert einen Test an, ersetzt step_start, step_window_h, STEP, step_auto. Falsch bricht Wartende ab.",
      "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
      "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
      "TAU_FLOOR": "Boden- / Estrich-Verzögerung in h (letzte angenommene Anpassung, sonst ein erkannter Sprungtest, davor tau_floor_default)",
@@ -16545,6 +16547,7 @@
    "SUN": "REAL",
    "GAIN": "REAL",
    "STEP": "BOOL",
+   "WINDOW": "BOOL",
    "EN": "BOOL"
   },
   "outputs": {

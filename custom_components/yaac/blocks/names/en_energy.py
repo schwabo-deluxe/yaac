@@ -434,6 +434,7 @@ NAMES: dict[str, dict[str, str]] = {
         "SUN": "Irradiance",
         "GAIN": "Internal heat gain",
         "STEP": "Step test request",
+        "WINDOW": "Step test time window",
         "EN": "Enable",
         "TAU": "Room time constant",
         "TAU_FLOOR": "Floor time constant",
