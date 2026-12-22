@@ -17,4 +17,13 @@ NAMES: dict[str, dict[str, str]] = {
         "offset_after_min": "Nachlauf",
         "lang": "Sprache",
     },
+    "DATE_PLAN": {
+        "Q": "Termin läuft",
+        "TITLE": "Titel",
+        "START": "Beginn",
+        "END": "Ende",
+        "NEXT": "Nächster Beginn",
+        "EVENTS": "Termine",
+        "match": "Titelfilter",
+    },
 }

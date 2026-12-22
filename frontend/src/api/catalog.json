@@ -5448,6 +5448,62 @@
   }
  },
  {
+  "type": "DATE_PLAN",
+  "category": "timer",
+  "symbol": "DATE",
+  "color": "#e91e63",
+  "retain": false,
+  "doc": "Dated events with optional repetition. ``Q`` is true while any event runs (events that",
+  "title": "Calendar (YAAC)",
+  "desc": "A calendar inside the plan, without a Home Assistant calendar: dated events with times and an optional repeat (daily, weekly, monthly, yearly). Q is true while an event runs. Use it for one-off or recurring periods, e.g. the night of a heating step test.",
+  "port_desc": {
+   "Q": "An event (matching the filter) runs; true while any runs, also across two events that follow each other",
+   "TITLE": "Title of the running event that started last, empty = none",
+   "START": "Start of that event (timestamp), 0 = none; differs between two back-to-back events",
+   "END": "End of that event (timestamp), 0 = none",
+   "NEXT": "Start of the next event (timestamp), 0 = no further event",
+   "EVENTS": "The events: title, date, from, to, all day, repeat, until, on/off; edited in the block dialog, at most 200",
+   "match": "Keyword or regular expression on the title, case-insensitive; events that do not match count as no event, empty = all events"
+  },
+  "i18n": {
+   "de": {
+    "title": "Kalender (YAAC)",
+    "desc": "Ein Kalender im Plan, ohne Home-Assistant-Kalender: Termine mit Datum, Uhrzeiten und optionaler Wiederholung (täglich, wöchentlich, monatlich, jährlich). Q ist wahr, solange ein Termin läuft. Für einmalige oder wiederkehrende Zeiträume, z. B. die Nacht eines Heizungs-Schritttests.",
+    "port_desc": {
+     "Q": "Ein (zum Filter passender) Termin läuft; wahr, solange irgendeiner läuft, auch über zwei direkt aufeinanderfolgende Termine",
+     "TITLE": "Titel des laufenden Termins, der zuletzt begonnen hat, leer = keiner",
+     "START": "Beginn dieses Termins (Zeitstempel), 0 = keiner; unterscheidet sich bei zwei direkt aufeinanderfolgenden Terminen",
+     "END": "Ende dieses Termins (Zeitstempel), 0 = keiner",
+     "NEXT": "Beginn des nächsten Termins (Zeitstempel), 0 = kein weiterer Termin",
+     "EVENTS": "Die Termine: Titel, Datum, von, bis, ganztägig, Wiederholung, bis, an/aus; im Baustein-Dialog bearbeitet, höchstens 200",
+     "match": "Stichwort oder regulärer Ausdruck auf den Titel, Groß-/Kleinschreibung egal; nicht passende Termine zählen als kein Termin, leer = alle Termine"
+    }
+   }
+  },
+  "inputs": {},
+  "outputs": {
+   "Q": "BOOL",
+   "TITLE": "TEXT",
+   "START": "REAL",
+   "END": "REAL",
+   "NEXT": "REAL"
+  },
+  "params": {
+   "EVENTS": [],
+   "match": ""
+  },
+  "input_defaults": {},
+  "meta": {
+   "EVENTS": {
+    "kind": "json",
+    "desc": "events: list of {title, date, from, to, all_day, repeat, until, enabled}"
+   },
+   "match": {
+    "desc": "keyword or regular expression on the title (case-insensitive); events that do not match count as no event, empty = all"
+   }
+  }
+ },
+ {
   "type": "DEWPOINT",
   "category": "math_adv",
   "symbol": "DEW",

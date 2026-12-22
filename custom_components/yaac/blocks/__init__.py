@@ -15,6 +15,7 @@ from . import (  # noqa: F401
     code,
     color,
     compare,
+    date_plan,
     daytime,
     device,
     dist_mode,

@@ -8,6 +8,7 @@ export const SEARCH_KEYS: Record<string, string> = {
   CLOCK: "time clock hour weekday uhr uhrzeit zeit wochentag stunde",
   TIME_WINDOW: "time window from to between zeitfenster zeit von bis uhrzeit",
   CALENDAR: "calendar appointment termin kalender zeitplan",
+  DATE_PLAN: "calendar date event appointment schedule planner holiday vacation own calendar kalender termin termine datum veranstaltung ferien urlaub feiertag eigener kalender jahreskalender wiederholung",
   SUN: "sun sunrise sunset dusk dawn sonne sonnenaufgang sonnenuntergang daemmerung",
   LAMP: "light lamp dimmer dim brightness licht lampe leuchte dimmen helligkeit",
   LIGHT_CTRL: "light lamp dimmer brightness licht lampe dimmer helligkeit beleuchtung",

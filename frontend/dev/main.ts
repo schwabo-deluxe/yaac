@@ -92,7 +92,37 @@ const blindsRoom: PlanData = {
   ],
   wires: [],
 };
-const api = new MockApi([room, global, random, ramp, blinds, blindsReal, blindsRoom]);
+// the own calendar (DATE_PLAN): events relative to today so the list always has upcoming, past and repeating ones
+const de = (params.get("lang") ?? navigator.language).toLowerCase().startsWith("de");
+const day = (offset: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const evt = (title: string, date: string, from: string, to: string, extra: Record<string, unknown> = {}) =>
+  ({ title, date, from, to, all_day: false, repeat: "none", enabled: true, ...extra });
+const datePlan: PlanData = {
+  id: "date_plan_demo", name: de ? "Kalender (YAAC) Demo" : "Calendar (YAAC) demo", group: "Room control", version: 3, mode: "event", cycle_ms: 1000, enabled: false, rev: 1,
+  blocks: [
+    { id: "cal", type: "DATE_PLAN", x: 40, y: 80, comment: de ? "Eigene Termine, z. B. der Sprungtest" : "Own events, e.g. the step test", params: { EVENTS: [
+      evt(de ? "Sprungtest Arbeitszimmer" : "Step test office", day(2), "00:00", "03:00"),
+      evt(de ? "Nachtabsenkung" : "Night setback", day(-30), "22:00", "06:00", { repeat: "daily", until: "2027-03-31" }),
+      evt(de ? "Müllabfuhr" : "Bin collection", day(1), "06:30", "07:30", { repeat: "weekly" }),
+      evt(de ? "Zählerstand ablesen" : "Read the meter", "2026-01-31", "00:00", "00:00", { all_day: true, repeat: "monthly" }),
+      evt(de ? "Heiligabend" : "Christmas Eve", "2020-12-24", "00:00", "00:00", { all_day: true, repeat: "yearly" }),
+      evt(de ? "Gäste über Nacht" : "Overnight guests", day(9), "18:00", "11:00", { enabled: false }),
+      evt(de ? "Heizungswartung (erledigt)" : "Boiler service (done)", day(-21), "09:00", "11:00"),
+    ] } },
+    { id: "tid", type: "THERMAL_ID", x: 340, y: 60, params: {} },
+    { id: "out", type: "OUT_BOOL", x: 340, y: 360, params: { entity_id: "input_boolean.yaac_test_bool" } },
+  ],
+  wires: [
+    { from: ["cal", "Q"], to: ["tid", "STEP"] },
+    { from: ["cal", "Q"], to: ["tid", "WINDOW"] },
+    { from: ["cal", "Q"], to: ["out", "IN"] },
+  ],
+};
+const api = new MockApi([room, global, random, ramp, blinds, blindsReal, blindsRoom, datePlan]);
 // event log samples for the console
 api.record({ kind: "plan", plan: "room_wz", new: 1, text: "started" });
 api.record({ kind: "write", plan: "room_wz", block: "out", entity: "input_number.yaac_test_out", old: 20.5, new: 21, trigger: "ref:setpoint" });

@@ -24,4 +24,17 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "lang": "Sprache von WHY",
         },
     },
+    "DATE_PLAN": {
+        "title": "Kalender (YAAC)",
+        "text": "Ein Kalender im Plan, ohne Home-Assistant-Kalender: Termine mit Datum, Uhrzeiten und optionaler Wiederholung (täglich, wöchentlich, monatlich, jährlich). Q ist wahr, solange ein Termin läuft. Für einmalige oder wiederkehrende Zeiträume, z. B. die Nacht eines Heizungs-Schritttests.",
+        "ports": {
+            "Q": "Ein (zum Filter passender) Termin läuft; wahr, solange irgendeiner läuft, auch über zwei direkt aufeinanderfolgende Termine",
+            "TITLE": "Titel des laufenden Termins, der zuletzt begonnen hat, leer = keiner",
+            "START": "Beginn dieses Termins (Zeitstempel), 0 = keiner; unterscheidet sich bei zwei direkt aufeinanderfolgenden Terminen",
+            "END": "Ende dieses Termins (Zeitstempel), 0 = keiner",
+            "NEXT": "Beginn des nächsten Termins (Zeitstempel), 0 = kein weiterer Termin",
+            "EVENTS": "Die Termine: Titel, Datum, von, bis, ganztägig, Wiederholung, bis, an/aus; im Baustein-Dialog bearbeitet, höchstens 200",
+            "match": "Stichwort oder regulärer Ausdruck auf den Titel, Groß-/Kleinschreibung egal; nicht passende Termine zählen als kein Termin, leer = alle Termine",
+        },
+    },
 }

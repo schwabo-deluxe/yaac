@@ -23,6 +23,8 @@ import "../widgets/yaac-curve-editor";
 import { canRedo, canUndo, historyKey, HistoryTracker } from "../model/dialog-history";
 import "../widgets/yaac-blinds-editor";
 import "../widgets/yaac-calendar-editor";
+import "../widgets/yaac-date-plan-editor";
+import { listProblems, parseEvents } from "../model/date-plan";
 import "../widgets/yaac-central-targets";
 import "../widgets/yaac-scene-editor";
 import "../widgets/yaac-scene-window";
@@ -342,7 +344,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       return;
     }
     if (e.key === "Escape") this.close();
-    else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && e.composedPath().some((n) => n instanceof HTMLElement && n.localName === "yaac-blinds-editor")) {
+    else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && e.composedPath().some((n) => n instanceof HTMLElement && (n.localName === "yaac-blinds-editor" || n.localName === "yaac-date-plan-editor"))) {
       // Enter inside the blinds form only ends the entry, it never applies and closes the dialog
       if (!(e.composedPath()[0] instanceof HTMLButtonElement)) e.preventDefault();
     } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !this.multiline(e.composedPath()[0]))) {
@@ -385,7 +387,16 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private parsed() {
-    return this.currentFields().map((f) => ({ f, r: isLearnCurve(this.entry, f.key) ? parseLearnCurve(String(this.rawOf(f)), String(f.default ?? "")) : this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : this.checkBlinds(f, parseField(f, this.rawOf(f))) }));
+    return this.currentFields().map((f) => ({ f, r: isLearnCurve(this.entry, f.key) ? parseLearnCurve(String(this.rawOf(f)), String(f.default ?? "")) : this.isCurve(f) ? parsePoints(String(this.rawOf(f)), String(f.default)) : this.checkDatePlan(f, this.checkBlinds(f, parseField(f, this.rawOf(f)))) }));
+  }
+
+  /** DATE_PLAN: the events are checked like the engine (dates, times, count), so Apply is blocked while one is faulty. */
+  private checkDatePlan(f: ParamField, r: ReturnType<typeof parseField>): ReturnType<typeof parseField> {
+    if (this.entry.type !== "DATE_PLAN" || f.key !== "EVENTS") return r;
+    const list = parseEvents(String(this.rawOf(f)));
+    if (list === null) return { ok: false, error: t("Not valid JSON or YAML") };
+    const problems = listProblems(list);
+    return problems.length ? { ok: false, error: problems.join(" ") } : r;
   }
 
   /** BLINDS: `blinds` and `texts` are checked like the engine (names, count, text keys). */
@@ -763,6 +774,15 @@ export class YaacBlockDialog extends YaacDialogBase {
         this.sceneWin = false;
         if (this.openScenes) this.apply();
       }}></yaac-scene-window>`;
+  }
+
+  /** DATE_PLAN: the events of the block (list, add, edit, duplicate, switch off, delete). */
+  private renderDatePlan(err: Map<string, string | undefined>) {
+    const bad = err.get("EVENTS");
+    return html`<h3>${t("Calendar events")}</h3>
+      <yaac-date-plan-editor .value=${String(this.raw.EVENTS ?? "")} @change=${(ev: CustomEvent<{ value?: string }>) => { if (typeof ev.detail?.value === "string") this.set("EVENTS", ev.detail.value); }}></yaac-date-plan-editor>
+      ${bad ? html`<div class="err">${bad}</div>` : nothing}
+      <div class="help">${t("The events are saved with the plan when you apply the dialog. Times are local time of the Home Assistant time zone.")}</div>`;
   }
 
   /** CALENDAR: the events of the chosen calendar (list, add, edit, delete). */
@@ -1146,7 +1166,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     const res = this.parsed();
     const err = new Map(res.map(({ f, r }) => [f.key, r.ok ? undefined : r.error]));
     const settings = new Set(settingKeys(e));
-    const params = this.fields.filter((f) => !f.input && !settings.has(f.key) && fieldApplies(f, this.raw));
+    const params = this.fields.filter((f) => !f.input && !settings.has(f.key) && fieldApplies(f, this.raw) && !(e.type === "DATE_PLAN" && f.key === "EVENTS"));
     const inputs = this.fields.filter((f) => f.input);
     const idErr = this.idProblem();
     const wired = this.wiredNow();
@@ -1177,6 +1197,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           ${e.code ? this.renderCode() : nothing}
           ${e.type === "INTERP" ? this.renderCurve() : nothing}
           ${e.type === "CALENDAR" ? this.renderCalendar() : nothing}
+          ${e.type === "DATE_PLAN" ? this.renderDatePlan(err) : nothing}
           ${e.type === BLINDS ? this.renderBlinds() : nothing}
           ${e.type === LIGHT_SCENE_MGR ? this.renderScenes() : nothing}
           ${e.central === undefined && e.type.startsWith("CENTRAL_") ? this.renderCentral() : nothing}
