@@ -1868,7 +1868,7 @@ def test_preheat_trv(berlin: None) -> None:
     assert rt.get_output("sc", "OUT") == 100.0
     # the step test: the setpoint is forced, PREHEAT is locked
     tid = rt.blocks["tid"]
-    tid.step_mode, tid.step_t0 = "heat", clock.now()
+    tid.step_mode, tid.step_t0, tid.step_plan = "heat", clock.now(), 2.0
     tid.step_T0 = tid.step_peak = 18.0
     rt.set_input("troom", 18.1)
     assert rt.get_output("tid", "SP_STEP") == 30.0 and rt.get_output("sel2") == 30.0
