@@ -16451,7 +16451,7 @@
    "SUN": "Irradiance (W/m²), optional: unwired = the sun gain is not fitted",
    "GAIN": "Internal heat gain in W (e.g. the power of a PC from a smart plug), optional: unwired = not measured, no gain term is fitted",
    "STEP": "Request a step test of the valve: rising edge, or true at start (kept over restarts until a test ran; false and true again for the next)",
-   "WINDOW": "Step test time window (calendar, weekly program; optional). Wired: each on-phase requests one test, replacing step_start, step_window_h, STEP, step_auto. Going false cancels a waiting request.",
+   "WINDOW": "Allowed time for the step test (calendar, schedule; optional). Replaces step_start / step_window_h; requests no test itself (STEP / step_auto do). False cancels a waiting request.",
    "EN": "Enable (default on): off pauses sampling and fitting and ends a running step test",
    "TAU": "Room time constant in h (last accepted fit, before that tau_default)",
    "TAU_FLOOR": "Floor / screed lag in h (last accepted fit, else an identified step test, before that tau_floor_default)",
@@ -16479,6 +16479,7 @@
    "step_window_h": "Length of the start window after step_start (h)",
    "step_request_d": "A request without a quiet start is dropped after this many days",
    "step_auto": "Request one step test by itself for the first night after EN turns on",
+   "step_auto_days": "With WINDOW wired: an automatic test is requested when the window opens, the floor lag is not identified and the last test started at least this many days ago",
    "quiet_h": "The room must be quiet for this long before the step (h)",
    "quiet_k": "Quiet: the room temperature stays within +-this of a steady level (spread at most twice this, K)",
    "out_jump_k": "Quiet: the outdoor temperature varies at most this much (K)",
@@ -16500,7 +16501,7 @@
      "SUN": "Einstrahlung (W/m²), optional: unverdrahtet = die Sonnenverstärkung wird nicht angepasst",
      "GAIN": "Interne Wärmegewinne in W (z. B. Leistung eines PCs von einer Steckdose), optional: unverdrahtet = nicht gemessen, es wird kein Gewinnterm angepasst",
      "STEP": "Sprungtest des Ventils anfordern: steigende Flanke oder wahr beim Start (bleibt über Neustarts, bis ein Test lief; für den nächsten falsch und wieder wahr)",
-     "WINDOW": "Zeitfenster Sprungtest (Kalender, Wochenprogramm; optional). Beschaltet: jede Einschaltphase fordert einen Test an, ersetzt step_start, step_window_h, STEP, step_auto. Falsch bricht Wartende ab.",
+     "WINDOW": "Erlaubte Zeit für den Sprungtest (Kalender, Wochenprogramm; optional). Ersetzt step_start / step_window_h; fordert selbst keinen Test an (STEP / step_auto). Falsch bricht Wartende ab.",
      "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
      "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
      "TAU_FLOOR": "Boden- / Estrich-Verzögerung in h (letzte angenommene Anpassung, sonst ein erkannter Sprungtest, davor tau_floor_default)",
@@ -16528,6 +16529,7 @@
      "step_window_h": "Länge des Startfensters nach step_start (h)",
      "step_request_d": "Eine Anforderung ohne ruhigen Start verfällt nach so vielen Tagen",
      "step_auto": "Einen Sprungversuch selbst für die erste Nacht anfordern, wenn EN eingeschaltet wird",
+     "step_auto_days": "Mit WINDOW: ein automatischer Test wird angefordert, wenn das Fenster öffnet, die Bodenträgheit nicht identifiziert ist und der letzte Test mindestens so viele Tage zurückliegt",
      "quiet_h": "So lange muss der Raum vor dem Sprung ruhig sein (h)",
      "quiet_k": "Ruhig: die Raumtemperatur bleibt innerhalb +-dieses Wertes um ein gleichmäßiges Niveau (Spanne höchstens das Doppelte, K)",
      "out_jump_k": "Ruhig: die Außentemperatur schwankt höchstens so viel (K)",
@@ -16579,6 +16581,7 @@
    "step_window_h": 3.0,
    "step_request_d": 3.0,
    "step_auto": true,
+   "step_auto_days": 7.0,
    "quiet_h": 1.0,
    "quiet_k": 0.3,
    "out_jump_k": 2.0,
@@ -16698,6 +16701,11 @@
    },
    "step_auto": {
     "desc": "request one step test automatically for the first night"
+   },
+   "step_auto_days": {
+    "unit": "d",
+    "min": 1,
+    "max": 90
    },
    "quiet_h": {
     "unit": "h",
