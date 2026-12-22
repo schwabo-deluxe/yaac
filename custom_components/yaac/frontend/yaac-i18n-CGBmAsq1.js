@@ -45,7 +45,7 @@ const ce = (t) => new re(typeof t == "string" ? t : t + "", void 0, K), Ze = (t,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: ge, defineProperty: pe, getOwnPropertyDescriptor: fe, getOwnPropertyNames: be, getOwnPropertySymbols: we, getPrototypeOf: ke } = Object, b = globalThis, J = b.trustedTypes, ve = J ? J.emptyScript : "", O = b.reactiveElementPolyfillSupport, T = (t, e) => t, x = { toAttribute(t, e) {
+const { is: ge, defineProperty: pe, getOwnPropertyDescriptor: be, getOwnPropertyNames: fe, getOwnPropertySymbols: we, getPrototypeOf: ke } = Object, f = globalThis, J = f.trustedTypes, ve = J ? J.emptyScript : "", O = f.reactiveElementPolyfillSupport, T = (t, e) => t, x = { toAttribute(t, e) {
   switch (e) {
     case Boolean:
       t = t ? ve : null;
@@ -74,7 +74,7 @@ const { is: ge, defineProperty: pe, getOwnPropertyDescriptor: fe, getOwnProperty
   }
   return n;
 } }, V = (t, e) => !ge(t, e), Y = { attribute: !0, type: String, converter: x, reflect: !1, useDefault: !1, hasChanged: V };
-Symbol.metadata ?? (Symbol.metadata = Symbol("metadata")), b.litPropertyMetadata ?? (b.litPropertyMetadata = /* @__PURE__ */ new WeakMap());
+Symbol.metadata ?? (Symbol.metadata = Symbol("metadata")), f.litPropertyMetadata ?? (f.litPropertyMetadata = /* @__PURE__ */ new WeakMap());
 let A = class extends HTMLElement {
   static addInitializer(e) {
     this._$Ei(), (this.l ?? (this.l = [])).push(e);
@@ -89,7 +89,7 @@ let A = class extends HTMLElement {
     }
   }
   static getPropertyDescriptor(e, n, i) {
-    const { get: s, set: a } = fe(this.prototype, e) ?? { get() {
+    const { get: s, set: a } = be(this.prototype, e) ?? { get() {
       return this[n];
     }, set(r) {
       this[n] = r;
@@ -110,7 +110,7 @@ let A = class extends HTMLElement {
   static finalize() {
     if (this.hasOwnProperty(T("finalized"))) return;
     if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(T("properties"))) {
-      const n = this.properties, i = [...be(n), ...we(n)];
+      const n = this.properties, i = [...fe(n), ...we(n)];
       for (const s of i) this.createProperty(s, n[s]);
     }
     const e = this[Symbol.metadata];
@@ -278,13 +278,13 @@ let A = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[T("elementProperties")] = /* @__PURE__ */ new Map(), A[T("finalized")] = /* @__PURE__ */ new Map(), O == null || O({ ReactiveElement: A }), (b.reactiveElementVersions ?? (b.reactiveElementVersions = [])).push("2.1.2");
+A.elementStyles = [], A.shadowRootOptions = { mode: "open" }, A[T("elementProperties")] = /* @__PURE__ */ new Map(), A[T("finalized")] = /* @__PURE__ */ new Map(), O == null || O({ ReactiveElement: A }), (f.reactiveElementVersions ?? (f.reactiveElementVersions = [])).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const D = globalThis, Q = (t) => t, L = D.trustedTypes, q = L ? L.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, oe = "$lit$", f = `lit$${Math.random().toFixed(9).slice(2)}$`, le = "?" + f, Se = `<${le}>`, y = document, N = () => y.createComment(""), $ = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, ye = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", Z = `[ 	
+const D = globalThis, Q = (t) => t, L = D.trustedTypes, q = L ? L.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, oe = "$lit$", b = `lit$${Math.random().toFixed(9).slice(2)}$`, le = "?" + b, Se = `<${le}>`, y = document, N = () => y.createComment(""), $ = (t) => t === null || typeof t != "object" && typeof t != "function", I = Array.isArray, ye = (t) => I(t) || typeof (t == null ? void 0 : t[Symbol.iterator]) == "function", Z = `[ 	
 \f\r]`, B = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, X = /-->/g, ee = />/g, k = RegExp(`>|${Z}(?:([^\\s"'>=/]+)(${Z}*=${Z}*(?:[^ 	
 \f\r"'\`<>=]|("|')|))|$)`, "g"), ne = /'/g, te = /"/g, he = /^(?:script|style|textarea|title)$/i, de = (t) => (e, ...n) => ({ _$litType$: t, strings: e, values: n }), Me = de(1), We = de(2), z = Symbol.for("lit-noChange"), m = Symbol.for("lit-nothing"), ie = /* @__PURE__ */ new WeakMap(), v = y.createTreeWalker(y, 129);
 function ue(t, e) {
@@ -299,7 +299,7 @@ const Ae = (t, e) => {
     let h, c, u = -1, g = 0;
     for (; g < l.length && (r.lastIndex = g, c = r.exec(l), c !== null); ) g = r.lastIndex, r === B ? c[1] === "!--" ? r = X : c[1] !== void 0 ? r = ee : c[2] !== void 0 ? (he.test(c[2]) && (s = RegExp("</" + c[2], "g")), r = k) : c[3] !== void 0 && (r = k) : r === k ? c[0] === ">" ? (r = s ?? B, u = -1) : c[1] === void 0 ? u = -2 : (u = r.lastIndex - c[2].length, h = c[1], r = c[3] === void 0 ? k : c[3] === '"' ? te : ne) : r === te || r === ne ? r = k : r === X || r === ee ? r = B : (r = k, s = void 0);
     const p = r === k && t[d + 1].startsWith("/>") ? " " : "";
-    a += r === B ? l + Se : u >= 0 ? (i.push(h), l.slice(0, u) + oe + l.slice(u) + f + p) : l + f + (u === -2 ? d : p);
+    a += r === B ? l + Se : u >= 0 ? (i.push(h), l.slice(0, u) + oe + l.slice(u) + b + p) : l + b + (u === -2 ? d : p);
   }
   return [ue(t, a + (t[n] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
 };
@@ -316,11 +316,11 @@ class _ {
     for (; (s = v.nextNode()) !== null && l.length < d; ) {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const u of s.getAttributeNames()) if (u.endsWith(oe)) {
-          const g = c[r++], p = s.getAttribute(u).split(f), H = /([.?@])?(.*)/.exec(g);
+          const g = c[r++], p = s.getAttribute(u).split(b), H = /([.?@])?(.*)/.exec(g);
           l.push({ type: 1, index: a, name: H[2], strings: p, ctor: H[1] === "." ? Ee : H[1] === "?" ? Pe : H[1] === "@" ? Be : F }), s.removeAttribute(u);
-        } else u.startsWith(f) && (l.push({ type: 6, index: a }), s.removeAttribute(u));
+        } else u.startsWith(b) && (l.push({ type: 6, index: a }), s.removeAttribute(u));
         if (he.test(s.tagName)) {
-          const u = s.textContent.split(f), g = u.length - 1;
+          const u = s.textContent.split(b), g = u.length - 1;
           if (g > 0) {
             s.textContent = L ? L.emptyScript : "";
             for (let p = 0; p < g; p++) s.append(u[p], N()), v.nextNode(), l.push({ type: 2, index: ++a });
@@ -330,7 +330,7 @@ class _ {
       } else if (s.nodeType === 8) if (s.data === le) l.push({ type: 2, index: a });
       else {
         let u = -1;
-        for (; (u = s.data.indexOf(f, u + 1)) !== -1; ) l.push({ type: 7, index: a }), u += f.length - 1;
+        for (; (u = s.data.indexOf(b, u + 1)) !== -1; ) l.push({ type: 7, index: a }), u += b.length - 1;
       }
       a++;
     }
@@ -2214,7 +2214,58 @@ const He = {
   "Delete sheet…": "Blatt löschen…",
   "Only an empty sheet can be deleted": "Nur ein leeres Blatt lässt sich löschen",
   "Global control": "Globale Steuerung",
-  "Room control": "Raumsteuerung"
+  "Room control": "Raumsteuerung",
+  "(no title)": "(ohne Titel)",
+  "Active: {title}": "Aktiv: {title}",
+  Add: "Hinzufügen",
+  "At most {n} events.": "Höchstens {n} Termine.",
+  "Delete: {title}": "Löschen: {title}",
+  "Deleted: {title}": "Gelöscht: {title}",
+  "Does not repeat": "Keine Wiederholung",
+  "Duplicate: {title}": "Duplizieren: {title}",
+  "Edit: {title}": "Bearbeiten: {title}",
+  "Ends the next day.": "Endet am nächsten Tag.",
+  "Enter a real date.": "Bitte ein Datum eingeben, das es gibt.",
+  "Enter a start time.": "Bitte eine Startzeit eingeben.",
+  "Enter a title.": "Bitte einen Titel eingeben.",
+  "Enter an end time.": "Bitte eine Endzeit eingeben.",
+  "Event {n}{title}: {problem}": "Termin {n}{title}: {problem}",
+  "Every day": "Jeden Tag",
+  "Every month": "Jeden Monat",
+  "Every week": "Jede Woche",
+  "Every year": "Jedes Jahr",
+  Finished: "Beendet",
+  "First date": "Erstes Datum",
+  "Months without a day {day} are skipped.": "Monate ohne den {day}. werden übersprungen.",
+  "Next occurrences": "Nächste Termine",
+  "Next: {when}": "Nächster: {when}",
+  "No end": "Kein Ende",
+  "No events yet. Add one to get started.": "Noch keine Termine. Mit „Termin hinzufügen“ geht es los.",
+  "No upcoming event.": "Kein bevorstehender Termin.",
+  "None: this event is over.": "Keine: dieser Termin ist vorbei.",
+  "Only in leap years.": "Nur in Schaltjahren.",
+  "Past events": "Vergangene Termine",
+  Repeat: "Wiederholung",
+  "Repeat until (optional)": "Wiederholen bis (optional)",
+  "Running: {when}": "Läuft: {when}",
+  "The events are saved with the plan when you apply the dialog. Times are local time of the Home Assistant time zone.": "Die Termine werden mit dem Plan gespeichert, wenn der Dialog übernommen wird. Die Zeiten sind Ortszeit der Home-Assistant-Zeitzone.",
+  "The last day is before the date.": "Der letzte Tag liegt vor dem Datum.",
+  "{n} of {max} events": "{n} von {max} Terminen",
+  "{title} (copy)": "{title} (Kopie)",
+  "Event title": "Titel des Termins",
+  "Start time": "Beginn (Uhrzeit)",
+  "End time": "Ende (Uhrzeit)",
+  "Calendar events": "Kalendertermine",
+  "Cancel event": "Termin verwerfen",
+  "New event": "Neuer Termin",
+  "Edit event": "Termin bearbeiten",
+  "Every {weekday}": "Jeden {weekday}",
+  "Every month on day {day}": "Jeden Monat am {day}.",
+  "Every year on {date}": "Jedes Jahr am {date}",
+  "until {date}": "bis {date}",
+  "Title filter": "Titelfilter",
+  "Only events whose title contains this word count. Empty = all events.": "Nur Termine, deren Titel dieses Wort enthält, zählen. Leer = alle Termine.",
+  "Calendar changed. The plan still has to be saved.": "Kalender geändert. Der Plan muss noch gespeichert werden."
 };
 let w = "en";
 function Ge(t) {
