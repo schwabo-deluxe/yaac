@@ -840,7 +840,8 @@ def test_window_alone_never_requests_a_test() -> None:
     r, room = new_win({"step_auto": False})
     r.set(w=True)
     room.run(at(0, 20.0))
-    assert r.status()["state"] == "idle" and r.status()["step"] == {}
+    assert r.status()["state"] == "idle"
+    assert r.status()["step"] == {"plan_h": 2.0, "at_max": False}  # nothing was requested
     assert not [1 for _, _, a in room.log if a]
 
 
@@ -963,7 +964,7 @@ def test_auto_respects_step_auto_days_and_identification() -> None:
     r2.block.floor_step = {"ok": True, "tau_floor_h": 2.0}
     r2.set(w=True)
     room2.run(at(1, 12.0))
-    assert r2.status()["state"] == "idle" and r2.status()["step"] == {}
+    assert r2.status()["state"] == "idle" and "result" not in r2.status()["step"]
     # step_auto false: window alone requests nothing
     r3, room3 = new_win({"step_auto": False})
     r3.set(w=True)
@@ -1104,3 +1105,162 @@ def test_old_step_result_not_covered_by_the_buffer_is_left_alone() -> None:
     r = Rig(state=state, start=now, sun=False)
     assert "ok" not in r.status()["step"]["fit"]
     assert r.block._pending_step is None
+
+
+# ------------------------------------------------------------------ longer heating after a small rise
+
+SMALL = {"step_valve": 20.0, "step_max_rise_k": 3.0}
+
+
+def _run_test(r: Rig, room: Room, day: int) -> dict[str, Any]:
+    """One STEP request in the evening of ``day``; returns the finished step status."""
+    r.set(st=False)
+    room.run(at(day, 20.0))
+    r.set(st=True)
+    room.run(at(day, 22.5))
+    room.run(at(day + 1, 14.0))
+    st = r.status()["step"]
+    assert st["result"] == "done"
+    return st
+
+
+def test_small_rise_extends_the_next_test_by_an_hour_up_to_the_maximum() -> None:
+    r, room = new_room(SMALL)
+    assert r.status()["step"]["plan_h"] == 2.0 and r.status()["step"]["at_max"] is False
+    plans = []
+    for day in range(5):
+        st = _run_test(r, room, day)
+        plans.append((st["test_h"], st["heat_h"], st["fit"]["reason"]))
+    assert [p[0] for p in plans] == [2.0, 3.0, 4.0, 5.0, 5.0]
+    assert [p[1] for p in plans] == [2.0, 3.0, 4.0, 5.0, 5.0]
+    assert all(p[2] == "rise_small" for p in plans)
+    s = r.status()["step"]
+    assert s["plan_h"] == 5.0 and s["at_max"] is True
+    assert r.block.step_add == 3.0
+
+
+def test_running_test_shows_its_planned_hours_and_step_h_max_is_the_cap() -> None:
+    r, room = new_room({**SMALL, "step_h_max": 3.0})
+    _run_test(r, room, 0)
+    _run_test(r, room, 1)
+    assert r.status()["step"]["plan_h"] == 3.0
+    _run_test(r, room, 2)
+    assert r.status()["step"]["at_max"] is True and r.status()["step"]["plan_h"] == 3.0
+    r.set(st=False)
+    room.run(at(3, 20.0))
+    r.set(st=True)
+    room.run(at(4, 1.5))
+    assert r.status()["state"] == "heat" and r.status()["step"]["plan_h"] == 3.0
+    assert r.status()["step"]["result"] == "running"
+
+
+def test_other_reasons_and_aborts_keep_the_duration() -> None:
+    r, _ = new_room(SMALL)
+    b = r.block
+    b.step_add = 1.0
+    for reason in ("edge", "unbounded", "wide"):
+        b._count_step({"t0": 100.0 + len(reason)}, {"ok": False, "reason": reason})
+    b._count_step({"t0": 7.0}, None)
+    assert b.step_add == 1.0
+    for reason in ("too_cold", "no_data", "disabled"):
+        b._abort(1000.0, reason)
+    assert b.step_add == 1.0
+
+
+def test_overshoot_takes_an_hour_back_never_below_step_h() -> None:
+    r, _ = new_room(SMALL)
+    b = r.block
+    b.step_add = 2.0
+    b._abort(1000.0, "overshoot")
+    assert b.step_add == 1.0 and b._planned_h() == 3.0
+    b._abort(1001.0, "overshoot")
+    b._abort(1002.0, "overshoot")
+    assert b.step_add == 0.0 and b._planned_h() == 2.0
+
+
+def test_identified_step_resets_to_step_h() -> None:
+    r, _ = new_room(SMALL)
+    b = r.block
+    b.step_add, b.step_at_max = 3.0, True
+    b._count_step({"t0": 500.0}, {"ok": True})
+    assert b.step_add == 0.0 and b.step_at_max is False
+    assert r.status()["step"]["plan_h"] == 2.0
+
+
+def test_changing_step_h_or_step_valve_resets_the_extension() -> None:
+    for key, val in (("step_h", 1.5), ("step_valve", 80.0)):
+        r, room = new_room(SMALL)
+        _run_test(r, room, 0)
+        assert r.block.step_add == 1.0
+        r.block.p[key] = val
+        room.run(r.clock.now() + 2 * Q)
+        assert r.block.step_add == 0.0 and r.block.step_at_max is False
+
+
+def test_extension_is_retained_and_counted_once_per_test() -> None:
+    r, room = new_room(SMALL)
+    _run_test(r, room, 0)
+    state = _roundtrip(r)
+    assert state["step_ext"][0] == 1.0
+    r2 = Rig(SMALL, state=state, start=r.clock.now(), sun=False)
+    assert r2.block.step_add == 1.0 and r2.status()["step"]["plan_h"] == 3.0
+    t0 = r2.block.step_info["t0"]
+    r2.block._count_step({"t0": t0}, {"ok": False, "reason": "rise_small"})  # same test again
+    assert r2.block.step_add == 1.0
+    r3 = Rig(SMALL, state=_roundtrip(r2), start=r.clock.now(), sun=False)
+    assert r3.block.step_add == 1.0
+
+
+def test_test_at_another_valve_level_adds_nothing() -> None:
+    r, _ = new_room(SMALL)
+    r.block._count_step({"t0": 5.0, "valve": 100.0}, {"ok": False, "reason": "rise_small"})
+    assert r.block.step_add == 0.0
+
+
+def test_older_state_derives_the_extension_once() -> None:
+    r, room = new_room(SMALL)
+    _run_test(r, room, 0)
+    # state with a fit that already carries ok, from before the extension existed
+    s1 = _roundtrip(r)
+    del s1["step_ext"]
+    r1 = Rig(SMALL, state=s1, start=r.clock.now(), sun=False)
+    assert r1.block.step_add == 1.0
+    assert Rig(SMALL, state=_roundtrip(r1), start=r.clock.now(), sun=False).block.step_add == 1.0
+    # state with a fit without ok: the refit path evaluates it and counts it once (the buffer
+    # must cover the test: 16 h before it)
+    r = Rig(SMALL, start=at(-1, 0.0), sun=False)
+    r.set(t=20.0)
+    room = Room(r)
+    room.run(at(0, 20.0))
+    _run_test(r, room, 0)
+    s2 = _roundtrip(r)
+    del s2["step_ext"]
+    del s2["step_info"]["fit"]["ok"]
+    r2 = Rig(SMALL, state=s2, start=r.clock.now(), sun=False)
+    assert r2.block.step_info["fit"]["reason"] == "rise_small"
+    assert r2.block.step_add == 1.0 and r2.status()["step"]["plan_h"] == 3.0
+    assert Rig(SMALL, state=_roundtrip(r2), start=r.clock.now(), sun=False).block.step_add == 1.0
+
+
+def test_extended_duration_applies_to_automatic_requests_too() -> None:
+    r = Rig({**SMALL, "step_auto": True}, start=at(0, 22.0), sun=False)
+    r.set(t=20.0)
+    r.block.step_add = 2.0
+    room = Room(r)
+    room.run(at(1, 3.0))
+    assert r.status()["state"] == "heat" and r.status()["step"]["plan_h"] == 4.0
+    room.run(at(1, 3.75))
+    assert r.status()["state"] == "heat"
+    room.run(at(1, 4.5))
+    assert r.status()["state"] == "cool"
+
+
+def test_step_h_max_is_validated() -> None:
+    from custom_components.yaac.blocks.energy_thermal_id import ThermalId
+
+    assert ThermalId.params["step_h_max"] == 5.0
+    assert ThermalId.check_params({"step_h_max": 0.1}) != []
+    assert ThermalId.check_params({"step_h_max": 13}) != []
+    assert ThermalId.check_params({"step_h": 3.0, "step_h_max": 2.0}) != []
+    assert ThermalId.check_params({"step_h": 3.0, "step_h_max": 3.0}) == []
+    assert ThermalId.check_params({"step_h": 8.0}) == []  # an older plan with a long step_h

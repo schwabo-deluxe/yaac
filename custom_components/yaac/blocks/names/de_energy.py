@@ -452,6 +452,7 @@ NAMES: dict[str, dict[str, str]] = {
         "eval_h": "Validierungshorizonte",
         "step_valve": "Test-Ventilstellung",
         "step_h": "Sprungdauer",
+        "step_h_max": "Max. Sprungdauer",
         "step_wait_h": "Max. Wartezeit Spitze",
         "step_min_wait_h": "Min. Wartezeit Spitze",
         "step_max_rise_k": "Max. Anstieg",

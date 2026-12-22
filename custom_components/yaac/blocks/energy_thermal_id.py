@@ -154,6 +154,7 @@ class ThermalId(Block):
         "tau_floor_default": 1.5,
         "step_valve": 100.0,
         "step_h": 2.0,
+        "step_h_max": 5.0,
         "step_wait_h": 4.0,
         "step_min_wait_h": 1.0,
         "step_max_rise_k": 1.0,
@@ -196,6 +197,7 @@ class ThermalId(Block):
         "tau_floor_default": {"unit": "h", "min": 0, "max": 24},
         "step_valve": {"unit": "%", "min": 0, "max": 100},
         "step_h": {"unit": "h", "min": 0.25, "max": 12},
+        "step_h_max": {"unit": "h", "min": 0.25, "max": 12},
         "step_wait_h": {"unit": "h", "min": 0.25, "max": 24},
         "step_min_wait_h": {"unit": "h", "min": 0, "max": 24},
         "step_max_rise_k": {"unit": "K", "min": 0.1, "max": 5},
@@ -261,6 +263,15 @@ class ThermalId(Block):
         self.win_seen = False
         #: start of the last test that was not aborted by a restart (None: never); retained
         self.step_last: float | None = None
+        #: extra heating hours added to ``step_h`` after step tests whose rise was too small;
+        #: the last such test was at the maximum; start of the last test counted; ``step_h`` and
+        #: ``step_valve`` the extension was built for (all retained)
+        self.step_add = 0.0
+        self.step_at_max = False
+        self.step_counted: float | None = None
+        self.step_cfg: tuple[float, float] | None = None
+        #: planned heating time of the running test (h)
+        self.step_plan = 0.0
         #: WINDOW is wired (set in execute, used by the step state machine)
         self._win_wired = False
         #: state without ``auto_done`` (older version): the first activation requests nothing
@@ -309,6 +320,9 @@ class ThermalId(Block):
         hi, lo = _num(p.get("step_sp_hi")), _num(p.get("step_sp_lo"))
         if hi is not None and lo is not None and hi <= lo:
             errors.append("step_sp_hi must be above step_sp_lo")
+        sh, sm = _num(p.get("step_h")), _num(params.get("step_h_max"))
+        if sh is not None and sm is not None and sm < sh:
+            errors.append("step_h_max must not be below step_h")
         return errors
 
     def _f(self, key: str) -> float:
@@ -319,6 +333,55 @@ class ThermalId(Block):
         if v == default and self.p.get("preset") == "radiator" and key in RADIATOR:
             return float(RADIATOR[key])
         return v
+
+    def _h_cap(self) -> float:
+        """Longest planned heating time (h); a ``step_h`` above ``step_h_max`` stays valid."""
+        return max(self._f("step_h"), self._f("step_h_max"))
+
+    def _planned_h(self) -> float:
+        """Planned heating time of the next test: ``step_h`` plus the extension (h)."""
+        return min(self._f("step_h") + self.step_add, self._h_cap())
+
+    def _valve_pct(self) -> float:
+        return min(max(self._f("step_valve"), 0.0), 100.0)
+
+    def _check_cfg(self) -> None:
+        """Another ``step_h`` or ``step_valve`` than the extension was built for resets it."""
+        cfg = (self._f("step_h"), self._valve_pct())
+        if self.step_cfg != cfg:
+            if self.step_cfg is not None and (self.step_add or self.step_at_max):
+                self.step_add, self.step_at_max = 0.0, False
+            self.step_cfg = cfg
+            self._dirty = True
+
+    def _count_step(self, info: dict[str, Any], fit: dict[str, Any] | None) -> None:
+        """Take a finished test's step fit into account once: identified resets the extension,
+        ``rise_small`` heats 1 h longer next time (up to ``step_h_max``)."""
+        t0 = _num(info.get("t0"))
+        if t0 is None or t0 == self.step_counted:
+            return
+        self.step_counted = t0
+        self._dirty = True
+        if not isinstance(fit, dict):
+            return
+        if fit.get("ok") is True:
+            self.step_add, self.step_at_max = 0.0, False
+            return
+        if fit.get("reason") != "rise_small":
+            return
+        valve = _num(info.get("valve"))
+        if valve is not None and abs(valve - self._valve_pct()) > 1e-9:
+            return  # measured at another valve level than the one set now
+        sh, cap = self._f("step_h"), self._h_cap()
+        plan = (
+            _num(info.get("test_h")) or _num(info.get("plan_h")) or _num(info.get("heat_h")) or sh
+        )
+        if plan >= cap - 1e-9:
+            self.step_at_max = True
+            self.step_add = max(cap - sh, 0.0)
+        else:
+            self.step_at_max = False
+            self.step_add = max(min(plan + 1.0, cap) - sh, 0.0)
 
     def _auto_on(self) -> bool:
         v = self.p.get("step_auto")
@@ -488,6 +551,8 @@ class ThermalId(Block):
         self.step_last = self.step_t0
         self._lost = None
         self.step_info = {"result": "aborted", "reason": reason, "t": now}
+        if reason == "overshoot" and self.step_add > 0.0:
+            self.step_add, self.step_at_max = max(self.step_add - 1.0, 0.0), False
         self._dirty = True
 
     def _step(
@@ -586,7 +651,15 @@ class ThermalId(Block):
             ):
                 self.step_mode = mode = "heat"
                 self.step_t0, self.step_T0, self.step_peak = now, t_room, t_room
-                self.step_info = {"result": "running", "t": now, "t0": now, "T0": t_room}
+                self.step_plan = self._planned_h()
+                self.step_info = {
+                    "result": "running",
+                    "t": now,
+                    "t0": now,
+                    "T0": t_room,
+                    "plan_h": self.step_plan,
+                    "valve": self._valve_pct(),
+                }
                 self._lost = None
                 self._dirty = True
             else:
@@ -607,9 +680,9 @@ class ThermalId(Block):
                 self._abort(now, "too_cold")
                 return None
             self.step_peak = max(self.step_peak, t_room)
-        valve = min(max(self._f("step_valve"), 0.0), 100.0)
+        valve = self._valve_pct()
         if mode == "heat":
-            dur = math.ceil(self._f("step_h") * 3600.0 / STEP_S) * STEP_S
+            dur = math.ceil(self.step_plan * 3600.0 / STEP_S) * STEP_S
             if now < self.step_t0 + dur - 1e-6:
                 return valve
             self.step_mode, self.step_heat_end = "cool", now
@@ -638,6 +711,8 @@ class ThermalId(Block):
             "T0": self.step_T0,
             "rise_k": round(self.step_peak - self.step_T0, 3),
             "heat_h": round((self.step_heat_end - self.step_t0) / 3600.0, 3),
+            "test_h": self.step_plan,
+            "valve": self._valve_pct(),
         }
         self._dirty = True
         if self.t0 is None:
@@ -797,6 +872,8 @@ class ThermalId(Block):
         step = out.get("step")
         if "step" in out:
             self.step_info = {**self.step_info, "fit": step}
+            if self.step_info.get("result") == "done":
+                self._count_step(self.step_info, step)
         sf, st = out.get("seed", (None, None))
         if step is not None and step.get("ok") is True:
             self.seed_floor, self.seed_tau = sf, st
@@ -886,6 +963,7 @@ class ThermalId(Block):
             self._dirty = True
         self._first = False
         want = step_in and not self.step_done
+        self._check_cfg()
         forced = self._step(now, en, t_room, crossed, want, win, opened)
         sp_step: float | None = None
         if self._setpoint_mode:
@@ -956,7 +1034,13 @@ class ThermalId(Block):
             "failed": self.fit_info.get("failed") is True,
             "retry_at": self.retry_at,
             "fit": dict(self.fit_info),
-            "step": dict(self.step_info),
+            "step": {
+                **self.step_info,
+                "plan_h": self.step_plan
+                if self.step_mode in ("heat", "cool")
+                else self._planned_h(),
+                "at_max": self.step_at_max and self._planned_h() >= self._h_cap() - 1e-9,
+            },
             "seed_floor": self.seed_floor,
             "seed_tau": self.seed_tau,
             "note": self._note(),
@@ -1003,6 +1087,12 @@ class ThermalId(Block):
                 "win_last": self.win_last,
                 "win_seen": self.win_seen,
                 "step_last": self.step_last,
+                "step_ext": [
+                    self.step_add,
+                    self.step_at_max,
+                    self.step_counted,
+                    list(self.step_cfg) if self.step_cfg else None,
+                ],
             }
             self._dirty = False
         return self._cache
@@ -1064,6 +1154,21 @@ class ThermalId(Block):
         # last test start: retained, else derived from the step result of an older state
         sl = _num(state.get("step_last"))
         self.step_last = sl if sl is not None else _num(self.step_info.get("t0"))
+        ext = state.get("step_ext")
+        if isinstance(ext, list) and len(ext) == 4:
+            self.step_add = max(_num(ext[0]) or 0.0, 0.0)
+            self.step_at_max = ext[1] is True
+            self.step_counted = _num(ext[2])
+            c = ext[3]
+            if isinstance(c, list) and len(c) == 2 and all(_num(x) is not None for x in c):
+                self.step_cfg = (float(c[0]), float(c[1]))
+        else:
+            # state of an older version: a finished test with a too small rise counts once
+            self.step_cfg = (self._f("step_h"), self._valve_pct())
+            fit0 = self.step_info.get("fit")
+            if self.step_info.get("result") == "done" and isinstance(fit0, dict) and "ok" in fit0:
+                self._count_step(self.step_info, fit0)
+        self._check_cfg()
         self._restore_step_refit()
         self._auto_legacy = "auto_done" not in state
         self._dirty = True

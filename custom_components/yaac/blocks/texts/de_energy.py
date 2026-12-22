@@ -372,6 +372,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "eval_h": 'Validierungshorizonte in h, kommagetrennt (je 1 bis 48, z. B. 6,12): eine Anpassung muss bei jedem "Temperatur bleibt" schlagen',
             "step_valve": "Ventilstellung des Sprungtests (%)",
             "step_h": "Dauer des Heizsprungs (h)",
+            "step_h_max": "Längster Heizsprung: nach einem Sprungversuch mit zu kleinem Anstieg heizt der nächste 1 h länger, bis zu diesem Wert (h)",
             "step_wait_h": "Längstes Warten auf die Raumspitze nach dem Sprung (h)",
             "step_min_wait_h": "Kürzestes Warten nach dem Sprung, bevor die Spitze als vorbei gilt (h)",
             "step_max_rise_k": "Abbruch, wenn T_ROOM so weit über dem Start liegt (K)",

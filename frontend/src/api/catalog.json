@@ -16527,6 +16527,7 @@
    "tau_floor_default": "TAU_FLOOR before the first accepted fit (h)",
    "step_valve": "Valve level of the step test (%)",
    "step_h": "Duration of the heating step (h)",
+   "step_h_max": "Longest heating step: after a step test with too small a rise the next one heats 1 h longer, up to this (h)",
    "step_wait_h": "Longest wait for the room peak after the step (h)",
    "step_min_wait_h": "Shortest wait after the step before the peak counts as passed (h)",
    "step_max_rise_k": "Abort when T_ROOM is this far above its start (K)",
@@ -16577,6 +16578,7 @@
      "tau_floor_default": "TAU_FLOOR vor der ersten angenommenen Anpassung (h)",
      "step_valve": "Ventilstellung des Sprungtests (%)",
      "step_h": "Dauer des Heizsprungs (h)",
+     "step_h_max": "Längster Heizsprung: nach einem Sprungversuch mit zu kleinem Anstieg heizt der nächste 1 h länger, bis zu diesem Wert (h)",
      "step_wait_h": "Längstes Warten auf die Raumspitze nach dem Sprung (h)",
      "step_min_wait_h": "Kürzestes Warten nach dem Sprung, bevor die Spitze als vorbei gilt (h)",
      "step_max_rise_k": "Abbruch, wenn T_ROOM so weit über dem Start liegt (K)",
@@ -16629,6 +16631,7 @@
    "tau_floor_default": 1.5,
    "step_valve": 100.0,
    "step_h": 2.0,
+   "step_h_max": 5.0,
    "step_wait_h": 4.0,
    "step_min_wait_h": 1.0,
    "step_max_rise_k": 1.0,
@@ -16720,6 +16723,11 @@
     "max": 100
    },
    "step_h": {
+    "unit": "h",
+    "min": 0.25,
+    "max": 12
+   },
+   "step_h_max": {
     "unit": "h",
     "min": 0.25,
     "max": 12

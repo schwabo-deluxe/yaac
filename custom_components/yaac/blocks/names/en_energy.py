@@ -452,6 +452,7 @@ NAMES: dict[str, dict[str, str]] = {
         "eval_h": "Validation horizons",
         "step_valve": "Test valve level",
         "step_h": "Step duration",
+        "step_h_max": "Max. step duration",
         "step_wait_h": "Max. peak wait",
         "step_min_wait_h": "Min. peak wait",
         "step_max_rise_k": "Max. rise",

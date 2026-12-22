@@ -372,6 +372,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "eval_h": 'Validation horizons in h, comma separated (1 to 48 each, e.g. 6,12): a fit needs to beat "temperature stays" at every one',
             "step_valve": "Valve level of the step test (%)",
             "step_h": "Duration of the heating step (h)",
+            "step_h_max": "Longest heating step: after a step test with too small a rise the next one heats 1 h longer, up to this (h)",
             "step_wait_h": "Longest wait for the room peak after the step (h)",
             "step_min_wait_h": "Shortest wait after the step before the peak counts as passed (h)",
             "step_max_rise_k": "Abort when T_ROOM is this far above its start (K)",
