@@ -7,7 +7,7 @@ from typing import Any
 
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "CALENDAR": {
-        "title": "Kalender",
+        "title": "Kalender (Home Assistant)",
         "text": "Liest einen Home-Assistant-Kalender (calendar.*): ACTIVE ist wahr, solange ein Termin läuft, dessen Titel zum Filter passt, optional verlängert um Vor- und Nachlauf. Titel und Ende gehen an CAL und CAL_END von HOUSE_MODE. Termine lassen sich im Baustein-Dialog anlegen, ändern und löschen; empfohlen ist ein lokaler Kalender.",
         "ports": {
             "ACTIVE": "Ein zum Filter passender Termin läuft (inkl. Vor- und Nachlauf); ungültig, solange der Kalender nicht verfügbar ist",

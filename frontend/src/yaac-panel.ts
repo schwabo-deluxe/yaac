@@ -2315,6 +2315,8 @@ export class YaacPanel extends LitElement {
         }
         const changed = ed.updateBlock(b.id, e.detail, [], e.detail.portMap);
         this.closeDialog();
+        // the events live in the plan: applying the dialog does not save it
+        if (changed && b.type === "DATE_PLAN") this.notify(t("Calendar changed. The plan still has to be saved."));
         if (changed && this.live) void this.tuneBlock(b.id);
       }}></yaac-block-dialog>`;
   }
@@ -3311,6 +3313,7 @@ export class YaacPanel extends LitElement {
           @yaac-drawer-close=${() => (this.libDrawer = false)}
           @yaac-block-insert=${(e: CustomEvent<{ type: string }>) => {
             this.libDrawer = false;
+            this.swallowClick(); // the tap that follows must not land on the next-block search that opens
             this.canvas?.insertAtCenter(e.detail.type);
           }}
           @yaac-snippet-insert=${(e: CustomEvent<{ id: string }>) => {

@@ -315,3 +315,45 @@ def test_block_no_events_and_edit() -> None:
     rt, clock = run({"EVENTS": []}, ts(2026, 12, 24, 5))
     assert out(rt) == {"Q": False, "TITLE": "", "START": 0.0, "END": 0.0, "NEXT": 0.0}
     assert clock.pending <= 1
+
+
+# -- persistence through the manager and the store -------------------------------------------
+
+
+def test_saved_events_survive_a_restart_with_the_same_output() -> None:
+    import json
+
+    from custom_components.yaac.engine.manager import Manager
+
+    from .test_manager import FakeIO
+
+    events = [
+        ev(title="Step test", **{"from": "23:00", "to": "03:00"}),
+        ev("2026-12-29", title="Bins", repeat="weekly", until="2027-03-31"),
+        ev("2026-01-31", title="Meter", all_day=True, repeat="monthly", enabled=False),
+    ]
+    plan = {
+        "id": "dp",
+        "name": "Cal",
+        "blocks": [{"id": "cal", "type": "DATE_PLAN", "params": {"EVENTS": events}}],
+        "wires": [],
+    }
+    now = ts(2026, 12, 24, 1)
+    first = Manager(FakeClock(now), FakeIO())
+    saved = first.save(plan)
+    # the edit of an event is a second save with the next rev, like the editor does
+    edited = json.loads(json.dumps(saved.data))
+    edited["blocks"][0]["params"]["EVENTS"][0]["title"] = "Step test 2"
+    first.save(edited, rev=saved.data["rev"])
+    first.start()
+    stored = json.loads(json.dumps(first.dump()))  # what HA's Store writes and reads back
+
+    second = Manager(FakeClock(now), FakeIO())
+    second.load(stored)
+    second.start()
+    got = second.get("dp").data["blocks"][0]["params"]["EVENTS"]
+    assert got == first.get("dp").data["blocks"][0]["params"]["EVENTS"]
+    assert got[0]["title"] == "Step test 2" and len(got) == 3
+    assert second.get("dp").data["rev"] == 2
+    for port in ("Q", "TITLE", "START", "END", "NEXT"):
+        assert second.value("dp", "cal", port) == first.value("dp", "cal", port)

@@ -23,6 +23,7 @@ import "../widgets/yaac-curve-editor";
 import { canRedo, canUndo, historyKey, HistoryTracker } from "../model/dialog-history";
 import "../widgets/yaac-blinds-editor";
 import "../widgets/yaac-calendar-editor";
+import type { YaacDatePlanEditor } from "../widgets/yaac-date-plan-editor";
 import "../widgets/yaac-date-plan-editor";
 import { listProblems, parseEvents } from "../model/date-plan";
 import "../widgets/yaac-central-targets";
@@ -428,6 +429,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private apply(confirmed = false): void {
+    if (this.entry.type === "DATE_PLAN" && this.renderRoot.querySelector<YaacDatePlanEditor>("yaac-date-plan-editor")?.flush() === false) return;
     const res = this.parsed();
     if (res.some(({ r }) => !r.ok) || this.idProblem() || this.codeProblems()) return;
     const info = this.entry.code;
@@ -603,12 +605,14 @@ export class YaacBlockDialog extends YaacDialogBase {
 
   private renderField(f: ParamField, error: string | undefined) {
     const unit = f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing;
+    // the title filter of both calendar blocks: a plain label and one line of help instead of the raw key
+    const plain = f.key === "match" && (this.entry.type === "CALENDAR" || this.entry.type === "DATE_PLAN");
     return html`<div class="row">
-      <label title=${f.key}>${this.entry.labels?.[f.key] ?? t(f.key)}${unit}</label>
+      <label title=${f.key}>${plain ? t("Title filter") : this.entry.labels?.[f.key] ?? t(f.key)}${unit}</label>
       <div>
         ${this.renderInput(f, error)}
         ${error ? html`<div class="err">${error}</div>` : nothing}
-        ${f.desc || f.type === "DATA" || f.type === "TEXT"
+        ${plain ? html`<div class="help">${t("Only events whose title contains this word count. Empty = all events.")}</div>` : f.desc || f.type === "DATA" || f.type === "TEXT"
           ? html`<div class="help">${f.desc || (f.type === "DATA" ? t("JSON or YAML value, e.g. brightness_pct: 40") : t("Text"))}${f.input && this.wiredNow().has(f.key) ? ` · ${t("wired")}` : ""}</div>`
           : nothing}
         ${this.entry.type === WEBHOOK && f.key === "webhook_id" ? this.renderWebhookUrl() : nothing}

@@ -68,3 +68,18 @@ describe("touchWords", () => {
     expect(touchWords("Klick: anzeigen · Doppelklick: umbenennen · Rechtsklick: Menü")).toBe("Tippen: anzeigen · Doppeltippen: umbenennen · Lang drücken: Menü");
   });
 });
+
+describe("pin area of a library insert", () => {
+  it("keeps the input stub and the output stub of other blocks free", async () => {
+    const { blockRect } = await import("../src/model/geometry");
+    const ed = new Editor(emptyPlan("f", "F"), catalogMap(CATALOG));
+    const a = ed.addBlock("RAMP", { x: 400, y: 200 });
+    const ra = blockRect(ed.model.block(a)!, CATALOG.find((e) => e.type === "RAMP"));
+    // aimed so that the new block's body would end right at the left edge of TIMERAMP, on top of its inputs' pins
+    const b = ed.addBlockFree("DATE_PLAN", { x: ra.x - 30, y: ra.y + 40 }, { width: 1200, height: 800 });
+    const bb = ed.model.block(b)!;
+    const rb = blockRect(bb, CATALOG.find((e) => e.type === "DATE_PLAN"));
+    const apart = rb.x + rb.w + 40 <= ra.x || ra.x + ra.w + 20 <= rb.x || rb.y + rb.h <= ra.y || ra.y + ra.h <= rb.y;
+    expect(apart).toBe(true);
+  });
+});

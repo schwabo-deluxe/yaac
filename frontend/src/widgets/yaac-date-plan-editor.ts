@@ -22,6 +22,7 @@ import {
   occurrences,
   parseEvents,
   repeatHint,
+  repeatLine,
   repeatName,
   REPEATS,
   setAllDay,
@@ -50,9 +51,11 @@ export class YaacDatePlanEditor extends LitElement {
   @state() private form: Form | null = null;
   /** The form was tried to save: problems are shown. */
   @state() private tried = false;
-  @state() private toast: { text: string; restore: string } | null = null;
+  /** `section` / `at`: where the deleted row was, so the note takes its place and covers no other row. */
+  @state() private toast: { text: string; restore: string; section: "upcoming" | "past"; at: number } | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private focusTitle = false;
+  private scrollForm = false;
 
   static styles = css`
     :host { display: block; font-size: 14px; color: var(--yaac-text); }
@@ -95,9 +98,12 @@ export class YaacDatePlanEditor extends LitElement {
     .preview { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--yaac-surface-2); font-size: 13px; }
     .preview ol { margin: 4px 0 0; padding-left: 1.4em; }
     .preview li { margin: 2px 0; overflow-wrap: anywhere; }
-    .actions { display: flex; gap: 8px; }
+    .form h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    /* the buttons stay at the bottom edge of the scrolling dialog body, clear of its footer */
+    .actions { display: flex; gap: 8px; position: sticky; bottom: 0; z-index: 2; margin: 0 -10px -10px; padding: 8px 10px 10px; background: var(--yaac-surface); border-top: 1px solid var(--yaac-border); border-radius: 0 0 10px 10px; }
     .actions button { flex: 1 1 0; min-height: 44px; }
-    .toast { position: sticky; bottom: 8px; z-index: 2; display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 4px 6px 4px 14px; border-radius: 10px; background: var(--yaac-toast, #333); color: #fff; }
+    .toast { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 4px 6px 4px 14px; border-top: 1px solid var(--yaac-border); background: var(--yaac-toast, #333); color: #fff; }
+    .toast:first-child { border-top: 0; }
     .toast span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .toast button { background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); min-height: 40px; }
     .muted { color: var(--yaac-muted); font-size: 12.5px; padding: 10px; }
@@ -113,6 +119,11 @@ export class YaacDatePlanEditor extends LitElement {
       this.focusTitle = false;
       this.renderRoot.querySelector<HTMLInputElement>("#title")?.focus();
     }
+    if (this.scrollForm && this.form) {
+      this.scrollForm = false;
+      // the form starts at the top of the visible dialog body (on a phone the list may be scrolled far down)
+      this.renderRoot.querySelector<HTMLElement>(".form")?.scrollIntoView({ block: "start" });
+    }
   }
 
   private get events(): PlanEvent[] | null {
@@ -127,8 +138,8 @@ export class YaacDatePlanEditor extends LitElement {
     this.dispatchEvent(new CustomEvent("edit-end", opt));
   }
 
-  private showToast(text: string, restore: string): void {
-    this.toast = { text, restore };
+  private showToast(text: string, restore: string, place: { section: "upcoming" | "past"; at: number }): void {
+    this.toast = { text, restore, ...place };
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toast = null), UNDO_MS);
   }
@@ -145,10 +156,23 @@ export class YaacDatePlanEditor extends LitElement {
     this.form = { index, event: { ...event } };
     this.tried = false;
     this.focusTitle = index === null;
+    this.scrollForm = true;
   }
 
   private edit(patch: Partial<PlanEvent>): void {
     if (this.form) this.form = { ...this.form, event: { ...this.form.event, ...patch } };
+  }
+
+  /**
+   * The dialog is about to apply: an open event form with input is saved when it is valid (true), otherwise its
+   * problems are shown and false is returned (the dialog stays open). True too when no form is open.
+   */
+  flush(): boolean {
+    if (!this.form) return true;
+    this.save();
+    if (this.form === null) return true;
+    this.scrollForm = true; // the problems are shown in the form: bring it into view
+    return false;
   }
 
   private save(): void {
@@ -167,7 +191,10 @@ export class YaacDatePlanEditor extends LitElement {
     const list = this.events;
     if (!list) return;
     const title = list[i]?.title.trim() ?? "";
-    this.showToast(t("Deleted: {title}", { title }), this.value);
+    const model = listModel(list, new Date());
+    const up = model.upcoming.findIndex((r) => r.index === i);
+    const place = up >= 0 ? { section: "upcoming" as const, at: up } : { section: "past" as const, at: Math.max(0, model.past.findIndex((r) => r.index === i)) };
+    this.showToast(t("Deleted: {title}", { title }), this.value, place);
     this.commit(list.filter((_, j) => j !== i));
   }
 
@@ -200,13 +227,21 @@ export class YaacDatePlanEditor extends LitElement {
   render() {
     const list = this.events;
     if (list === null) return html`<div class="err">${t("Not valid JSON or YAML")}</div>`;
-    return html`<div @keydown=${this.onKey}>${this.form ? this.renderForm(this.form) : this.renderList(list)}${this.renderToast()}</div>`;
+    return html`<div @keydown=${this.onKey}>${this.form ? this.renderForm(this.form) : this.renderList(list)}</div>`;
   }
 
+  /** The note of a deleted event (with Undo): a row at the place of the deleted one. */
   private renderToast() {
     return this.toast
       ? html`<div class="toast" role="status"><span>${this.toast.text}</span><button type="button" @click=${() => this.undo()}>${t("Undo")}</button></div>`
       : nothing;
+  }
+
+  private renderRows(section: "upcoming" | "past", rows: Row[], full: boolean) {
+    const at = this.toast?.section === section ? Math.min(this.toast.at, rows.length) : -1;
+    const out: unknown[] = rows.map((r) => this.renderRow(r, section === "past", full));
+    if (at >= 0) out.splice(at, 0, this.renderToast());
+    return out;
   }
 
   private renderList(list: PlanEvent[]) {
@@ -220,9 +255,9 @@ export class YaacDatePlanEditor extends LitElement {
         <span class="count">${t("{n} of {max} events", { n: list.length, max: MAX_EVENTS })}</span>
       </div>
       ${list.length === 0 ? html`<div class="muted">${t("No events yet. Add one to get started.")}</div>` : nothing}
-      ${model.upcoming.length ? html`<div class="list">${model.upcoming.map((r) => this.renderRow(r, false, full))}</div>` : nothing}
-      ${model.past.length
-        ? html`<h4>${t("Past events")}</h4><div class="list">${model.past.map((r) => this.renderRow(r, true, full))}</div>`
+      ${model.upcoming.length || this.toast?.section === "upcoming" ? html`<div class="list">${this.renderRows("upcoming", model.upcoming, full)}</div>` : nothing}
+      ${model.past.length || this.toast?.section === "past"
+        ? html`<h4>${t("Past events")}</h4><div class="list">${this.renderRows("past", model.past, full)}</div>`
         : nothing}`;
   }
 
@@ -230,7 +265,7 @@ export class YaacDatePlanEditor extends LitElement {
     const e = r.event;
     const title = e.title.trim() || t("(no title)");
     const bad = Object.values(r.problems);
-    const meta = [e.repeat !== "none" ? repeatName(e.repeat) : "", e.enabled ? "" : t("Off")].filter(Boolean).join(" · ");
+    const meta = [repeatLine(e), e.enabled ? "" : t("Off")].filter(Boolean).join(" · ");
     return html`<div class="ev ${e.enabled ? "" : "off"} ${past ? "past" : ""}">
       <label class="sw" title=${t("Active")}>
         <input type="checkbox" .checked=${e.enabled} aria-label=${t("Active: {title}", { title })} @change=${(ev: Event) => this.toggle(r.index, (ev.target as HTMLInputElement).checked)} />
@@ -261,6 +296,7 @@ export class YaacDatePlanEditor extends LitElement {
     const next = valid ? occurrences(e, new Date(), 3) : [];
     const hint = repeatHint(e);
     return html`<div class="form">
+      <h3>${f.index === null ? t("New event") : t("Edit event")}</h3>
       ${input("title", "text", t("Event title"), "title")}
       <label class="check"><input type="checkbox" .checked=${e.all_day} @change=${(ev: Event) => { this.form = { ...f, event: setAllDay(e, (ev.target as HTMLInputElement).checked) }; }} />${t("All day")}</label>
       ${input("date", "date", e.repeat === "none" ? t("Date") : t("First date"), "date")}
@@ -291,8 +327,8 @@ export class YaacDatePlanEditor extends LitElement {
             ${next.length ? html`<ol>${next.map((o) => html`<li>${whenLabel(o)}</li>`)}</ol>` : html`<div>${t("None: this event is over.")}</div>`}</div>`
         : nothing}
       <div class="actions">
-        <button type="button" @click=${() => (this.form = null)}>${t("Cancel")}</button>
-        <button type="button" class="primary" @click=${() => this.save()}>${f.index === null ? t("Add") : t("Save")}</button>
+        <button type="button" @click=${() => (this.form = null)}>${t("Cancel event")}</button>
+        <button type="button" class="primary" @click=${() => this.save()}>${f.index === null ? t("Add event") : t("Save event")}</button>
       </div>
     </div>`;
   }

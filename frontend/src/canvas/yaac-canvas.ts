@@ -30,6 +30,9 @@ import { fitMinScale } from "../model/mobile";
 import { canvasMenu, DoubleTap, LONG_PRESS_MS, moved, SNAP_MOUSE_PX, SNAP_TOUCH_PX, TouchTracker, type CanvasAction, type CanvasMenuItem, type Pt } from "../model/touch";
 import { portType } from "../model/wiring";
 
+/** Taps this soon after the next-block search opened are ignored. */
+const QA_GUARD_MS = 450;
+
 /** A finger (or the mouse) is down: long press and tap detection. */
 interface Press {
   id: number;
@@ -71,6 +74,8 @@ export class YaacCanvas extends LitElement {
   @state() private qaText = "";
   @state() private qaIndex = 0;
   private qaKey = "";
+  /** When the next-block search opened: a tap right after the insert (meant for something else) must not pick an entry. */
+  private qaAt = 0;
   @state() private forceEdit: { id: string; port: string; type: PortType; text: string; error: boolean } | null = null;
 
   private unsub?: () => void;
@@ -694,8 +699,9 @@ export class YaacCanvas extends LitElement {
     this.endPress();
     this.classList.remove("panning");
     this.editor?.pointerUp();
-    if (this.locked && !this.live && pr && e.type === "pointerup" && !this.readonly && (!pr.moved || pr.target.kind === "block")) this.lockedEdit(pr.target);
     if (pr?.touch && !pr.moved && e.type === "pointerup") this.showTip(pr);
+    // the info card of a tapped block has its own Edit button: no lock toast on top of it
+    if (this.locked && !this.live && pr && e.type === "pointerup" && !this.readonly && (!pr.moved || pr.target.kind === "block") && !this.tip) this.lockedEdit(pr.target);
   };
 
   /** A tap or drag on a wire, block or port while the edit lock is on: the panel says why nothing happens. */
@@ -1180,6 +1186,7 @@ export class YaacCanvas extends LitElement {
     const key = `${q.id}.${q.port}`;
     if (this.qaKey !== key) {
       this.qaKey = key;
+      this.qaAt = performance.now();
       this.qaText = "";
       this.qaIndex = 0;
       void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>(".quick-add input")?.focus());
@@ -1221,7 +1228,7 @@ export class YaacCanvas extends LitElement {
         }} /><button class="qa-close" title=${t("Close")} aria-label=${t("Close")} @pointerdown=${(ev: Event) => ev.preventDefault()} @click=${close}>✕</button></div>
       ${list.length
         ? list.map((e, i) => html`<div class="qa-item ${i === sel ? "sel" : ""}" @pointerdown=${(ev: Event) => ev.preventDefault()}
-              @click=${() => add(e)} @pointerenter=${() => (this.qaIndex = i)}>
+              @click=${() => performance.now() - this.qaAt > QA_GUARD_MS && add(e)} @pointerenter=${() => (this.qaIndex = i)}>
               <b style="background:${e.color}">${badge(e)}</b><span>${e.title}</span><small>${e.type}</small></div>`)
         : html`<div class="qa-none">${this.qaText.trim()
             ? t("No block matches “{text}” here", { text: this.qaText.trim() })

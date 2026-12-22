@@ -13,6 +13,7 @@ import {
   occurrences,
   parseEvents,
   repeatHint,
+  repeatLine,
   setAllDay,
   spanOf,
   starts,
@@ -145,5 +146,19 @@ describe("edit helpers", () => {
     const timed = setAllDay(ev({ all_day: true, from: "00:00", to: "00:00" }), false);
     expect([timed.all_day, timed.from, timed.to]).toEqual([false, "08:00", "09:00"]);
     expect(setAllDay(ev(), true).from).toBe("00:00");
+  });
+});
+
+describe("repeat line of a list row", () => {
+  it("names weekday, day, date and end", () => {
+    expect(repeatLine(ev())).toBe("");
+    expect(repeatLine(ev({ repeat: "daily" }))).toBe("Every day");
+    expect(repeatLine(ev({ date: "2026-12-29", repeat: "weekly", until: "2027-03-31" }))).toBe("Every Tuesday, until 31 Mar 2027");
+    expect(repeatLine(ev({ date: "2026-01-31", repeat: "monthly" }))).toBe("Every month on day 31");
+    expect(repeatLine(ev({ date: "2020-12-24", repeat: "yearly" }))).toBe("Every year on 24 Dec");
+    setLang("de");
+    expect(repeatLine(ev({ date: "2026-12-29", repeat: "weekly", until: "2027-03-31" }))).toBe("Jeden Dienstag, bis 31.03.2027");
+    expect(repeatLine(ev({ date: "2026-01-31", repeat: "monthly" }))).toBe("Jeden Monat am 31.");
+    expect(repeatLine(ev({ date: "2020-12-24", repeat: "yearly" }))).toBe("Jedes Jahr am 24.12.");
   });
 });

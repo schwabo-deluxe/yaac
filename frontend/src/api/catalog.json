@@ -1457,7 +1457,7 @@
   "color": "#4caf50",
   "retain": true,
   "doc": "A calendar entity: ``ACTIVE`` while an event whose title matches ``match`` runs (extended",
-  "title": "Calendar",
+  "title": "Calendar (Home Assistant)",
   "desc": "Reads a Home Assistant calendar (calendar.*): ACTIVE is true while an event runs whose title matches the filter, optionally extended by a lead and a follow-up time. Title and end go to CAL and CAL_END of HOUSE_MODE. Events can be added, changed and deleted in the block dialog; a local calendar is the recommended target.",
   "port_desc": {
    "ACTIVE": "An event matching the filter runs (including lead and follow-up time); invalid while the calendar is unavailable",
@@ -1475,7 +1475,7 @@
   },
   "i18n": {
    "de": {
-    "title": "Kalender",
+    "title": "Kalender (Home Assistant)",
     "desc": "Liest einen Home-Assistant-Kalender (calendar.*): ACTIVE ist wahr, solange ein Termin läuft, dessen Titel zum Filter passt, optional verlängert um Vor- und Nachlauf. Titel und Ende gehen an CAL und CAL_END von HOUSE_MODE. Termine lassen sich im Baustein-Dialog anlegen, ändern und löschen; empfohlen ist ein lokaler Kalender.",
     "port_desc": {
      "ACTIVE": "Ein zum Filter passender Termin läuft (inkl. Vor- und Nachlauf); ungültig, solange der Kalender nicht verfügbar ist",

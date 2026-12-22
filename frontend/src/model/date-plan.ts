@@ -283,6 +283,34 @@ export function repeatName(r: Repeat): string {
   }
 }
 
+/** "24.12." / "24 Dec" (day and month, no year). */
+function dayMonth(d: Date): string {
+  if (lang() === "de") return `${d.getDate()}.${d.getMonth() + 1}.`;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** "31.03.2027" / "31 Mar 2027". */
+function fullDate(d: Date): string {
+  if (lang() === "de") return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Repeat line of a list row: what repeats (weekday / day / date) and until when, e.g. "Every Tuesday, until 31 Mar 2027". */
+export function repeatLine(e: PlanEvent): string {
+  if (e.repeat === "none") return "";
+  const first = parseLocal(e.date);
+  let base = repeatName(e.repeat);
+  if (first) {
+    if (e.repeat === "weekly") {
+      const weekday = first.toLocaleDateString(lang() === "de" ? "de-DE" : "en-GB", { weekday: "long" });
+      base = t("Every {weekday}", { weekday });
+    } else if (e.repeat === "monthly") base = t("Every month on day {day}", { day: first.getDate() });
+    else if (e.repeat === "yearly") base = t("Every year on {date}", { date: dayMonth(first) });
+  }
+  const end = e.until ? parseLocal(e.until) : null;
+  return end ? `${base}, ${t("until {date}", { date: fullDate(end) })}` : base;
+}
+
 /** The line "Next: Thu 24 Dec, 00:00–03:00" (or "Running: ..." / "No upcoming event"); the title is shown next to it. */
 export function nextLine(model: ListModel): string {
   const r = model.next;

@@ -7,7 +7,7 @@ from typing import Any
 
 DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "CALENDAR": {
-        "title": "Calendar",
+        "title": "Calendar (Home Assistant)",
         "text": "Reads a Home Assistant calendar (calendar.*): ACTIVE is true while an event runs whose title matches the filter, optionally extended by a lead and a follow-up time. Title and end go to CAL and CAL_END of HOUSE_MODE. Events can be added, changed and deleted in the block dialog; a local calendar is the recommended target.",
         "ports": {
             "ACTIVE": "An event matching the filter runs (including lead and follow-up time); invalid while the calendar is unavailable",

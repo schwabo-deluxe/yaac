@@ -19,6 +19,7 @@ import {
   normalizeRect,
   NOTE,
   ports,
+  PIN_CLEAR,
   RASTER,
   wireOverlaps,
   routeNets,
@@ -1424,10 +1425,20 @@ export class Editor {
   }
 
   /** Rectangles of the blocks of the shown sheet and their texts (frames excluded): where a new block must not land. */
-  private takenRects(): Rect[] {
+  private takenRects(pins = false): Rect[] {
     return this.blocks
       .filter((b) => b.type !== FRAME)
-      .flatMap((b) => [blockRect(b, entryOf(this.model.catalog, b)), ...textRects(b, entryOf(this.model.catalog, b))])
+      .flatMap((b) => {
+        const entry = entryOf(this.model.catalog, b);
+        let body = blockRect(b, entry);
+        // the pin area belongs to the block: the input stub (with the constant chips) on the left, the output stub on the right
+        if (pins && entry) {
+          const left = Object.keys(entry.inputs).length ? PIN_CLEAR : 0;
+          const right = Object.keys(entry.outputs).length ? RASTER : 0;
+          body = { ...body, x: body.x - left, w: body.w + left + right };
+        }
+        return [body, ...textRects(b, entry)];
+      })
       .filter((r): r is Rect => !!r);
   }
 
@@ -1438,7 +1449,7 @@ export class Editor {
     const at = onRaster(block, w.x, w.y, this.model);
     // dropped onto other blocks: move to the nearest free spot (a block never lands on top of another)
     const size = blockSize(entryOf(this.model.catalog, block), block.params);
-    Object.assign(block, freeSpot(at, size, this.takenRects()));
+    Object.assign(block, freeSpot(at, size, this.takenRects(true)));
     this.placeOnSheet([block]);
     this.history.run(new AddBlocks([block]));
     this.selection.set([block.id]);
@@ -1457,7 +1468,7 @@ export class Editor {
     const entry = entryOf(this.model.catalog, block);
     const size = blockSize(entry, block.params);
     const start = onRaster(block, w.x - size.w / 2, w.y - size.h / 2, this.model);
-    const taken = this.takenRects();
+    const taken = this.takenRects(true);
     const tl = this.viewport.toWorld({ x: 0, y: 0 });
     const br = view ? this.viewport.toWorld({ x: view.width, y: view.height }) : null;
     const visible = br ? { x: tl.x + GRID, y: tl.y + GRID, w: br.x - tl.x - 2 * GRID, h: br.y - tl.y - 2 * GRID } : undefined;
