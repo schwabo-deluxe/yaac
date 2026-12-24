@@ -1391,3 +1391,11 @@ def test_window_cancel_keeps_the_last_blocked_reason() -> None:
     r2.set(st=True)
     room2.run(at(0, 9.0))
     assert r2.status()["state"] == "heat" and "blocked" not in r2.status()["step"]
+
+
+def test_empty_step_setpoint_is_not_invalid() -> None:
+    """SP_STEP only has a value during a radiator step test: its None must not mark the block."""
+    from custom_components.yaac.blocks.energy_thermal_id import ThermalId
+
+    assert "SP_STEP" in ThermalId.status_ignore
+    assert ThermalId.status_ignore <= set(ThermalId.outputs)

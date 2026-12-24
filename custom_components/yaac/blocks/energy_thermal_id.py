@@ -158,6 +158,8 @@ class ThermalId(Block):
         "SP_STEP": R,
     }
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("STATUS", "MODEL")}
+    #: only set during a radiator step test: empty is normal, not invalid
+    status_ignore: ClassVar[frozenset[str]] = frozenset({"SP_STEP"})
     params: ClassVar[dict[str, Any]] = {
         "refit_days": 7.0,
         "min_days": 7.0,
