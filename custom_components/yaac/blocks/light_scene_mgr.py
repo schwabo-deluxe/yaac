@@ -22,6 +22,7 @@ LANGS = ("en", "de")
 _WHY: dict[str, dict[str, str]] = {
     "en": {
         "idle": "No scene: nobody there",
+        "idle_unwired": "No scene active",
         "idle_away": "No automatic scene in this house mode",
         "bright": "Not switched on: bright enough",
         "auto_on": "Presence: scene {scene}",
@@ -46,6 +47,7 @@ _WHY: dict[str, dict[str, str]] = {
     },
     "de": {
         "idle": "Keine Szene: niemand da",
+        "idle_unwired": "Keine Szene aktiv",
         "idle_away": "Keine Automatikszene in diesem Hausmodus",
         "bright": "Nicht eingeschaltet: hell genug",
         "auto_on": "Präsenz: Szene {scene}",
@@ -416,8 +418,11 @@ class LightSceneMgr(SelectHost, Block):
         self._scene_now = res.scene
         self._manual_now = self.logic.manual
         tx = _WHY.get(str(self.p.get("lang", "en")), _WHY["en"])
-        why = tx.get(res.why, res.why).format(**{"scene": "", "lamp": "", **res.args})
-        self._dbg = {"res": res, "ev": ev, "en": ev.en}
+        # no PRES / MOT wired: "nobody there" is no measurement, neutral text, same code
+        wired = "PRES" in self.wired_inputs or "MOT" in self.wired_inputs
+        key = "idle_unwired" if res.why == "idle" and not wired else res.why
+        why = tx.get(key, key).format(**{"scene": "", "lamp": "", **res.args})
+        self._dbg = {"res": res, "ev": ev, "en": ev.en, "pres_wired": wired}
         if res.why == "rebased":
             self._events.append(
                 {"kind": "rebased", "scene": res.args.get("scene"), "lamp": res.args.get("lamp")}
@@ -467,6 +472,7 @@ class LightSceneMgr(SelectHost, Block):
             "auto": st.get("auto"),
             "present": bool(st.get("present")),
             "why": res.why,
+            "pres_wired": bool(d.get("pres_wired", True)),
             "args": dict(res.args),
             "learned": st.get("learned", {}),
             "time_adapt": st.get("time_adapt", {}),
@@ -493,5 +499,7 @@ class LightSceneMgr(SelectHost, Block):
     def debug_render(cls, state: dict[str, Any], lang: str) -> dict[str, Any]:
         tx = _WHY.get(lang, _WHY["en"])
         why = str(state.get("why") or "")
+        if why == "idle" and state.get("pres_wired") is False:
+            why = "idle_unwired"
         text = tx.get(why, why).format(**{"scene": "", "lamp": "", **(state.get("args") or {})})
         return {**state, "why_text": text}

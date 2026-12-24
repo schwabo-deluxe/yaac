@@ -8,9 +8,11 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Callable
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
+from ..blocks import leaf_names
 from ..blocks.base import COMMON_META, get_block_class
 from ..blocks.inout import _In
 from ..blocks.refs import RefIn, RefOut
@@ -240,18 +242,24 @@ def subject_index(mgr: Manager, rec: TraceRecorder | None = None) -> dict[str, A
 
 
 # -- neighbours -----------------------------------------------------------------------------
-def _ref(meta: PlanMeta, plan: str, bid: str, port: str) -> dict[str, str]:
+def _ref(meta: PlanMeta, plan: str, bid: str, port: str, lang: str = "") -> dict[str, str]:
     b = meta["blocks"].get(bid, {})
-    return {
+    ref = {
         "plan": plan,
         "block": bid,
         "port": port,
         "title": str(b.get("title") or bid),
         "type": str(b.get("type", "")),
     }
+    name = leaf_names.display_port_name(ref["type"], port, lang) if lang else None
+    if name:
+        ref["pname"] = name
+    return ref
 
 
-def neighbours(mgr: Manager, meta: PlanMeta | None, plan: str, bid: str) -> dict[str, Any]:
+def neighbours(
+    mgr: Manager, meta: PlanMeta | None, plan: str, bid: str, lang: str = ""
+) -> dict[str, Any]:
     """Blocks wired to ``bid`` (upstream per input, downstream per output), blocks linked over the
     central bus (``dir`` is what the listed block is: its ``source`` or ``target``) and the
     page references with the same name (the other side)."""
@@ -264,19 +272,32 @@ def neighbours(mgr: Manager, meta: PlanMeta | None, plan: str, bid: str) -> dict
         for port, info in bm["in"].items():
             ent: dict[str, Any] = {
                 "port": port,
-                "from": _ref(meta, plan, info["src"][0], info["src"][1]) if info["src"] else None,
+                "from": (
+                    _ref(meta, plan, info["src"][0], info["src"][1], lang) if info["src"] else None
+                ),
             }
+            pname = (
+                leaf_names.display_port_name(str(bm.get("type", "")), port, lang) if lang else None
+            )
+            if pname:
+                ent["pname"] = pname
             if not info["src"]:
                 ent["const"] = info.get("const")
             ins.append(ent)
         for port in bm["out"]:
             to = [
-                _ref(meta, plan, b, p)
+                _ref(meta, plan, b, p, lang)
                 for b, ob in meta["blocks"].items()
                 for p, info in ob["in"].items()
                 if info["src"] == [bid, port]
             ]
-            outs.append({"port": port, "to": to})
+            out_ent: dict[str, Any] = {"port": port, "to": to}
+            pname = (
+                leaf_names.display_port_name(str(bm.get("type", "")), port, lang) if lang else None
+            )
+            if pname:
+                out_ent["pname"] = pname
+            outs.append(out_ent)
     hub = mgr.central_hub
     title_of = hub._central_name
     for ckey, (domain, targets) in hub._configured_all().items():
@@ -314,6 +335,88 @@ def neighbours(mgr: Manager, meta: PlanMeta | None, plan: str, bid: str) -> dict
                     }
                 )
     return {"in": ins, "out": outs, "links": links, "refs": refs}
+
+
+# -- display names ------------------------------------------------------------------------------
+def annotate_block(
+    b: dict[str, Any],
+    lang: str,
+    type_of: Callable[[str, str], str | None] | None = None,
+) -> None:
+    """Add the display data of the ports to a block trace (in place).
+
+    Every track may get ``name`` (full name of the port), ``lname`` (name of the leaf of a DATA
+    port), ``unit`` / ``fmt`` (unit or special format known for it) and ``vmap`` (labels of its
+    text codes). Display only; a track without a name shows its raw name."""
+    typ = str(b.get("type") or "")
+    plan = str(b.get("plan") or "")
+    fields = (b.get("adapter") or {}).get("fields") or []
+    # the units of an adapter (``links`` of ``links.hand``): ``hand_links`` is the ``hand`` of it
+    units = sorted(
+        {str(f["port"]).split(".", 1)[0] for f in fields if "." in str(f.get("port"))},
+        key=len,
+        reverse=True,
+    )
+    for tr in [*b["ports"], *fields]:
+        _annotate_track(tr, typ, plan, lang, type_of, units)
+
+
+def _annotate_track(
+    tr: dict[str, Any],
+    typ: str,
+    plan: str,
+    lang: str,
+    type_of: Callable[[str, str], str | None] | None,
+    units: list[str] | None = None,
+) -> None:
+    port, path = str(tr.get("port") or ""), tr.get("path")
+    # an input shows the rows of the driving output: its leaves are named by this block's port
+    # first, then by the block that drives it
+    owners = [(typ, port)]
+    src = tr.get("source")
+    if src and type_of is not None:
+        st = type_of(str(src.get("plan") or plan), str(src.get("block") or ""))
+        if st:
+            owners.append((st, str(src.get("port") or "")))
+    name = leaf_names.display_port_name(typ, port, lang)
+    if name:
+        tr["name"] = name
+    if not tr.get("unit") and not path and tr.get("dir") == "in":
+        cls = get_block_class(typ)
+        unit = _unit(cls, {}, port) if cls is not None else None
+        if unit:
+            tr["unit"] = unit
+    fmt: str | None = None
+    for ot, op in owners:
+        lpath = str(path) if path else ""
+        if path:
+            if "lname" not in tr:
+                ln = leaf_names.leaf_name(ot, op, lpath, lang)
+                if ln is None:
+                    # ``hand_links`` of a unit ``links``: the name of ``hand`` (view adds the unit)
+                    for u in units or []:
+                        tail = f"_{u}"
+                        if lpath.endswith(tail) and len(lpath) > len(tail):
+                            base = lpath[: -len(tail)]
+                            ln = leaf_names.leaf_name(ot, op, base, lang)
+                            if ln:
+                                tr["lunit"] = u
+                                lpath = base
+                                break
+                if ln:
+                    tr["lname"] = ln
+            fmt = fmt or leaf_names.leaf_format(ot, op, lpath)
+        else:
+            fmt = fmt or leaf_names.port_format(ot, op)
+        if "vmap" not in tr:
+            vm = leaf_names.value_labels(ot, op, (lpath if path else None), lang)
+            if vm:
+                tr["vmap"] = vm
+    if fmt:
+        if fmt in leaf_names.SPECIAL_FORMATS:
+            tr["fmt"] = fmt
+        elif not tr.get("unit"):
+            tr["unit"] = fmt
 
 
 # -- adapters -----------------------------------------------------------------------------------
@@ -355,6 +458,37 @@ def _adapter_view(
     if cls is not None:
         adapter["state"]["v"] = [cls.debug_render(s, lang) for s in adapter["state"]["v"]]
     adapter["current"] = current_adapter(mgr, plan, bid, lang)
+
+
+def _attach_sources(b: dict[str, Any], sources: dict[str, Any]) -> None:
+    """The tracks that hold the owner of a lamp (``plan/block:scene``) or a text with it get the
+    titles of the claiming blocks, so the view shows names instead of ids."""
+    for tr in [*b["ports"], *b["adapter"]["fields"]]:
+        port, path = tr.get("port"), tr.get("path")
+        if (
+            (not path and port in ("owner", "OWNER", "WHY"))
+            or (port == "STATUS" and path == "owner")
+            or (port == "LEARN" and path == "src")
+        ):
+            tr["sources"] = sources
+
+
+def _claim_sources(mgr: Manager, plan: str, nb: dict[str, Any]) -> dict[str, Any]:
+    """Titles (and scene names) of the blocks that claim a lamp: the owner ``plan/block:scene``
+    of a lamp is shown by them instead of the ids."""
+    out: dict[str, Any] = {}
+    for link in nb.get("links", []):
+        if link.get("dir") != "source":
+            continue
+        entry: dict[str, Any] = {"title": link.get("title") or link["block"]}
+        cur = current_adapter(mgr, link["plan"], link["block"])
+        scenes = (cur or {}).get("scenes")
+        if isinstance(scenes, dict):
+            entry["scenes"] = {
+                str(k): str(v.get("name", "")) for k, v in scenes.items() if isinstance(v, dict)
+            }
+        out[f"{link['plan']}/{link['block']}"] = entry
+    return out
 
 
 # -- payloads ---------------------------------------------------------------------------------
@@ -427,9 +561,13 @@ def build_payload(
         res = rec.query({"plan": plan, "block": bid}, start, end, ports)
         b = res["block"]
         meta = rec.plan_meta(plan) or rec._last_meta(plan)
-        b["neighbours"] = neighbours(mgr, meta, plan, bid)
+        b["neighbours"] = neighbours(mgr, meta, plan, bid, lang)
         if b["adapter"] is not None:
             _adapter_view(mgr, rec, plan, bid, b["adapter"], lang)
+            b["adapter"]["sources"] = _claim_sources(mgr, plan, b["neighbours"])
+        annotate_block(b, lang, lambda p, x: (rec.block_meta(p, x) or {}).get("type"))
+        if b["adapter"] is not None and b["adapter"].get("sources"):
+            _attach_sources(b, b["adapter"]["sources"])
         blocks.append(b)
         events = _merge_events(events, res["events"])
     return {

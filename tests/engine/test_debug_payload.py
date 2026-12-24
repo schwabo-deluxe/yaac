@@ -42,7 +42,8 @@ def test_block_payload_has_source_rows_const_and_neighbours() -> None:
     assert ports["p/n#IN"]["source"] == {"plan": "p", "block": "b", "port": "OUT"}
     assert ports["p/n#IN"]["v"][-1] == 0 and ports["p/n#IN"]["dir"] == "in"
     assert b["neighbours"]["in"][0]["from"] == {
-        "plan": "p", "block": "b", "port": "OUT", "title": "b", "type": "IN_BOOL"
+        "plan": "p", "block": "b", "port": "OUT", "title": "b", "type": "IN_BOOL",
+        "pname": "Output",
     }  # fmt: skip
     assert b["neighbours"]["out"][0]["to"][0]["block"] == "o"
     assert b["status"]["v"][0] == "ok" and b["sheet"] is None and b["plan_name"] == "P"

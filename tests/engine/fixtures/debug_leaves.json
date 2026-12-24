@@ -1,0 +1,447 @@
+{
+ "BLINDS": {
+  "leaves": [
+   "cfg.elev_min",
+   "cfg.facade_az",
+   "cfg.heat_gain",
+   "cfg.ice_hold",
+   "cfg.pos_frost",
+   "cfg.pos_shade",
+   "cfg.slat_deg_closed",
+   "cfg.slat_deg_open",
+   "cfg.slat_ratio",
+   "cfg.sun_light_min",
+   "cfg.sun_min",
+   "cfg.sunlit_min",
+   "cfg.t_heat_min",
+   "cfg.t_heating_min",
+   "cfg.t_ice_min",
+   "cfg.t_max_min",
+   "cfg.t_off_min",
+   "cfg.t_on_min",
+   "cfg.t_room_min",
+   "cfg.t_tilt_min",
+   "cfg.t_wind_fail_min",
+   "cfg.t_wind_min",
+   "cfg.t_wind_on_min",
+   "cfg.t_wind_presence_min",
+   "cfg.tilt_deg",
+   "cfg.tilt_heat",
+   "cfg.tilt_light",
+   "cfg.tilt_margin",
+   "cfg.tilt_max",
+   "cfg.tilt_min",
+   "cfg.tilt_shade",
+   "cfg.tilt_step",
+   "cfg.tilt_track",
+   "cfg.wind_max_absent",
+   "cfg.wind_max_present",
+   "cfg.wind_pos",
+   "cfg.wind_present_by",
+   "env.ankunft",
+   "env.anyone",
+   "env.az",
+   "env.day",
+   "env.door",
+   "env.elev",
+   "env.gust",
+   "env.heating",
+   "env.home",
+   "env.pos_links",
+   "env.pos_rechts",
+   "env.presence",
+   "env.sun",
+   "env.t_max",
+   "env.t_room",
+   "env.wind_ok",
+   "facade.facade_az",
+   "facade.ovh_depth",
+   "facade.ovh_height",
+   "facade.wall_l_depth",
+   "facade.wall_l_height",
+   "facade.wall_r_depth",
+   "facade.wall_r_height",
+   "facade.wall_r_x",
+   "status.ask_auto",
+   "status.ask_auto_links",
+   "status.ask_auto_rechts",
+   "status.cinema",
+   "status.cinema_links",
+   "status.cinema_rechts",
+   "status.dark",
+   "status.down",
+   "status.frost",
+   "status.hand",
+   "status.hand_links",
+   "status.hand_rechts",
+   "status.ice",
+   "status.lit_links",
+   "status.lit_rechts",
+   "status.open",
+   "status.pos_links",
+   "status.pos_rechts",
+   "status.privacy",
+   "status.privacy_hand",
+   "status.privacy_hand_links",
+   "status.privacy_hand_rechts",
+   "status.privacy_links",
+   "status.privacy_rechts",
+   "status.rain",
+   "status.shade",
+   "status.shade_links",
+   "status.shade_rechts",
+   "status.tilt_links",
+   "status.tilt_rechts",
+   "status.tilted",
+   "status.tilted_links",
+   "status.tilted_rechts",
+   "status.why_links",
+   "status.why_rechts",
+   "status.wind",
+   "status.wind_links",
+   "status.wind_rechts"
+  ],
+  "text": [
+   "cfg.wind_present_by",
+   "links.hand",
+   "links.layer",
+   "links.privacy",
+   "links.protect",
+   "links.shade",
+   "profile",
+   "rechts.hand",
+   "rechts.layer",
+   "rechts.privacy",
+   "rechts.protect",
+   "rechts.shade",
+   "status.why_links",
+   "status.why_rechts",
+   "why"
+  ]
+ },
+ "LAMP": {
+  "leaves": [
+   "LEARN.lamp",
+   "LEARN.level.bri",
+   "LEARN.level.rgb.0",
+   "LEARN.level.rgb.1",
+   "LEARN.level.rgb.2",
+   "LEARN.rebase.bri",
+   "LEARN.rebase.col",
+   "LEARN.scene",
+   "LEARN.source",
+   "LEARN.src",
+   "LEARN.ts",
+   "OUT.brightness_pct",
+   "OUT.rgb_color.0",
+   "OUT.rgb_color.1",
+   "OUT.rgb_color.2",
+   "STATE.bri",
+   "STATE.mode",
+   "STATE.on",
+   "STATE.rgb.0",
+   "STATE.rgb.1",
+   "STATE.rgb.2",
+   "STATUS.active",
+   "STATUS.base.bri",
+   "STATUS.base.rgb.0",
+   "STATUS.base.rgb.1",
+   "STATUS.base.rgb.2",
+   "STATUS.claims",
+   "STATUS.fading",
+   "STATUS.hand",
+   "STATUS.lock",
+   "STATUS.owned",
+   "STATUS.owner",
+   "STATUS.prio"
+  ],
+  "text": [
+   "LEARN.lamp",
+   "LEARN.source",
+   "LEARN.src",
+   "OWNER",
+   "STATE.mode",
+   "STATUS.owner",
+   "WHY",
+   "_central.#hash",
+   "act_col",
+   "cmd_col",
+   "hand",
+   "lock",
+   "owner"
+  ]
+ },
+ "LIGHT_SCENE_MGR": {
+  "leaves": [
+   "LEARN.commit",
+   "LEARN.fresh",
+   "LEARN.lamp",
+   "LEARN.level.bri",
+   "LEARN.level.hs.0",
+   "LEARN.level.hs.1",
+   "LEARN.level.rgb.0",
+   "LEARN.level.rgb.1",
+   "LEARN.level.rgb.2",
+   "LEARN.rebase.bri",
+   "LEARN.rebase.col",
+   "LEARN.scene",
+   "LEARN.source",
+   "LEARN.src",
+   "LEARN.ts",
+   "STATUS.claims",
+   "STATUS.learn",
+   "STATUS.present",
+   "STATUS.sunset"
+  ],
+  "text": [
+   "LEARN.lamp",
+   "LEARN.source",
+   "LEARN.src",
+   "STATUS.sunset",
+   "WHY",
+   "auto",
+   "en",
+   "house",
+   "present"
+  ]
+ },
+ "HAND_OVERRIDE": {
+  "leaves": [],
+  "text": [
+   "frozen",
+   "hand",
+   "phase"
+  ]
+ },
+ "SETPOINT_MODE": {
+  "leaves": [
+   "STATUS.base",
+   "STATUS.clamped",
+   "STATUS.cooling",
+   "STATUS.house_class",
+   "STATUS.house_known",
+   "STATUS.house_mode",
+   "STATUS.house_stale",
+   "STATUS.layer",
+   "STATUS.ofs",
+   "STATUS.ofs_c",
+   "STATUS.os",
+   "STATUS.preset",
+   "STATUS.raw",
+   "STATUS.reduction",
+   "STATUS.where"
+  ],
+  "text": [
+   "MODE",
+   "OS",
+   "STATUS.house_class",
+   "STATUS.house_mode",
+   "STATUS.layer",
+   "STATUS.os",
+   "STATUS.preset",
+   "STATUS.where",
+   "WHY",
+   "_central.#hash"
+  ]
+ },
+ "HOUSE_MODE": {
+  "leaves": [
+   "HOUSE.class",
+   "HOUSE.flags.away",
+   "HOUSE.flags.guests",
+   "HOUSE.flags.present",
+   "HOUSE.flags.sleep",
+   "HOUSE.flags.vacation",
+   "HOUSE.hvac.cool",
+   "HOUSE.hvac.heat",
+   "HOUSE.hvac.manual",
+   "HOUSE.hvac.mode",
+   "HOUSE.hvac.t_avg",
+   "HOUSE.mode",
+   "HOUSE.seq",
+   "HOUSE.since",
+   "HOUSE.source",
+   "HOUSE.until",
+   "HVAC.cool",
+   "HVAC.heat",
+   "HVAC.manual",
+   "HVAC.mode",
+   "HVAC.t_avg"
+  ],
+  "text": [
+   "AUTO_MODE",
+   "CAL",
+   "CLASS",
+   "HOUSE.class",
+   "HOUSE.mode",
+   "HOUSE.source",
+   "MODE",
+   "SET",
+   "SOURCE",
+   "WHY"
+  ]
+ },
+ "CENTRAL_HEAT": {
+  "leaves": [
+   "STATUS.eco",
+   "STATUS.fault",
+   "STATUS.force",
+   "STATUS.hand",
+   "STATUS.n",
+   "STATUS.offline",
+   "STATUS.ofs",
+   "STATUS.on",
+   "STATUS.protect",
+   "STATUS.sp_max",
+   "STATUS.sp_min"
+  ],
+  "text": [
+   "FORCE",
+   "STATUS.force",
+   "WHY",
+   "_targets.#hash"
+  ]
+ },
+ "HVAC_MODE": {
+  "leaves": [
+   "HVAC.cool",
+   "HVAC.heat",
+   "HVAC.manual",
+   "HVAC.mode",
+   "HVAC.t_avg"
+  ],
+  "text": [
+   "WHY"
+  ]
+ },
+ "THERMAL_ID": {
+  "leaves": [],
+  "text": [
+   "MODEL.#hash",
+   "STATUS.#hash"
+  ]
+ },
+ "PID": {
+  "leaves": [],
+  "text": []
+ },
+ "ASK": {
+  "leaves": [],
+  "text": [
+   "ANSWER",
+   "MSG"
+  ]
+ },
+ "SHADE_LEARN": {
+  "leaves": [
+   "TABLE.az_offset",
+   "TABLE.az_step",
+   "TABLE.elev_max",
+   "TABLE.elev_step",
+   "TABLE.fields.0,11.cnt",
+   "TABLE.fields.0,11.ofs",
+   "TABLE.fields.1,10.cnt",
+   "TABLE.fields.1,10.ofs",
+   "TABLE.fields.1,9.cnt",
+   "TABLE.fields.1,9.ofs",
+   "TABLE.max_ofs",
+   "TABLE.n_az",
+   "TABLE.n_elev",
+   "TABLE.step"
+  ],
+  "text": [
+   "FIELD",
+   "INFO",
+   "QUESTION",
+   "STATUS"
+  ]
+ },
+ "SETPOINT_LEARN": {
+  "leaves": [],
+  "text": [
+   "CURVE_COOL",
+   "CURVE_HEAT",
+   "INFO",
+   "QUESTION"
+  ]
+ },
+ "FACADE": {
+  "leaves": [
+   "FACADE.facade_az",
+   "OUT.facade_az",
+   "OUT.ovh_depth",
+   "OUT.ovh_height",
+   "OUT.wall_l_depth",
+   "OUT.wall_l_height",
+   "OUT.wall_r_depth",
+   "OUT.wall_r_height",
+   "OUT.wall_r_x"
+  ],
+  "text": []
+ },
+ "COVER_STATE": {
+  "leaves": [],
+  "text": [
+   "OUT"
+  ]
+ },
+ "ROOM_RAISE": {
+  "leaves": [],
+  "text": [
+   "WHY"
+  ]
+ },
+ "DIST_MODE": {
+  "leaves": [],
+  "text": [
+   "MODE",
+   "STATUS",
+   "WHY"
+  ]
+ },
+ "CALENDAR": {
+  "leaves": [],
+  "text": [
+   "STATUS",
+   "TITLE",
+   "WHY"
+  ]
+ },
+ "DATE_PLAN": {
+  "leaves": [],
+  "text": [
+   "TITLE"
+  ]
+ },
+ "SUN": {
+  "leaves": [],
+  "text": []
+ },
+ "FORECAST": {
+  "leaves": [],
+  "text": [
+   "SERIES.#hash"
+  ]
+ },
+ "TOF": {
+  "leaves": [],
+  "text": []
+ },
+ "HYST": {
+  "leaves": [],
+  "text": []
+ },
+ "IN_LIGHT": {
+  "leaves": [
+   "OUT.bri",
+   "OUT.mode",
+   "OUT.on",
+   "OUT.rgb.0",
+   "OUT.rgb.1",
+   "OUT.rgb.2"
+  ],
+  "text": [
+   "OUT.mode"
+  ]
+ }
+}
