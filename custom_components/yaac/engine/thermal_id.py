@@ -28,7 +28,29 @@ from .thermal import Building, HeatPump, cop, flow_temp, simulate
 
 GAINS = ("k_s", "k_h", "k_0")
 #: with an internal heat gain column (``IdData.gain``) the gains are these (``k_g``: K per kW)
-GAINS_G = (*GAINS, "k_g")
+GAINS_G = (*GAINS, "k_g", "k_gf")
+#: fast internal-gain term: direct temperature offset ``k_gf`` (K per kW) through its own lag
+#: ``tau_gain`` (h, small grid; the gain of a PC reaches the room sensor within about an hour)
+GAIN_LAG_GRID = (0.5, 1.0, 1.5, 2.0)
+GAIN_LAG_DEFAULT = 1.0
+#: the fast gain state at a window start is warmed up over this many hours of earlier gain
+GAIN_WARM_H = 8.0
+#: the slow gain term ``k_g`` is kept only when fixing it at 0 raises the SSE by more than 2 %
+K_G_KEEP_RATIO = 1.02
+#: ``k_gf`` counts as clearly positive (step fit correction) from this value (K/kW) and when it is
+#: at least twice its standard error (when known)
+FAST_GAIN_CLEAR = 0.1
+#: window openings and similar fast falls are masked (only with a gain column): a fall of at least
+#: ``FALL_K`` within ``FALL_WINDOW_H`` that no gain drop of ``FALL_GAIN_DROP_W`` within the last
+#: ``FALL_EXPLAIN_H`` explains; masked from ``FALL_BEFORE_H`` before to ``FALL_AFTER_H`` after it
+FALL_K = 0.5
+FALL_WINDOW_H = 1.0
+FALL_GAIN_DROP_W = 100.0
+FALL_EXPLAIN_H = 2.5
+FALL_BEFORE_H = 1.0
+FALL_AFTER_H = 3.0
+#: a fitted tau within this share of the grid end counts as at the edge (never accepted)
+TAU_EDGE_TOL = 0.01
 #: default grid: tau 24 log-spaced values in 10..1000 h (flats between heated neighbours reach
 #: several hundred hours), floor lag in hours
 TAU_GRID = tuple(10.0 * 100.0 ** (i / 23) for i in range(24))
@@ -104,6 +126,25 @@ class IdData:
             if uk is not None:
                 uf = uk + (uf - uk) * af
         return uf
+
+    def gf0(self, s: int, tau_gain: float) -> float:
+        """State (kW) of the gain lag at index ``s``: the lag run over the earlier gain
+        (``GAIN_WARM_H``, gaps hold the last value)."""
+        gain = self.gain
+        assert gain is not None
+        g_s = gain[s]
+        assert g_s is not None
+        warm = int(round(GAIN_WARM_H / self.step_h))
+        if s == 0 or warm <= 0:
+            return g_s / 1000.0
+        ag = math.exp(-self.step_h / tau_gain)
+        first = max(s - warm, 0)
+        x = next((v for v in gain[first:s] if v is not None), g_s) / 1000.0
+        for k in range(first, s):
+            gk = gain[k]
+            if gk is not None:
+                x = gk / 1000.0 + (x - gk / 1000.0) * ag
+        return x
 
     def valid(self) -> list[bool]:
         ex = self.exclude
@@ -232,6 +273,51 @@ def heat_input(
     raise ValueError(f"unknown heat kind {kind!r}")
 
 
+def fast_gain_clear(k_gf: float | None, stderr: float | None = None) -> bool:
+    """``k_gf`` is clearly positive: at least ``FAST_GAIN_CLEAR`` K/kW and, when the standard error
+    is known, at least twice that."""
+    if k_gf is None or k_gf < FAST_GAIN_CLEAR:
+        return False
+    return stderr is None or k_gf >= 2.0 * stderr
+
+
+def fall_mask(temp: Series, gain: Series, step_h: float) -> tuple[list[bool], int]:
+    """Mask of fast temperature falls that the internal gain does not explain (window openings...)
+    and the number of falls found.
+
+    A fall: the temperature is at least ``FALL_K`` below a value within the last ``FALL_WINDOW_H``
+    and the gain did not drop by ``FALL_GAIN_DROP_W`` or more within the last ``FALL_EXPLAIN_H``
+    (the PC being switched off explains a fall). The mask runs from ``FALL_BEFORE_H`` before to
+    ``FALL_AFTER_H`` after the point where the fall is seen. Slow cooling and rises never match.
+    Steps without a temperature or gain value are skipped.
+    """
+    n = len(temp)
+    n1 = max(int(round(FALL_WINDOW_H / step_h)), 1)
+    n2 = max(int(round(FALL_EXPLAIN_H / step_h)), 1)
+    nb = int(round(FALL_BEFORE_H / step_h))
+    na = int(round(FALL_AFTER_H / step_h))
+    mask = [False] * n
+    events = 0
+    last = -(10**9)
+    for k in range(n1, n):
+        t = temp[k]
+        g = gain[k]
+        if t is None or g is None:
+            continue
+        top = max((v for v in temp[k - n1 : k] if v is not None), default=None)
+        if top is None or top - t < FALL_K:
+            continue
+        drop = max((v for v in gain[max(k - n2, 0) : k + 1] if v is not None), default=g) - g
+        if drop >= FALL_GAIN_DROP_W:
+            continue
+        if k - last > nb + na:
+            events += 1
+        last = k
+        for j in range(max(k - nb, 0), min(k + na + 1, n)):
+            mask[j] = True
+    return mask, events
+
+
 def windows(valid: Sequence[bool], min_len: int = 48, window: int = 72) -> list[tuple[int, int]]:
     """Continuous valid runs of at least ``min_len`` samples, cut into ``window`` pieces.
 
@@ -302,20 +388,33 @@ def _inverse(a: list[list[float]]) -> list[list[float]] | None:
 
 
 def _gram(
-    data: IdData, wins: Sequence[tuple[int, int]], tau: float, tau_floor: float
+    data: IdData,
+    wins: Sequence[tuple[int, int]],
+    tau: float,
+    tau_floor: float,
+    tau_gain: float | None = None,
 ) -> tuple[list[list[float]], int]:
-    """Gram matrix of z = [X_s, X_h, X_0, (X_g,) T - F] over all windows, and the row count."""
+    """Gram matrix of z = [X_s, X_h, X_0, (X_g, (X_gf,)) T - F] over all windows, and the row count.
+
+    ``X_gf`` (only with a gain column and ``tau_gain``) is the fast gain term: the gain through its
+    own lag ``tau_gain`` minus the part of its start state that the slow model carries along (the
+    slow state starts at the measured temperature minus the fast part), so it is linear in
+    ``k_gf``.
+    """
     a = math.exp(-data.step_h / tau)
     b = 1.0 - a
     af = math.exp(-data.step_h / tau_floor) if tau_floor > 0 else 0.0
     gain = data.gain
-    m = 5 if gain is not None else 4
+    fast = gain is not None and tau_gain is not None
+    ag = math.exp(-data.step_h / tau_gain) if fast and tau_gain else 0.0
+    m = 6 if fast else (5 if gain is not None else 4)
     g = [[0.0] * m for _ in range(m)]
     rows = 0
     temp, t_out, sun, u = data.temp, data.t_out, data.sun, data.u
     for s, e in wins:
         f = temp[s]
         xs = xh = x0 = xg = 0.0
+        xf = dd = data.gf0(s, tau_gain) if fast and tau_gain else 0.0
         uf = data.uf0(s, tau_floor)
         assert f is not None
         for k in range(s, e - 1):
@@ -328,7 +427,12 @@ def _gram(
             y = temp[k + 1] - f  # type: ignore[operator]
             if gain is not None:
                 xg = a * xg + b * gain[k] / 1000.0  # type: ignore[operator]
-                z = (xs, xh, x0, xg, y)
+                if fast:
+                    xf = ag * xf + (1.0 - ag) * gain[k] / 1000.0  # type: ignore[operator]
+                    dd *= a
+                    z = (xs, xh, x0, xg, xf - dd, y)
+                else:
+                    z = (xs, xh, x0, xg, y)
             else:
                 z = (xs, xh, x0, y)
             for i in range(m):
@@ -405,6 +509,7 @@ class _Candidate:
     tau_floor: float
     gains: _Gains
     rows: int
+    tau_gain: float | None = None
 
 
 def _golden(cost: Callable[[float], float], lo: float, hi: float, iters: int) -> None:
@@ -429,6 +534,7 @@ def _refine_floor(
     fixed: Mapping[str, float],
     floors: Sequence[float],
     best: _Candidate,
+    tg: float | None = None,
 ) -> list[_Candidate]:
     """Polish the floor lag between the neighbours of the best grid point (golden section on
     the floor lag at the best tau), then tau again in a narrow band around its value."""
@@ -439,8 +545,8 @@ def _refine_floor(
     out: list[_Candidate] = []
 
     def evaluate(tau: float, tf: float) -> float:
-        g, rows = _gram(data, wins, tau, tf)
-        c = _Candidate(tau, tf, _solve_gains(g, fixed), rows)
+        g, rows = _gram(data, wins, tau, tf, tg)
+        c = _Candidate(tau, tf, _solve_gains(g, fixed), rows, tg)
         out.append(c)
         return c.gains.sse
 
@@ -464,15 +570,48 @@ def _fit_tau(
     floors: Sequence[float],
     refine_floor: bool = False,
 ) -> tuple[_Candidate | None, list[_Candidate]]:
+    """``_fit_tau1`` and, with a gain column, the lag of the fast gain term: searched at the best
+    (tau, floor lag) of a first pass with ``GAIN_LAG_DEFAULT``; when another value of
+    ``GAIN_LAG_GRID`` is better, the tau line is searched again at the best floor lag with it."""
+    if data.gain is None:
+        return _fit_tau1(data, wins, fixed, taus, floors, refine_floor)
+    top, allc = _fit_tau1(data, wins, fixed, taus, floors, refine_floor, GAIN_LAG_DEFAULT)
+    if top is None:
+        return None, []
+    best = top
+    for tg in GAIN_LAG_GRID:
+        if tg == GAIN_LAG_DEFAULT:
+            continue
+        g, rows = _gram(data, wins, top.tau, top.tau_floor, tg)
+        c = _Candidate(top.tau, top.tau_floor, _solve_gains(g, fixed), rows, tg)
+        allc.append(c)
+        if c.gains.sse < best.gains.sse:
+            best = c
+    if best is not top:
+        _, more = _fit_tau1(data, wins, fixed, taus, (top.tau_floor,), False, best.tau_gain)
+        allc += more
+    return min(allc, key=lambda c: c.gains.sse), allc
+
+
+def _fit_tau1(
+    data: IdData,
+    wins: Sequence[tuple[int, int]],
+    fixed: Mapping[str, float],
+    taus: Sequence[float],
+    floors: Sequence[float],
+    refine_floor: bool = False,
+    tg: float | None = None,
+) -> tuple[_Candidate | None, list[_Candidate]]:
     """Grid over (tau, tau_floor), golden-section refinement of tau at the best floor lag
-    (``refine_floor``: and of the floor lag between its grid neighbours)."""
+    (``refine_floor``: and of the floor lag between its grid neighbours); ``tg`` the lag of the
+    fast gain term (only with a gain column)."""
     grid: list[_Candidate] = []
     for tf in floors:
         for tau in taus:
-            g, rows = _gram(data, wins, tau, tf)
+            g, rows = _gram(data, wins, tau, tf, tg)
             if rows == 0:
                 return None, []
-            grid.append(_Candidate(tau, tf, _solve_gains(g, fixed), rows))
+            grid.append(_Candidate(tau, tf, _solve_gains(g, fixed), rows, tg))
     best = min(grid, key=lambda c: c.gains.sse)
     same = sorted((c for c in grid if c.tau_floor == best.tau_floor), key=lambda c: c.tau)
     i = same.index(best)
@@ -481,8 +620,8 @@ def _fit_tau(
     refined: list[_Candidate] = []
 
     def cost(lt: float) -> float:
-        g, rows = _gram(data, wins, math.exp(lt), best.tau_floor)
-        c = _Candidate(math.exp(lt), best.tau_floor, _solve_gains(g, fixed), rows)
+        g, rows = _gram(data, wins, math.exp(lt), best.tau_floor, tg)
+        c = _Candidate(math.exp(lt), best.tau_floor, _solve_gains(g, fixed), rows, tg)
         refined.append(c)
         return c.gains.sse
 
@@ -502,33 +641,51 @@ def _fit_tau(
     allc = grid + refined
     top = min(allc, key=lambda c: c.gains.sse)
     if refine_floor and top.tau_floor > 0 and len(floors) > 1:
-        allc += _refine_floor(data, wins, fixed, floors, top)
+        allc += _refine_floor(data, wins, fixed, floors, top, tg)
         top = min(allc, key=lambda c: c.gains.sse)
     return top, allc
 
 
 def _sim_windows(
-    b: Building, data: IdData, wins: Sequence[tuple[int, int]]
+    b: Building,
+    data: IdData,
+    wins: Sequence[tuple[int, int]],
+    hold_gain: bool = False,
 ) -> list[tuple[int, list[float]]]:
-    """Simulated temperature per window from the measured start value."""
+    """Simulated temperature per window from the measured start value.
+
+    With ``hold_gain`` the gain stays at its value at the window start over the whole window (a
+    planner does not know the future gain); the fast gain state at the start always comes from the
+    recorded gain.
+    """
     out = []
+    fast = b.k_gf > 0 and b.tau_gain_h > 0 and data.gain is not None
     for s, e in wins:
         t0 = data.temp[s]
         assert t0 is not None
+        gain_kw = None
+        if data.gain is not None:
+            gain_kw = [float(v) / 1000.0 for v in data.gain[s : e - 1]]  # type: ignore[arg-type]
+            if hold_gain and gain_kw:
+                gain_kw = [gain_kw[0]] * len(gain_kw)
+        x0 = data.gf0(s, b.tau_gain_h) if fast else 0.0
         sim = simulate(
             b,
-            t0,
+            t0 - b.k_gf * x0 if fast else t0,
             [float(v) for v in data.t_out[s : e - 1]],  # type: ignore[arg-type]
             [float(v) for v in data.sun[s : e - 1]],  # type: ignore[arg-type]
             [float(v) for v in data.u[s : e - 1]],  # type: ignore[arg-type]
             data.step_h,
             u_f0=data.uf0(s, b.tau_floor_h),
-            gain_kw=(
-                [float(v) / 1000.0 for v in data.gain[s : e - 1]]  # type: ignore[arg-type]
-                if data.gain is not None
-                else None
-            ),
+            gain_kw=gain_kw,
         )
+        if fast and gain_kw is not None:
+            ag = math.exp(-data.step_h / b.tau_gain_h)
+            x = x0
+            sim[0] += b.k_gf * x
+            for i, g in enumerate(gain_kw):
+                x = ag * x + (1.0 - ag) * g
+                sim[i + 1] += b.k_gf * x
         out.append((s, sim))
     return out
 
@@ -645,7 +802,7 @@ class FitResult:
         """Good enough for the optimiser: at EVERY validation horizon the RMSE beats persistence
         (``ACCEPT_VS_PERSISTENCE``) and stays under ``accept_limit(h)``."""
         v = self.validation
-        if self.building is None:
+        if self.building is None or self.fit.get("tau_edge"):
             return False
         hs = v.get("horizons") or ([24.0] if "rmse24" in v else [])
         if not hs:
@@ -694,9 +851,16 @@ def _fit_core(
         # the floor lag must earn its place: RMSE at least 10 % better than M1
         if m2 is not None and m2.gains.sse <= 0.81 * best.gains.sse:
             best = m2
+    if data.gain is not None and best.gains.theta.get("k_g", 0.0) > 0:
+        # the slow gain term must earn its place next to the fast one
+        g, _ = _gram(data, wins, best.tau, best.tau_floor, best.tau_gain)
+        g0 = _solve_gains(g, {**fixed, "k_g": 0.0})
+        if g0.sse <= K_G_KEEP_RATIO * best.gains.sse:
+            best = replace(best, gains=g0)
     th = best.gains.theta
     if th.get("k_h", 0.0) <= 0:
         return None, best, allc
+    k_gf = th.get("k_gf", 0.0)
     b = Building(
         tau_h=best.tau,
         k_h=th["k_h"],
@@ -705,6 +869,8 @@ def _fit_core(
         q_nom_w=q_nom_w,
         tau_floor_h=best.tau_floor,
         k_g=th.get("k_g", 0.0),
+        k_gf=k_gf,
+        tau_gain_h=(best.tau_gain or 0.0) if k_gf > 0 else 0.0,
     )
     return b, best, allc
 
@@ -740,7 +906,10 @@ def validate(
 
     For every horizon in ``horizons_h``: ``rmse_<h>``, ``persistence_<h>`` ("temperature stays"),
     ``bias_<h>``, ``n_<h>`` of predictions started every ``stride_h`` inside the held-out block
-    (a window needs only ``h + 1`` samples). With 24 h among the horizons the legacy keys
+    (a window needs only ``h + 1`` samples). With a gain column the predictions hold the gain at
+    its value at the start (the future gain is unknown to a planner; these numbers decide the
+    acceptance) and ``rmse_known_<h>`` / ``bias_known_<h>`` give the same predictions with the
+    recorded future gain, for information. With 24 h among the horizons the legacy keys
     ``rmse24``, ``persistence24``, ``bias24``, ``max24``, ``n24`` and ``rmse48`` are given too.
     """
     valid = data.valid()
@@ -753,6 +922,7 @@ def validate(
     hmin, hmax = min(steps.values()), max(steps.values())
     stride = max(int(round(stride_h / data.step_h)), 1)
     err: dict[float, list[float]] = {h: [] for h in steps}
+    known: dict[float, list[float]] = {h: [] for h in steps}
     per: dict[float, list[float]] = {h: [] for h in steps}
     used = 0
     for fs, fe in folds:
@@ -771,7 +941,8 @@ def validate(
         for s, e in runs:
             for st in range(s, e - hmin, stride):
                 end = min(st + hmax + 1, e)
-                sim = _sim_windows(b, data, [(st, end)])[0][1]
+                sim = _sim_windows(b, data, [(st, end)], hold_gain=True)[0][1]
+                sim_k = _sim_windows(b, data, [(st, end)])[0][1] if data.gain is not None else None
                 t_st = data.temp[st]
                 assert t_st is not None
                 for h, hk in steps.items():
@@ -780,6 +951,8 @@ def validate(
                     m = data.temp[st + hk]
                     assert m is not None
                     err[h].append(sim[hk] - m)
+                    if sim_k is not None:
+                        known[h].append(sim_k[hk] - m)
                     per[h].append(t_st - m)
 
     def rmse(v: Sequence[float]) -> float | None:
@@ -798,6 +971,9 @@ def validate(
         out[f"rmse_{k}"] = rmse(e)
         out[f"bias_{k}"] = sum(e) / len(e) if e else None
         out[f"persistence_{k}"] = rmse(per[h])
+        if data.gain is not None:
+            out[f"rmse_known_{k}"] = rmse(known[h])
+            out[f"bias_known_{k}"] = sum(known[h]) / len(known[h]) if known[h] else None
     if legacy:
         e24, e48 = err[24.0], err[48.0]
         out.update(
@@ -823,15 +999,27 @@ def fit(
     do_validate: bool = True,
     refine_floor: bool = False,
     horizons_h: Sequence[float] = DEFAULT_HORIZONS_H,
+    mask_falls: bool = False,
 ) -> FitResult:
     """Fit ``Building`` parameters; result with standard errors, checks and validation.
 
     ``refine_floor`` polishes the floor lag between the points of ``floors`` (golden section).
+    ``mask_falls`` (only with a gain column) leaves out fast falls of the temperature that the
+    gain does not explain (``fall_mask``): for the fit, the validation targets and the persistence
+    alike; ``fit["masked_h"]`` / ``fit["falls"]`` report how much.
+    A tau at the edge of ``taus`` adds the warning ``tau_edge`` and the fit is never accepted.
 
     ``fixed`` pins gains (e.g. ``{"k_s": 0.02}`` without irradiance data). Failed checks are
     warnings, not errors; ``FitResult.accepted`` tells whether the model may drive a planner.
     """
     fixed = dict(fixed or {})
+    masked_steps = falls = 0
+    if mask_falls and data.gain is not None:
+        before = data.valid()
+        fm, falls = fall_mask(data.temp, data.gain, data.step_h)
+        ex = list(data.exclude) if data.exclude is not None else [False] * len(data)
+        data = replace(data, exclude=[x or y for x, y in zip(ex, fm, strict=True)])
+        masked_steps = sum(1 for a, v in zip(before, data.valid(), strict=True) if a and not v)
     valid = data.valid()
     min_len = max(int(round(min_len_h / data.step_h)), 3)
     wins = windows(valid, min_len, max(int(round(window_h / data.step_h)), min_len))
@@ -849,6 +1037,12 @@ def fit(
         res.warnings.append("heating gain k_h came out as 0: heat input does not explain the data")
         return res
     res.building = b
+    edge = b.tau_h <= min(taus) * (1 + TAU_EDGE_TOL) or b.tau_h >= max(taus) * (1 - TAU_EDGE_TOL)
+    if edge:
+        res.warnings.append(
+            f"tau_edge: tau {b.tau_h:.4g} h is at the edge of the grid "
+            f"{min(taus):g}..{max(taus):g} h, the fit is not accepted"
+        )
 
     # residuals, autocorrelation-corrected effective sample size
     sims = _sim_windows(b, data, wins)
@@ -885,9 +1079,16 @@ def fit(
         "windows": float(len(wins)),
         "hours": hours,
     }
+    if edge:
+        res.fit["tau_edge"] = 1.0
+    if data.gain is not None:
+        res.fit["masked_h"] = masked_steps * data.step_h
+        res.fit["falls"] = float(falls)
+        res.fit["k_gf"] = b.k_gf
+        res.fit["tau_gain_h"] = b.tau_gain_h
 
     # standard errors of the free gains: sigma^2 (X'X)^-1, inflated for autocorrelation
-    g, _ = _gram(data, wins, b.tau_h, b.tau_floor_h)
+    g, _ = _gram(data, wins, b.tau_h, b.tau_floor_h, best.tau_gain)
     free = best.gains.free
     names = GAINS_G[: len(g) - 1]
     res.stderr = {k: None for k in names}
@@ -901,7 +1102,7 @@ def fit(
                 res.stderr[k] = math.sqrt(max(inv[q][q] * sigma2, 0.0))
 
     # tau interval: candidates with SSE < SSE_min * (1 + 4 / n_eff) at the chosen floor lag
-    same = [c for c in allc if c.tau_floor == b.tau_floor_h]
+    same = [c for c in allc if c.tau_floor == b.tau_floor_h and c.tau_gain == best.tau_gain]
     lim = min(c.gains.sse for c in same) * (1 + 4 / n_eff)
     inside = [c.tau for c in same if c.gains.sse <= lim]
     lo, hi = min(inside), max(inside)
@@ -961,11 +1162,14 @@ def fit_room(
     seed_tau: float | None = None,
     extra_floors: Sequence[float] = (),
     horizons_h: Sequence[float] = DEFAULT_HORIZONS_H,
+    fixed_floor: float | None = None,
 ) -> FitResult:
     """Fit one room with floor heating from 15 min data: the floor lag is always modelled (the
     fine grid without 0, polished by golden section), ``seed_*`` (e.g. from a step test) joins the
-    grids. Heat input ``u`` = valve level 0..1, so ``k_h`` is the temperature rise at a fully
-    open valve."""
+    grids. ``fixed_floor`` (an identified step floor lag) is used as it is instead of a search.
+    With a gain column the fast gain term is fitted and fast falls are masked (see ``fit``).
+    Heat input ``u`` = valve level 0..1, so ``k_h`` is the temperature rise at a fully open
+    valve."""
     if data.warm_h <= 0:
         data = replace(data, warm_h=ROOM_WARM_H)
     floors = {f for f in (*FLOOR_GRID_FINE, *extra_floors) if f > 0}
@@ -974,14 +1178,16 @@ def fit_room(
     taus = set(TAU_GRID)
     if seed_tau is not None and seed_tau > 0:
         taus.add(round(seed_tau, 3))
+    pinned = fixed_floor is not None and fixed_floor > 0
     return fit(
         data,
         q_nom_w=1.0,
         fixed=fixed,
         taus=sorted(taus),
-        floors=sorted(floors),
-        refine_floor=True,
+        floors=[float(fixed_floor)] if pinned else sorted(floors),  # type: ignore[arg-type]
+        refine_floor=not pinned,
         horizons_h=horizons_h,
+        mask_falls=True,
     )
 
 
@@ -1058,6 +1264,8 @@ def fit_step(
     floors: Sequence[float] = FLOOR_GRID_FINE,
     taus: Sequence[float] = TAU_GRID,
     start: int = 0,
+    gain: Series | None = None,
+    fast: tuple[float, float] | None = None,
 ) -> StepFit | None:
     """Floor lag (and tau when identifiable) from one recorded step response.
 
@@ -1069,7 +1277,21 @@ def fit_step(
     edge: the polish may overshoot the last point by 50 %) and its SSE interval over
     ``STEP_PROFILE`` is bounded at both ends with hi / lo <= ``STEP_MAX_RATIO``.
     ``None``: gap in the data, no heat gain or too few samples.
+
+    ``gain`` (W, same length) with ``fast = (k_gf, tau_gain)`` of a room fit: the fast gain effect
+    ``k_gf * lag(gain)`` is subtracted from the temperature first (a PC that switched during the
+    step must not look like floor heating). Without a complete gain series, or without ``fast``,
+    nothing is subtracted.
     """
+    if fast is not None and fast[0] > 0 and fast[1] > 0 and gain is not None:
+        if len(gain) == len(data) and all(v is not None for v in gain):
+            ag = math.exp(-data.step_h / fast[1])
+            x = float(gain[0]) / 1000.0  # type: ignore[arg-type]
+            adj: list[float | None] = []
+            for t, g in zip(data.temp, gain, strict=True):
+                adj.append(None if t is None else t - fast[0] * x)
+                x = ag * x + (1.0 - ag) * float(g) / 1000.0  # type: ignore[arg-type]
+            data = replace(data, temp=adj, gain=None)
     n = len(data)
     if n - start < 8 or not all(data.valid()[start:]):
         return None

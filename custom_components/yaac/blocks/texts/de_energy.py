@@ -357,7 +357,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "VALVE_OUT": "Ventilbefehl an die Stellglied-Kette: VALVE, außer während ein Sprungtest ihn erzwingt",
             "STEP_ACTIVE": "Ein Sprungtest erzwingt das Ventil (Heizen oder Warten auf die Spitze)",
             "STATUS": "Status-Bündel: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
-            "MODEL": "Angepasstes Raummodell für PREHEAT, Bündel: tau, tau_floor, k_h, k_s, k_0 und ok (ok erst nach einem akzeptierten Fit) und floor_ok",
+            "MODEL": "Angepasstes Raummodell für PREHEAT, Bündel: tau, tau_floor, k_h, k_s, k_0, k_g (optional k_gf, tau_gain: der schnelle Gewinnterm) und ok (ok erst nach einem akzeptierten Fit) und floor_ok",
             "K_H": "Temperaturanstieg bei voll offenem Ventil in K (letzter akzeptierter Fit, davor ungültig)",
             "SP_STEP": "Sollwert, den der Sprungtest mit actuator setpoint erzwingt (step_sp_hi beim Heizen, step_sp_lo beim Abkühlen); sonst ungültig",
             "actuator": "valve: der Sprungtest erzwingt VALVE_OUT. setpoint (TRV): er erzwingt SP_STEP, VALVE misst nur den Tastgrad",

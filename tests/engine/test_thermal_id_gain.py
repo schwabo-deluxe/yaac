@@ -77,7 +77,10 @@ def test_gain_fit_is_accepted_and_recovers_k_g(runs: dict[str, Rig]) -> None:
 def test_without_gain_the_same_data_fit_worse(runs: dict[str, Rig]) -> None:
     w, wo = runs["with"].status()["fit"], runs["without"].status()["fit"]
     assert wo["gain_used"] is False
-    assert wo["horizons"]["12"][0] > 3 * w["horizons"]["12"][0]
+    # held-gain validation is the honest number; the known future gain (4th value) shows the model
+    assert wo["horizons"]["12"][0] > 3 * w["horizons"]["12"][3]
+    assert w["horizons"]["12"][0] >= w["horizons"]["12"][3]
+    assert len(wo["horizons"]["12"]) == 3
     assert runs["without"].out("MODEL")["k_g"] == 0.0  # type: ignore[index]
 
 
@@ -125,3 +128,63 @@ def test_unwired_fit_is_bit_identical_to_the_engine_without_gain_data() -> None:
     assert a.building == b.building and a.validation == b.validation
     assert a.building is not None and a.building.k_g == 0.0
     assert "k_g" not in a.building.to_dict()
+
+
+# ---------------------------------------------------------------- fast gain term in the block
+
+
+def _fast_rig(monkeypatch: pytest.MonkeyPatch, state: Any = None) -> tuple[Rig, list[Any]]:
+    from custom_components.yaac.blocks import energy_thermal_id as blk
+
+    from .test_thermal_id_fastgain import synth_fast
+
+    d = synth_fast(21)
+    calls: list[Any] = []
+    real = blk.ti.fit_room
+
+    def spy(*a: Any, **kw: Any) -> Any:
+        calls.append((a, kw))
+        return real(*a, **kw)
+
+    monkeypatch.setattr(blk.ti, "fit_room", spy)
+    r = Rig({"min_days": 20.0}, gain=True, state=state)
+    feed_g(r, (list(d.temp) + [d.temp[-1]], d.t_out, d.sun, d.u, d.gain), True)  # type: ignore[arg-type]
+    return r, calls
+
+
+def test_block_reports_the_fast_term_and_the_held_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    r, calls = _fast_rig(monkeypatch)
+    assert calls, "no fit ran"
+    fit = r.status()["fit"]
+    assert fit["gain_used"] is True
+    assert fit["k_gf"] == pytest.approx(4.0, rel=0.15) and fit["tau_gain"] == 1.0
+    assert fit["masked_h"] is not None and fit["falls"] is not None
+    row = fit["horizons"]["12"]
+    assert len(row) == 4 and row[3] < row[0]  # known-future RMSE is info, held one decides
+    state = json.loads(json.dumps(r.block.get_state()))
+    assert state["k_gf"] == r.block.k_gf and state["tau_gain"] == r.block.tau_gain
+    if r.out("OK") is True:
+        m = r.out("MODEL")
+        assert isinstance(m, dict) and m["k_gf"] == pytest.approx(4.0, rel=0.15)
+        assert m["tau_gain"] == 1.0
+
+
+def test_block_pins_an_identified_step_floor_lag(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = {"floor_step": {"ok": True, "tau_floor_h": 1.7}}
+    _, calls = _fast_rig(monkeypatch, state)
+    assert calls and all(c[0][6] == 1.7 for c in calls)  # fixed_floor (7th positional)
+    _, free = _fast_rig(monkeypatch)
+    assert all(c[0][6] is None for c in free)
+
+
+def test_older_state_without_the_fast_term_loads(runs: dict[str, Rig]) -> None:
+    src = runs["with"]
+    state = json.loads(json.dumps(src.block.get_state()))
+    for key in ("k_gf", "tau_gain"):
+        state.pop(key, None)
+    r = Rig(state=state, start=src.clock.now(), gain=True)
+    m = r.out("MODEL")
+    assert isinstance(m, dict) and "k_gf" not in m and m["k_g"] == src.out("MODEL")["k_g"]  # type: ignore[index]
+    assert m["ok"] is True and r.out("OK") is True

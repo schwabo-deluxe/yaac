@@ -357,7 +357,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "VALVE_OUT": "Valve command to the actuator chain: VALVE, except while a step test forces it",
             "STEP_ACTIVE": "A step test forces the valve (heating or waiting for the peak)",
             "STATUS": "Status bundle: state, samples, days, source, tau, tau_floor, rmse, last_fit, next_fit, fit, step",
-            "MODEL": "Fitted room model for PREHEAT, bundle: tau, tau_floor, k_h, k_s, k_0 and ok (ok only after an accepted fit) and floor_ok",
+            "MODEL": "Fitted room model for PREHEAT, bundle: tau, tau_floor, k_h, k_s, k_0, k_g (optional k_gf, tau_gain: the fast gain term) and ok (ok only after an accepted fit) and floor_ok",
             "K_H": "Temperature rise at a fully open valve in K (last accepted fit, invalid before)",
             "SP_STEP": "Setpoint the step test forces with actuator setpoint (step_sp_hi heating, step_sp_lo cooling); invalid otherwise",
             "actuator": "valve: the step test forces VALVE_OUT. setpoint (TRV): it forces SP_STEP and VALVE only measures the duty",

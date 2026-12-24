@@ -47,7 +47,10 @@ the test and of the floor lag for those of a radiator (see ``RADIATOR``).
 Internal heat gain: an optional ``GAIN`` input (W, e.g. the power of a PC from a smart plug) is
 sampled like ``SUN``. When it is wired, measured on at least ``GAIN_MIN_COVER`` of the samples
 since it first appeared and varies (std >= ``GAIN_MIN_STD_W``), the fit gets a term ``k_g``
-(K per kW at steady state); otherwise the fit is exactly the one without GAIN.
+(K per kW at steady state) and a fast term ``k_gf`` (K per kW, direct offset through its own lag
+``tau_gain``, see ``engine.thermal_id``); the validation holds GAIN at its start value and fast
+falls that GAIN does not explain (windows) are masked. Otherwise the fit is exactly the one
+without GAIN.
 
 The fitted model (``MODEL``, ``K_H``) is kept after the fit and retained: it feeds ``PREHEAT``.
 """
@@ -245,6 +248,9 @@ class ThermalId(Block):
         self.k_s: float | None = None
         self.k_0: float | None = None
         self.k_g: float | None = None  # K per kW internal heat gain (None / 0: not modelled)
+        #: fast direct offset per kW of the gain through its own lag (None / 0: not modelled)
+        self.k_gf: float | None = None
+        self.tau_gain: float | None = None
         self.gain_used = False  # the last accepted fit modelled the gain
         self.last_fit: float | None = None
         #: no new fit job before this time (a job failed); retained
@@ -839,6 +845,13 @@ class ThermalId(Block):
         fixed = {} if sun_wired else {"k_s": 0.0}
         tau_hint = self.tau_now()
         seed_floor, seed_tau = self.seed_floor, self.seed_tau
+        pinned = float(self.floor_step["tau_floor_h"]) if self.floor_step else None
+        fi = self.fit_info  # the last fit (accepted or not) tells the fast gain term for the step
+        fast = None
+        if use_gain:
+            kf, tg, se = _num(fi.get("k_gf")), _num(fi.get("tau_gain")), _num(fi.get("k_gf_se"))
+            if kf and tg and ti.fast_gain_clear(kf, se):
+                fast = (kf, tg)
         t0 = self.t0 or now
         horizons = self._horizons()
         extra_floors = ti.RADIATOR_FLOORS if self.p.get("preset") == "radiator" else ()
@@ -853,15 +866,22 @@ class ThermalId(Block):
         def run() -> dict[str, Any]:
             out: dict[str, Any] = {"t": now}
             sf, st = seed_floor, seed_tau
+            fixed_floor = pinned
             if step is not None:
                 t, o, s, u = step["cols"][:4]
                 sd = ti.IdData(t, o, s, u, step_h=STEP_H, warm_h=ti.ROOM_WARM_H)
                 sr = ti.fit_step(
-                    sd, tau_hint, {"k_s": 0.0}, floors=floors_fine, start=step["start"]
+                    sd,
+                    tau_hint,
+                    {"k_s": 0.0},
+                    floors=floors_fine,
+                    start=step["start"],
+                    gain=step["cols"][4] if fast else None,
+                    fast=fast,
                 )
                 out["step"] = sr.to_dict() if sr is not None else None
                 if sr is not None and sr.ok:
-                    sf = sr.tau_floor_h
+                    sf = fixed_floor = sr.tau_floor_h
                     st = sr.tau_h if sr.tau_h is not None else st
             out["seed"] = [sf, st]
             t, o, s, u, gn = cols
@@ -875,13 +895,16 @@ class ThermalId(Block):
                 warm_h=ti.ROOM_WARM_H,
                 gain=gn if use_gain else None,
             )
-            res = ti.fit_room(data, fixed, sf, st, extra_floors, horizons)
+            res = ti.fit_room(data, fixed, sf, st, extra_floors, horizons, fixed_floor)
             b = res.building
             v = res.validation
             hv = {
                 f"{h:g}": [v.get(f"rmse_{h:g}"), v.get(f"persistence_{h:g}"), v.get(f"n_{h:g}")]
                 for h in v.get("horizons", [])
             }
+            if use_gain:  # the RMSE above holds the gain; with the recorded future gain, as info
+                for h in v.get("horizons", []):
+                    hv[f"{h:g}"].append(v.get(f"rmse_known_{h:g}"))
             out.update(
                 horizons=hv,
                 accepted=bool(res.accepted),
@@ -891,6 +914,11 @@ class ThermalId(Block):
                 k_s=b.k_s if b else None,
                 k_0=b.k_0 if b else None,
                 k_g=b.k_g if b else None,
+                k_gf=b.k_gf if b else None,
+                tau_gain=b.tau_gain_h if b else None,
+                k_gf_se=res.stderr.get("k_gf"),
+                masked_h=res.fit.get("masked_h"),
+                falls=res.fit.get("falls"),
                 gain_used=use_gain,
                 rmse=res.fit.get("rmse"),
                 rmse24=v.get("rmse24"),
@@ -932,6 +960,11 @@ class ThermalId(Block):
                 "warnings",
                 "k_h",
                 "gain_used",
+                "k_gf",
+                "tau_gain",
+                "k_gf_se",
+                "masked_h",
+                "falls",
             )
         }
         info["t"] = out["t"]
@@ -941,6 +974,8 @@ class ThermalId(Block):
             self.tau, self.tau_floor = float(out["tau"]), float(out["tau_floor"])
             self.k_h, self.k_s, self.k_0 = (_num(out.get(k)) for k in ("k_h", "k_s", "k_0"))
             self.k_g = _num(out.get("k_g")) or 0.0
+            self.k_gf = _num(out.get("k_gf")) or 0.0
+            self.tau_gain = _num(out.get("tau_gain")) or 0.0
             self.gain_used = out.get("gain_used") is True
             hv = out.get("horizons") or {}
             last = hv.get(max(hv, key=float)) if hv else None
@@ -1048,7 +1083,13 @@ class ThermalId(Block):
     def model(self) -> dict[str, Any]:
         """The fitted room model for ``PREHEAT``: ``ok`` only with an accepted fit and all gains."""
         have = self.k_h is not None and self.k_0 is not None
+        fast = (
+            {"k_gf": _round(self.k_gf, 4), "tau_gain": _round(self.tau_gain or 0.0, 3)}
+            if self.k_gf
+            else {}
+        )
         return {
+            **fast,
             "tau": _round(self.tau_now(), 3),
             "tau_floor": _round(self.tau_floor_now(), 3),
             "k_h": _round(self.k_h, 4),
@@ -1114,6 +1155,8 @@ class ThermalId(Block):
                 "k_s": self.k_s,
                 "k_0": self.k_0,
                 "k_g": self.k_g,
+                "k_gf": self.k_gf,
+                "tau_gain": self.tau_gain,
                 "gain_used": self.gain_used,
                 "last_fit": self.last_fit,
                 "retry_at": self.retry_at,
@@ -1156,7 +1199,7 @@ class ThermalId(Block):
             setattr(self, key, _num(state.get(key)))
         self.rmse = _num(state.get("rmse")) or 0.0
         self.ok = state.get("ok") is True
-        for key in ("k_h", "k_s", "k_0", "k_g"):
+        for key in ("k_h", "k_s", "k_0", "k_g", "k_gf", "tau_gain"):
             setattr(self, key, _num(state.get(key)))
         self.gain_used = state.get("gain_used") is True
         fi = state.get("fit_info")

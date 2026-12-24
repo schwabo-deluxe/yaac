@@ -18,7 +18,7 @@ from __future__ import annotations
 import bisect
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 #: heat capacity of water in Wh per litre and K
@@ -106,6 +106,12 @@ class Building:
     tau_floor_h: float = 0.0
     #: steady-state rise per kW of unmeasured internal heat gain (K/kW; 0 = not modelled)
     k_g: float = 0.0
+    #: fast direct offset per kW of internal gain, through its own lag ``tau_gain_h`` (K/kW; 0 = not
+    #: modelled). Only the identification (``thermal_id``) simulates it; ``building_step`` /
+    #: ``simulate`` and PREHEAT use the slow ``k_g`` only (a knowing omission: the measured start
+    #: temperature already contains the fast part, ignoring it errs on the early side).
+    k_gf: float = 0.0
+    tau_gain_h: float = 0.0
 
     @property
     def ua_w_k(self) -> float:
@@ -128,6 +134,9 @@ class Building:
         }
         if self.k_g:
             out["k_g"] = self.k_g
+        if self.k_gf:
+            out["k_gf"] = self.k_gf
+            out["tau_gain_h"] = self.tau_gain_h
         return out
 
 
@@ -160,6 +169,8 @@ def building_from(cfg: Mapping[str, Any]) -> Building | None:
         q_nom_w=q_nom if q_nom > 0 else float(BUILDING_DEFAULTS["q_nom_w"]),
         tau_floor_h=max(val("tau_floor_h"), 0.0),
         k_g=max(_num(cfg.get("k_g")) or 0.0, 0.0),
+        k_gf=max(_num(cfg.get("k_gf")) or 0.0, 0.0),
+        tau_gain_h=max(_num(cfg.get("tau_gain_h")) or 0.0, 0.0),
     )
 
 
@@ -168,7 +179,7 @@ def with_buffer(b: Building, buffer_l: float) -> Building:
     if buffer_l <= 0:
         return b
     c = b.c_wh_k + buffer_l * WATER_WH_LK
-    return Building(c / b.ua_w_k, b.k_h, b.k_s, b.k_0, b.q_nom_w, b.tau_floor_h, b.k_g)
+    return replace(b, tau_h=c / b.ua_w_k)
 
 
 def floor_step(u_f: float, u: float, tau_floor_h: float, dt_h: float) -> float:
