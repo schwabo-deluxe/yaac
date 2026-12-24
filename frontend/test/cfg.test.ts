@@ -184,3 +184,13 @@ describe("names of the settings fields (form labels)", () => {
     expect(own.labels?.[key]).toBe("Mine");
   });
 });
+
+describe("names of block parameters (FACADE)", () => {
+  it("labels the facade parameters in the current language", () => {
+    const de = localizeCatalog(CATALOG, "de").find((e) => e.type === "FACADE")!;
+    const en = localizeCatalog(localizeCatalog(CATALOG, "de"), "en").find((e) => e.type === "FACADE")!;
+    expect(de.labels?.ovh_depth).toBe("Deckentiefe");
+    expect(en.labels?.ovh_depth).toBe("Ceiling depth");
+    expect(en.labels?.OUT).toBe("BALCONY"); // (own labels stay)
+  });
+});

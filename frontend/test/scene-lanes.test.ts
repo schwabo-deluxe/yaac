@@ -48,6 +48,7 @@ import {
   setLaneOn,
   setLaneShape,
   convertsTimes,
+  localMinutes,
   setLanesAnchor,
   thinLabels,
   setMode,
@@ -733,5 +734,36 @@ describe("thinLabels", () => {
     expect(thinLabels(items, 300).map((i) => i.x)).toEqual([0, 60, 120]);
     expect(thinLabels(items, 40)).toEqual([]);
     expect(thinLabels([], 100)).toEqual([]);
+  });
+});
+
+describe("clock <-> sunset conversion with today's sunset", () => {
+  const SUN = 988; // 16:28
+  const mk = (pts: { t: number; bri: number }[]) => setOf(time({ a: { lanes: { bri: pts } } }, { anchor: "sunset" }));
+  it("uses the given sunset in both directions and the round trip gives the same points", () => {
+    const s = mk([{ t: -60, bri: 0 }, { t: 0, bri: 40 }, { t: 180, bri: 5 }]);
+    const clock = setLanesAnchor(s, 1, "clock", SUN);
+    expect(lanesIn(clock, 1, "a")!.bri!.map((p) => p.t)).toEqual([928, 988, 1168]);
+    const back = setLanesAnchor(clock, 1, "sunset", SUN);
+    expect(lanesIn(back, 1, "a")!.bri).toEqual([{ t: -60, bri: 0 }, { t: 0, bri: 40 }, { t: 180, bri: 5 }]);
+  });
+  it("keeps points after midnight (clock axis counts to +1 day)", () => {
+    const s = mk([{ t: 0, bri: 40 }, { t: 600, bri: 5 }]); // 26:28 = 02:28 the next day
+    const clock = setLanesAnchor(s, 1, "clock", SUN);
+    expect(lanesIn(clock, 1, "a")!.bri!.map((p) => p.t)).toEqual([988, 1588]);
+    expect(lanesIn(setLanesAnchor(clock, 1, "sunset", SUN), 1, "a")!.bri!.map((p) => p.t)).toEqual([0, 600]);
+  });
+  it("a pinned point keeps its clock time", () => {
+    const s = setOf(time({ a: { lanes: { bri: [{ t: 0, bri: 40 }, { t: 300, at: "22:00", bri: 5 }] } } }, { anchor: "sunset" }));
+    expect(lanesIn(setLanesAnchor(s, 1, "clock", SUN), 1, "a")!.bri!.map((p) => p.t)).toEqual([988, 1320]);
+  });
+});
+
+describe("localMinutes", () => {
+  it("reads a Home Assistant time stamp as local time of day, null for anything else", () => {
+    const d = new Date(2026, 11, 24, 16, 28, 0);
+    expect(localMinutes(d.toISOString())).toBe(988);
+    expect(localMinutes("nonsense")).toBeNull();
+    expect(localMinutes(undefined)).toBeNull();
   });
 });

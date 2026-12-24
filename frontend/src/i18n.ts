@@ -129,7 +129,9 @@ export function localizeCatalog(entries: CatalogEntry[], l: Lang = current): Cat
       desc: tr?.desc || en.desc,
       port_desc: { ...en.port_desc, ...(tr?.port_desc ?? {}) },
       // (labels set by a former call for a block that reads settings are not its own: back to the original)
-      ...(e.cfg ? (en.labels ? { labels: en.labels } : { labels: undefined }) : {}),
+      ...(e.cfg || e.param_names
+        ? { labels: e.param_names ? { ...(e.param_names.en ?? {}), ...(e.param_names[l] ?? {}), ...(en.labels ?? {}) } : en.labels }
+        : {}),
       i18n: { ...e.i18n, en },
       ...(e.schemas ? { schemas: localizeSchemas(e.schemas, l) } : {}),
     };

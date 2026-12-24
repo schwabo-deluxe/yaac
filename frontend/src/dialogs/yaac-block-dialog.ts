@@ -956,7 +956,7 @@ export class YaacBlockDialog extends YaacDialogBase {
       if (!f) return nothing;
       const e = err.get(key);
       return html`<div class="fac-field">
-        <label title=${f.desc}>${key}${f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing}</label>
+        <label title=${f.desc || key}>${this.labelOf(key)}${f.meta.unit ? html` <span class="unit">[${f.meta.unit}]</span>` : nothing}</label>
         ${this.renderInput(f, e)}
         ${e ? html`<div class="err">${e}</div>` : nothing}
       </div>`;
@@ -1090,7 +1090,7 @@ export class YaacBlockDialog extends YaacDialogBase {
         const set = keys.filter(isSet);
         return html`<details class="grp cfg-group" ?open=${set.length > 0 || keys.some((k) => err.get(k))}>
           <summary>${title || t("Settings")}${set.length ? html`<span class="dev-badge">${t("{n} changed", { n: set.length })}</span>` : nothing}
-            <span class="sum">${set.join(", ")}</span></summary>
+            <span class="sum">${set.map((k) => this.labelOf(k)).join(", ")}</span></summary>
           ${keys.map((k) => byKey.get(k)).filter((f): f is ParamField => !!f).map((f) => this.renderField(f, err.get(f.key)))}
         </details>`;
       })}`;
@@ -1132,7 +1132,7 @@ export class YaacBlockDialog extends YaacDialogBase {
         const dev = groupDeviations(e, params, groupKeys);
         return html`<details class="grp cfg-group" ?open=${keys.some((k) => err.get(k))}>
           <summary>${title}${dev.length ? html`<span class="dev-badge">${t("{n} changed", { n: dev.length })}</span>` : nothing}
-            <span class="sum">${dev.join(", ")}</span></summary>
+            <span class="sum">${dev.map((k) => this.labelOf(k)).join(", ")}</span></summary>
           <div class="cfg-grid">${keys.map((k) => this.renderCfgField(fields.get(k)!, err.get(k), deviation(e, params, k)))}</div>
         </details>`;
       })}`;
@@ -1144,6 +1144,11 @@ export class YaacBlockDialog extends YaacDialogBase {
     const hidden = hiddenCount(keys, e.meta, { simple, isSet: (k) => deviation(e, params, k) === "set" });
     const intro = simple ? html`<span class="help">${t("Simple mode: only the essential settings show.")}</span> ` : nothing;
     return hidden > 0 || this.showAdvanced ? html`<div class="cfg-preset">${intro}${this.renderAdvancedSwitch(keys, hidden)}</div>` : nothing;
+  }
+
+  /** Name of a setting for the form (its full name when the catalog has one, else the key). */
+  private labelOf(key: string): string {
+    return this.entry.labels?.[key] ?? key;
   }
 
   private renderCfgField(f: ParamField, error: string | undefined, dev: Deviation | null) {
@@ -1158,7 +1163,7 @@ export class YaacBlockDialog extends YaacDialogBase {
             @input=${(ev: Event) => this.set(f.key, (ev.target as HTMLInputElement).value)} @change=${(ev: Event) => this.commitDuration(f, ev)} />`;
     const title = dev === "set" ? t("Changed here") : dev === "preset" ? t("Changed by the preset") : t("Default");
     return html`<div class="cfg-field ${dev ?? ""}" title=${title}>
-      <label for=${id}>${f.key}${unit}</label>
+      <label for=${id} title=${f.key}>${this.labelOf(f.key)}${unit}${this.entry.labels?.[f.key] ? html`<span class="key">${f.key}</span>` : nothing}</label>
       ${input}
       ${error ? html`<div class="err">${error}</div>` : nothing}
       ${f.desc ? html`<div class="help">${f.desc}</div>` : nothing}

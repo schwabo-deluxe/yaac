@@ -60,6 +60,8 @@ export interface CatalogEntry {
   meta: Record<string, ParamMeta>;
   /** Shown port names (default: the port name), e.g. the area connection names of a block type. */
   labels?: Record<string, string>;
+  /** Full names of the parameters per language (``labels`` of the current language is made from it). */
+  param_names?: Record<string, Record<string, string>>;
   /** DATA ports that carry a bundle of named values (PACK, CFG, FACADE; code blocks: ``bundle``
    * on the port); shown in their own colour, the type stays DATA. */
   bundles?: { in?: string[]; out?: string[] };

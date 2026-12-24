@@ -99,6 +99,7 @@ import {
   setLaneShape,
   setLanesAnchor,
   convertsTimes,
+  localMinutes,
   thinLabels,
   setMode,
   snap,
@@ -298,7 +299,7 @@ export class YaacSceneWindow extends LitElement {
   @state() private saved = false;
   @state() private probsOpen = false;
   /** A question over the window: discard the unsaved edits (Cancel / close) or delete a scene. */
-  @state() private ask: { kind: "cancel" } | { kind: "delete"; id: number } | null = null;
+  @state() private ask: { kind: "cancel" } | { kind: "delete"; id: number } | { kind: "axis"; id: number; anchor: Anchor } | null = null;
   /** A scene that was just added: its name field selects everything on focus (until it is renamed). */
   private freshId = 0;
   private askFocused = false;
@@ -891,20 +892,24 @@ export class YaacSceneWindow extends LitElement {
     this.ask = null;
     if (!a) return;
     if (a.kind === "cancel") this.close();
-    else if (this.draft) this.dropScene(this.draft, a.id);
+    else if (a.kind === "axis") {
+      const sc = this.draft?.scenes.find((x) => x.id === a.id);
+      if (this.draft && sc) this.setAxis(this.draft, sc, a.anchor, SUNSET_EST, true);
+    } else if (this.draft) this.dropScene(this.draft, a.id);
   }
 
   private renderAsk(set: SceneSet | null) {
     const a = this.ask;
     if (!a) return nothing;
     const del = a.kind === "delete";
+    const axis = a.kind === "axis";
     const sc = del ? set?.scenes.find((x) => x.id === a.id) : undefined;
     return html`<div class="scrim" @pointerdown=${(e: Event) => e.stopPropagation()}>
       <div class="askbox" role="alertdialog" aria-modal="true" aria-labelledby="askt">
-        <p id="askt">${del ? t("Delete scene “{name}”?", { name: sc ? this.sceneName(sc) : "" }) : t("Discard unsaved changes?")}</p>
+        <p id="askt">${del ? t("Delete scene “{name}”?", { name: sc ? this.sceneName(sc) : "" }) : axis ? t("The sunset of today is not known here. Convert the points with an assumed sunset at {time}?", { time: timeText(SUNSET_EST, "clock") }) : t("Discard unsaved changes?")}</p>
         <div class="askbtns">
-          <button type="button" class="keep" @click=${() => (this.ask = null)}>${del ? t("Keep") : t("Keep editing")}</button>
-          <button type="button" class="solid-danger" @click=${() => this.confirmAsk()}>${del ? t("Delete") : t("Discard")}</button>
+          <button type="button" class="keep" @click=${() => (this.ask = null)}>${del ? t("Keep") : axis ? t("Cancel") : t("Keep editing")}</button>
+          <button type="button" class=${axis ? "primary" : "solid-danger"} @click=${() => this.confirmAsk()}>${del ? t("Delete") : axis ? t("Convert") : t("Discard")}</button>
         </div>
       </div>
     </div>`;
@@ -1006,15 +1011,26 @@ export class YaacSceneWindow extends LitElement {
     </div>`;
   }
 
-  private setAxis(set: SceneSet, s: Scene, anchor: Anchor): void {
+  /** Minutes of today's sunset from Home Assistant (``sun.sun``), null when the frontend has none. */
+  private sunsetMin(): number | null {
+    return localMinutes((this.states["sun.sun"]?.attributes as { next_setting?: unknown } | undefined)?.next_setting);
+  }
+
+  /** Switch the axis; a clock <-> sunset switch converts the points by today's sunset (asks first when it is unknown). */
+  private setAxis(set: SceneSet, s: Scene, anchor: Anchor, sunset: number | null = this.sunsetMin(), confirmed = false): void {
     const old = anchorOf(s);
+    const convert = convertsTimes(old, anchor) && Object.keys(s.lamps).length > 0;
+    if (convert && sunset === null && !confirmed) {
+      this.ask = { kind: "axis", id: s.id, anchor };
+      return;
+    }
+    const at = sunset ?? SUNSET_EST;
     this.refit();
     this.pick = null;
-    this.edit(setLanesAnchor(set, s.id, anchor));
-    if (convertsTimes(old, anchor) && Object.keys(s.lamps).length) {
-      // (the points keep their time of the day; the editor assumes the usual sunset for the conversion)
-      const sunset = timeText(SUNSET_EST, "clock");
-      this.notify(anchor === "clock" ? t("The points now have clock times (sunset assumed at {time}).", { time: sunset }) : t("The points now count from the sunset (sunset assumed at {time}).", { time: sunset }));
+    this.edit(setLanesAnchor(set, s.id, anchor, at));
+    if (convert) {
+      const time = timeText(at, "clock");
+      this.notify(anchor === "clock" ? t("The points now have clock times (sunset today: {time}).", { time }) : t("The points now count from the sunset (sunset today: {time}).", { time }));
     }
   }
 

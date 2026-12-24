@@ -71,6 +71,7 @@ class Facade(Block):
     #: FACADE: only the facade (facade_az, windows), for blinds without a balcony in front
     outputs = {"OUT": PortType.DATA, "FACADE": PortType.DATA}
     labels: ClassVar[dict[str, str]] = {"OUT": "BALCONY"}
+    named_params: ClassVar[bool] = True
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {"out": ("OUT", "FACADE")}
     params: ClassVar[dict[str, Any]] = {
         "facade_az": None,

@@ -726,11 +726,11 @@ function fixRising(pts: AnyPoint[], lo: number, hi: number): void {
 
 /**
  * Switch the time axis of a scene (all its lamps, curves and lanes). Clock times stay clock times between the clock and
- * the sunset axis: a point at 30 min after sunset becomes 18:30 (the sunset estimate ``SUNSET_EST``) and back; a pinned
+ * the sunset axis: a point at 30 min after sunset becomes 18:30 (``sunset`` = minutes of today's sunset, default the estimate ``SUNSET_EST``) and back; a pinned
  * clock point keeps its time. A trigger axis takes no clock points and starts at 0. The points are clamped into the new
  * range and kept rising.
  */
-export function setLanesAnchor(set: SceneSet, id: number, anchor: Anchor): SceneSet {
+export function setLanesAnchor(set: SceneSet, id: number, anchor: Anchor, sunset = SUNSET_EST): SceneSet {
   const cur = set.scenes.find((x) => x.id === id);
   if (!cur || cur.kind !== "time" || anchorOf(cur) === anchor) return set;
   const old = anchorOf(cur);
@@ -747,11 +747,11 @@ export function setLanesAnchor(set: SceneSet, id: number, anchor: Anchor): Scene
     for (const p of all) {
       const m = p.at === undefined ? null : hhmm(p.at);
       if (m !== null && anchor === "clock") p.t = m;
-      else if (m !== null && anchor === "sunset") p.t = m - SUNSET_EST;
+      else if (m !== null && anchor === "sunset") p.t = m - sunset;
       else if (m !== null) p.t = resolvedT(p as CurvePoint, old);
       // (a point that is not pinned keeps its time of the day: sunset estimate added / taken off)
-      else if (old === "sunset" && anchor === "clock") p.t += SUNSET_EST;
-      else if (old === "clock" && anchor === "sunset") p.t -= SUNSET_EST;
+      else if (old === "sunset" && anchor === "clock") p.t += sunset;
+      else if (old === "clock" && anchor === "sunset") p.t -= sunset;
       if (anchor !== "sunset") delete p.at;
     }
     if (anchor === "trigger" && all.length) {
@@ -966,4 +966,11 @@ export function thinLabels<T extends { x: number; w: number }>(items: T[], room:
     end = it.x + it.w;
   }
   return out;
+}
+
+/** Minutes after local midnight of a Home Assistant time stamp (``sun.sun`` ``next_setting``, ISO text); null when it is none. */
+export function localMinutes(iso: unknown): number | null {
+  if (typeof iso !== "string") return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.getHours() * 60 + d.getMinutes();
 }

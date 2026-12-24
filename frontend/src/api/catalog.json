@@ -7510,6 +7510,32 @@
   "labels": {
    "OUT": "BALCONY"
   },
+  "param_names": {
+   "en": {
+    "facade_az": "Facade azimuth",
+    "tilt_deg": "Glass inclination",
+    "ovh_depth": "Ceiling depth",
+    "ovh_height": "Ceiling height",
+    "wall_l_depth": "Left wall depth",
+    "wall_l_height": "Left wall height",
+    "wall_r_x": "Right wall position",
+    "wall_r_depth": "Right wall depth",
+    "wall_r_height": "Right wall height",
+    "windows": "Windows"
+   },
+   "de": {
+    "facade_az": "Fassadenazimut",
+    "tilt_deg": "Scheibenneigung",
+    "ovh_depth": "Deckentiefe",
+    "ovh_height": "Deckenhöhe",
+    "wall_l_depth": "Tiefe linke Wand",
+    "wall_l_height": "Höhe linke Wand",
+    "wall_r_x": "Position rechte Wand",
+    "wall_r_depth": "Tiefe rechte Wand",
+    "wall_r_height": "Höhe rechte Wand",
+    "windows": "Fenster"
+   }
+  },
   "bundles": {
    "out": [
     "OUT",

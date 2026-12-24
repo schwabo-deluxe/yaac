@@ -34,3 +34,11 @@ def test_blind_threshold_names_say_forecast_outdoor_maximum() -> None:
     en, de = field_names("blind", "en")["t_max_min"], field_names("blind", "de")["t_max_min"]
     assert "forecast" in en and "outdoor" in en
     assert "Außentemperatur" in de and "erwarteter" in de
+
+
+def test_facade_catalog_names_its_parameters_in_both_languages() -> None:
+    from custom_components.yaac.blocks import catalog
+
+    e = next(x for x in catalog() if x["type"] == "FACADE")
+    assert e["param_names"]["en"]["ovh_depth"] == "Ceiling depth"
+    assert e["param_names"]["de"]["ovh_depth"] == "Deckentiefe"

@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 
 from ..engine.types import CodePolicy, PortType, Value
 from .descriptions import LANGUAGES, describe
+from .port_names import port_name
 
 Inputs = dict[str, Value]
 Outputs = dict[str, Value]
@@ -139,6 +140,8 @@ class Block:
     #: shown port names where they differ from the port id (e.g. a renamed output whose id
     #: stays for the wires of older plans)
     labels: ClassVar[dict[str, str]] = {}
+    #: the dialog labels the parameters with their full names (``port_names``) instead of the keys
+    named_params: ClassVar[bool] = False
     #: DATA ports that carry a bundle of named values (a dict like PACK's), per side ``in``/``out``:
     #: only the editor uses it (own colour); the type stays DATA
     bundles: ClassVar[dict[str, tuple[str, ...]]] = {}
@@ -405,6 +408,16 @@ class Block:
             "input_defaults": dict(cls.input_defaults),
             "meta": {k: v for k, v in meta.items() if v},
             **({"labels": dict(cls.labels)} if cls.labels else {}),
+            **(
+                {
+                    "param_names": {
+                        lang: {k: n for k in cls.params if (n := port_name(cls.type_name, k, lang))}
+                        for lang in LANGUAGES
+                    }
+                }
+                if cls.named_params
+                else {}
+            ),
             **({"optional_outputs": dict(cls.optional_outputs)} if cls.optional_outputs else {}),
             **(
                 {"bundles": {side: list(names) for side, names in cls.bundles.items()}}
