@@ -388,7 +388,7 @@ export function fieldLabel(label: string): string {
 }
 
 /** A leaf that only holds the length of an array / object (``….#len``): structural, hidden by default. */
-export const isStructural = (p: PortTrace): boolean => !!p.path && (p.path === "#len" || p.path.endsWith(".#len"));
+export const isStructural = (p: PortTrace): boolean => !!p.path && /(^|\.)#(len|hash|size)$/.test(p.path);
 
 function leafName(path: string): string {
   if (path === "#len") return t("(number of values)");
@@ -566,7 +566,10 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
       const id = p.meta ? `g:${p.meta.group}` : p.unit ? `u:${p.unit}` : `u::${rangeClass(p)}`;
       let g = charts.get(id);
       if (!g) charts.set(id, (g = { id, unit: p.meta?.unit ?? p.unit ?? "", series: [] }));
-      g.series.push({ key: p.key, label: trackLabel(p), raw: trackRaw(p), ...(p.meta?.dashed || /^act|^read/.test(fieldName(p)) && p.meta ? { dashed: true } : {}), ...(p.agg_t0 !== undefined ? { agg_t0: p.agg_t0 } : {}) });
+      const fold = foldIndex(b).byKey.get(p.key);
+      const rl = fold ? rowLabel(b, p, fold, visible) : null;
+      const standsFor = rl?.stands.length ? rl : null;
+      g.series.push({ key: p.key, label: standsFor?.merged ? standsFor.label : trackLabel(p), raw: standsFor ? `${trackRaw(p)} = ${standsFor.stands.map((m) => m.raw).join(", ")}` : trackRaw(p), ...(p.meta?.dashed || /^act|^read/.test(fieldName(p)) && p.meta ? { dashed: true } : {}), ...(p.agg_t0 !== undefined ? { agg_t0: p.agg_t0 } : {}) });
     } else if (isLane(p)) lanes.push(p.key);
   }
   // colour chart: RGB (0..255) on the left axis, hue / saturation (0..360 / %) on the right one
@@ -730,8 +733,12 @@ export const constantValue = (p: PortTrace): unknown => signalOf(p).v[0];
 const hiddenAtFirst = (p: PortTrace): boolean => isConstantTrack(p) || isStructural(p);
 
 /** Sub-units of an adapter (``links`` of the field ``links.hand``): the same field of several units is one meaning. */
+const unitCache = new WeakMap<BlockTrace, string[]>();
 export function adapterUnits(b: BlockTrace): string[] {
+  const hit = unitCache.get(b);
+  if (hit) return hit;
   const out: string[] = [];
+  unitCache.set(b, out);
   for (const f of b.adapter?.fields ?? []) {
     const n = fieldName(f);
     const dot = n.indexOf(".");
@@ -836,7 +843,19 @@ export function defaultVisible(b: BlockTrace): Set<string> {
     if (!b.adapter && p.dir === "in" && ins++ >= 8) continue;
     out.add(p.key);
   }
+  // a constant number stays visible next to a changing member of its set (colour parts of one leaf, one chart group)
+  const sets = new Set([...out].map((k) => trackIndex(b).byKey.get(k)!).map(setKey).filter((x): x is string => !!x));
+  const sib = rowCandidates(b).filter((p) => isConstantTrack(p) && !isEmptyTrack(p) && !isStructural(p) && sets.has(setKey(p) ?? "\0"));
+  for (const f of foldDuplicates(b, sib)) out.add(f.rep.key);
   return out;
+}
+
+/** The set a numeric track belongs to: the parts of one colour leaf, or the adapter group of a chart (``null`` for the rest). */
+function setKey(p: PortTrace): string | null {
+  if (p.meta) return p.meta.kind === "line" ? `g:${p.meta.group}` : null;
+  if (p.enc !== "num" || p.type === "BOOL" || !p.path) return null;
+  const m = /^(.*(?:^|\.)(?:rgb_color|rgb|rgbw_color|rgbw|rgbww_color|rgbww|hs_color|hs|xy_color|xy))\.\d+$/.exec(p.path);
+  return m ? `c:${p.dir}|${p.port}|${m[1]}` : null;
 }
 
 /**
@@ -884,7 +903,7 @@ function baseLabel(p: PortTrace, units: string[]): string {
 }
 
 /** Label of a row: the unit is dropped inside the table of its unit, kept elsewhere; units merged by a fold are listed. */
-export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefined, shown: Set<string>): { label: string; stands: StateRow["stands"] } {
+export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefined, shown: Set<string>): { label: string; stands: StateRow["stands"]; merged: boolean } {
   const units = adapterUnits(b);
   const name = baseLabel(p, units);
   const stands = fold ? [fold.rep, ...fold.others].filter((m) => m !== p && !shown.has(m.key)) : [];
@@ -895,7 +914,7 @@ export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefine
   }
   const own = splitUnit(p, units).unit;
   const label = us.length > 1 ? `${name} (${us.join(", ")})` : own && !p.meta ? `${name} (${own})` : name;
-  return { label, stands: stands.map((m) => ({ label: trackName(m), raw: trackRaw(m) })) };
+  return { label, merged: us.length > 1, stands: stands.map((m) => ({ label: trackName(m), raw: trackRaw(m) })) };
 }
 
 /** The visible bool / text / colour rows split into small tables: one per adapter unit, adapter fields, outputs, status details (data leaves), inputs. */
@@ -946,7 +965,7 @@ export interface ConstEntry {
 
 /** The tracks that never changed in the window (and are not shown), duplicates folded, each with its value: the collapsed "without change" list. */
 export function constantEntries(b: BlockTrace, visible: Set<string>): ConstEntry[] {
-  const cand = rowCandidates(b).filter((p) => isConstantTrack(p) && !visible.has(p.key));
+  const cand = rowCandidates(b).filter((p) => isConstantTrack(p) && !isEmptyTrack(p) && !visible.has(p.key));
   return foldDuplicates(b, cand).map((f) => {
     const { label, stands } = rowLabel(b, f.rep, { rep: f.rep, others: f.others, units: f.units }, visible);
     const v = constantValue(f.rep);

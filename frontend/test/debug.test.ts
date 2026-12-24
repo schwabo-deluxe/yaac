@@ -597,7 +597,7 @@ describe("constant and duplicate tracks", () => {
     const off = (k: string, over: Partial<PortTrace> = {}) => port(`p/b#${k}`, { type: "BOOL", t: [0, 9], v: [0, 0], ...over });
     const b = block([off("wind"), off("status.wind", { port: "status", path: "wind" }), off("frost", { v: [1, 1] }), port("p/b#txt", { type: "TEXT", enc: "text", t: [0], v: ["Abwesend"] }), port("p/b#none", { t: [0], v: [null] }), off("shown")]);
     const list = constantEntries(b, new Set(["p/b#shown"]));
-    expect(list.map((x) => [x.label, x.value])).toEqual([["Wind", "off"], ["Frost", "on"], ["txt", "Abwesend"], ["none", "–"]]);
+    expect(list.map((x) => [x.label, x.value])).toEqual([["Wind", "off"], ["Frost", "on"], ["txt", "Abwesend"]]);
     expect(list[0].stands.map((x) => x.raw)).toEqual(["status.wind"]);
   });
   it("the mock BLINDS block shows far fewer rows than tracks", async () => {
@@ -633,5 +633,36 @@ describe("remembered table state", () => {
     expect(loadOpen({ getItem: () => { throw new Error("denied"); } })).toEqual({});
     expect(() => saveOpen({ a: true }, { setItem: () => { throw new Error("quota"); } })).not.toThrow();
     expect(loadOpen(null)).toEqual({});
+  });
+});
+
+describe("chart series that stand for others, constant set members, structural leaves", () => {
+  const pos = (key: string, over: Partial<PortTrace> = {}) => port(key, { t: [0, 100, 500], v: [1, 2, 3], meta: meta("line", "pos", "Position"), ...over });
+  it("a folded chart series says what it stands for in label, raw name and tooltip", () => {
+    const b = block([], [pos("p/b#~links.pos"), pos("p/b#~rechts.pos", { t: [0, 101, 500] })]);
+    const vis = new Set(["p/b#~links.pos"]);
+    const s = chartGroups(b, vis).charts[0].series[0];
+    expect(s.label).toBe("Position (links, rechts)");
+    expect(s.raw).toBe("links.pos = rechts.pos");
+    const v = valuesAt(b, vis, 200, [])[0];
+    expect([v.label, v.raw]).toEqual(["Position (links, rechts)", "links.pos = rechts.pos"]);
+    expect(groupTitle(chartGroups(b, vis).charts[0], allTracks(b), "chart", "blinds")).toContain("Position (links, rechts)");
+    // shown separately: each keeps its own name
+    expect(chartGroups(b, new Set(allTracks(b).map((x) => x.key))).charts[0].series.map((x) => x.label)).toEqual(["links Position", "rechts Position"]);
+  });
+  it("a constant colour part stays visible next to a changing part of the same leaf", () => {
+    const leaf = (n: number, v: number[]) => port(`p/b#OUT.rgb_color.${n}`, { port: "OUT", path: `rgb_color.${n}`, t: [0, 50, 90], v });
+    const b = block([leaf(0, [0, 0, 0]), leaf(1, [1, 2, 3]), leaf(2, [4, 5, 6]), port("p/b#K", { t: [0, 9], v: [7, 7] })]);
+    expect([...defaultVisible(b)].sort()).toEqual(["p/b#OUT.rgb_color.0", "p/b#OUT.rgb_color.1", "p/b#OUT.rgb_color.2"]);
+  });
+  it("a constant line of an adapter group stays visible next to a changing one; other constants stay folded", () => {
+    const b = block([port("p/b#C", { t: [0, 9], v: [7, 7] })], [pos("p/b#~a_set", { meta: meta("line", "bri", "Set") }), pos("p/b#~a_read", { meta: meta("line", "bri", "Read back"), v: [5, 5, 5] }), pos("p/b#~z", { meta: meta("line", "other", "Other"), v: [5, 5, 5] })]);
+    expect([...defaultVisible(b)].sort()).toEqual(["p/b#~a_read", "p/b#~a_set"]);
+  });
+  it("#len, #hash and #size leaves are structural: never shown, not in the without-change list", () => {
+    const leaf = (n: string) => port(`p/b#S.${n}`, { port: "S", path: n, t: [0, 5], v: [1, 2] });
+    const b = block([leaf("#len"), leaf("x.#hash"), leaf("#size"), leaf("y")]);
+    expect([...defaultVisible(b)]).toEqual(["p/b#S.y"]);
+    expect(constantEntries(block([port("p/b#S.#hash", { port: "S", path: "#hash", t: [0], v: [3] })]), new Set())).toEqual([]);
   });
 });
