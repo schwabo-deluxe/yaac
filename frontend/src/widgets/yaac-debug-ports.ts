@@ -3,6 +3,7 @@ import { defineOnce } from "../define";
 import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
 import { t } from "../i18n";
+import { loadOpen, setOpen, type OpenMap } from "../model/debug-tables";
 import { effectiveValue, isConstantTrack, portTree, stepAt, trackIndex, trackLeaf, trackRaw, type BlockTrace, type PortTrace } from "../model/debug";
 import { formatLive } from "../model/live";
 
@@ -15,6 +16,8 @@ export class YaacDebugPorts extends LitElement {
   @property({ type: Number }) now = 0;
   /** The "constant" group (tracks that never changed in the window) is expanded. */
   @state() private showConst = false;
+  /** Open / closed state of the port groups (the inputs start closed on a phone). */
+  @state() private open: OpenMap = loadOpen();
 
   static styles = css`
     :host { display: block; font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -28,6 +31,13 @@ export class YaacDebugPorts extends LitElement {
     .neg { display: inline-block; padding: 0 4px; border-radius: 6px; font-size: 10.5px; line-height: 15px; background: var(--yaac-surface-2); color: var(--yaac-accent); }
     button.grp { display: flex; align-items: center; gap: 4px; margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--yaac-muted); }
     input { margin: 0; accent-color: var(--yaac-accent); }
+    button.hd { display: flex; align-items: center; gap: 4px; width: 100%; margin: 8px 0 2px; min-height: 24px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--yaac-muted); }
+    @media (pointer: coarse) {
+      .port { min-height: 36px; }
+      input[type="checkbox"] { width: 22px; height: 22px; }
+      button.hd, button.grp { min-height: 36px; }
+      button { min-height: 36px; display: inline-flex; align-items: center; }
+    }
     button { all: unset; cursor: pointer; color: var(--yaac-accent); font-size: 11px; margin-top: 6px; }
   `;
 
@@ -76,7 +86,9 @@ export class YaacDebugPorts extends LitElement {
       ${(["in", "out", "hidden"] as const).map((dir) => {
         const ports = tree.filter((x) => x.dir === dir && !isConst(x));
         if (!ports.length) return "";
-        return html`<h4>${t(DIR_TITLE[dir])}</h4>${ports.map((x) => this.entry(x, byKey))}`;
+        const id = `ports:${dir}`;
+        const open = this.open[id] ?? (dir === "out" || !matchMedia("(max-width: 600px)").matches);
+        return html`<button class="hd" aria-expanded=${open} @click=${() => (this.open = setOpen(id, !open))}>${open ? "▾" : "▸"} ${t(DIR_TITLE[dir])} <span class="n">${ports.length}</span></button>${open ? ports.map((x) => this.entry(x, byKey)) : ""}`;
       })}
       ${constant.length
         ? html`<button class="grp" @click=${() => (this.showConst = !this.showConst)}>${this.showConst ? "▾" : "▸"} ${t("Constant ({n})", { n: constant.length })}</button>

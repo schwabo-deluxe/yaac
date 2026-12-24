@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
-import { CONST_TABLE, loadOpen, saveOpen, tableIsOpen, toggleOpen } from "../src/model/debug-tables";
+import { CONST_TABLE, MANUAL_KEY, applyManual, loadManual, loadOpen, saveManual, saveOpen, setOpen, tableIsOpen, toggleOpen } from "../src/model/debug-tables";
+import { mergeSegments, segmentBase } from "../src/model/debug-segments";
 import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import {
@@ -664,5 +665,93 @@ describe("chart series that stand for others, constant set members, structural l
     const b = block([leaf("#len"), leaf("x.#hash"), leaf("#size"), leaf("y")]);
     expect([...defaultVisible(b)]).toEqual(["p/b#S.y"]);
     expect(constantEntries(block([port("p/b#S.#hash", { port: "S", path: "#hash", t: [0], v: [3] })]), new Set())).toEqual([]);
+  });
+});
+
+describe("pinned rows, merged segments, owner fold, stored choices", () => {
+  const off = (k: string, over: Partial<PortTrace> = {}) => port(`p/b#${k}`, { type: "BOOL", t: [0, 9], v: [0, 0], ...over });
+  it("an empty text and null are the same for folding: OWNER and the adapter owner fold", () => {
+    const own = port("p/b#OWNER", { type: "TEXT", enc: "text", t: [0, 10, 20], v: ["", "a:1", ""] });
+    const fld = port("p/b#~owner", { type: "TEXT", enc: "text", meta: meta("lane", "o", "Owner"), t: [0, 10, 20], v: [null, "a:1", null] });
+    const b = block([own], [fld]);
+    expect(foldDuplicates(b, allTracks(b))).toHaveLength(1);
+    expect(isConstantTrack(port("p/b#T", { enc: "text", type: "TEXT", t: [0, 1], v: ["", "x"] }))).toBe(false); // only the folding ignores empty texts
+  });
+  it("translates ON / OWNER / WHY and keeps the raw name", () => {
+    setLang("de");
+    const b = block([port("p/b#ON", { type: "BOOL", t: [0, 5], v: [0, 1] }), port("p/b#WHY", { type: "TEXT", enc: "text", t: [0, 5], v: ["a", "b"] })]);
+    const rows = stateTables(b, new Set(allTracks(b).map((x) => x.key)))[0].rows;
+    expect(rows.map((r) => [r.label, r.raw])).toEqual([["An", "ON"], ["Grund", "WHY"]]);
+  });
+  it("a chip stays listed while pinned, marked, and the other members of its fold are not offered again", () => {
+    const b = block([off("wind"), off("status.wind", { port: "status", path: "wind" }), off("frost")]);
+    const none = constantEntries(b, new Set());
+    expect(none.map((x) => [x.label, x.pinned])).toEqual([["Wind", false], ["Frost", false]]);
+    const vis = new Set(["p/b#wind"]);
+    const pinned = constantEntries(b, vis, new Set(["p/b#wind"]));
+    expect(pinned.map((x) => [x.key, x.pinned])).toEqual([["p/b#wind", true], ["p/b#frost", false]]);
+    // shown for another reason (not by hand): not an entry
+    expect(constantEntries(b, vis).map((x) => x.key)).toEqual(["p/b#frost"]);
+    expect(stateTables(b, vis, new Set(["p/b#wind"]))[0].rows[0].pinned).toBe(true);
+    expect(stateTables(b, vis)[0].rows[0].pinned).toBe(false);
+  });
+  it("a row that stands for several units names them", () => {
+    const h = (k: string) => port(`p/b#${k}`, { type: "BOOL", t: [0, 5], v: [0, 1], meta: meta("lane", "h", "Hand") });
+    const b = block([], [h("~links.hand"), h("~rechts.hand")]);
+    expect(stateTables(b, new Set(["p/b#~links.hand"]))[0].rows[0].units).toEqual(["links", "rechts"]);
+  });
+  it("rewired input segments are one track with one key, rows in time order, the newest fields", () => {
+    const seg = (key: string, t: number[], v: number[], over: Partial<PortTrace> = {}) => port(key, { dir: "in", t, v, ...over });
+    const b = block([seg("p/b#T@100", [100, 200], [1, 2]), seg("p/b#T@300", [300, 400], [3, 4]), seg("p/b#T", [500], [5], { unit: "°C" }), seg("p/b#U", [0, 1], [1, 2])]);
+    expect(segmentBase("p/b#T@300")).toBe("p/b#T");
+    const m = mergeSegments(b);
+    expect(m.ports.map((x) => x.key)).toEqual(["p/b#T", "p/b#U"]);
+    expect(m.ports[0].t).toEqual([100, 200, 300, 400, 500]);
+    expect(m.ports[0].v).toEqual([1, 2, 3, 4, 5]);
+    expect(m.ports[0].unit).toBe("°C");
+    expect(b.ports).toHaveLength(4); // the payload is untouched
+    expect(mergeSegments(b)).toBe(m);
+    expect(chartGroups(m, new Set(["p/b#T"])).charts[0].series).toHaveLength(1);
+    const plain = block([seg("p/b#U", [0], [1])]);
+    expect(mergeSegments(plain)).toBe(plain);
+  });
+  it("a newer segment replaces a stale tail of the older one", () => {
+    const m = mergeSegments(block([port("p/b#T@100", { dir: "in", t: [100, 200, 300], v: [1, 2, 3] }), port("p/b#T", { dir: "in", t: [250], v: [9] })]));
+    expect(m.ports[0].t).toEqual([100, 200, 250]);
+    expect(m.ports[0].v).toEqual([1, 2, 9]);
+  });
+  const mem = () => {
+    const d: Record<string, string> = {};
+    return { getItem: (k: string) => d[k] ?? null, setItem: (k: string, v: string) => { d[k] = v; }, d };
+  };
+  it("setOpen merges into what is stored", () => {
+    const s = mem();
+    setOpen("a", false, s);
+    setOpen("b", true, s);
+    expect(loadOpen(s)).toEqual({ a: false, b: true });
+  });
+  it("stored manual choices per block: round trip, bounded, robust, applied to the defaults", () => {
+    const s = mem();
+    saveManual("p/b", { on: ["x", "y"], off: ["z"] }, s);
+    expect(loadManual("p/b", s)).toEqual({ on: ["x", "y"], off: ["z"] });
+    expect(loadManual("p/other", s)).toEqual({ on: [], off: [] });
+    saveManual("p/b", { on: [], off: [] }, s);
+    expect(JSON.parse(s.d[MANUAL_KEY])).toEqual({});
+    for (let i = 0; i < 60; i++) saveManual(`p/b${i}`, { on: Array.from({ length: 500 }, (_, k) => `k${k}`), off: [] }, s);
+    const st = JSON.parse(s.d[MANUAL_KEY]) as Record<string, { on: string[] }>;
+    expect(Object.keys(st)).toHaveLength(40);
+    expect(st["p/b59"].on).toHaveLength(200);
+    s.d[MANUAL_KEY] = "{broken";
+    expect(loadManual("p/b", s)).toEqual({ on: [], off: [] });
+    expect(() => saveManual("p/b", { on: ["a"], off: [] }, { getItem: () => null, setItem: () => { throw new Error("quota"); } })).not.toThrow();
+    const a = applyManual(new Set(["d", "e"]), { on: ["x", "gone"], off: ["e"] }, new Set(["d", "e", "x"]));
+    expect([...a.visible].sort()).toEqual(["d", "x"]);
+    expect([...a.manual].sort()).toEqual(["e", "x"]);
+  });
+  it("a level without brightness shows no NaN", async () => {
+    const { levelText } = await import("../src/model/debug-adapters");
+    expect(levelText({ rgb: [255, 146, 60] } as never)).toBe("rgb(255, 146, 60)");
+    expect(levelText({} as never)).toBe("–");
+    expect(levelText({ bri: 40, ct: 2700 } as never)).toBe("40 % · 2700 K");
   });
 });

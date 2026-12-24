@@ -79,12 +79,12 @@ const tr = (map: Record<string, string>, key: string): string => (key in map ? t
 /** A lamp level as text: ``60 % · 2700 K``. */
 export function levelText(l: Level | null | undefined): string {
   if (!l) return "–";
-  const parts = [`${Math.round(l.bri)} %`];
+  const parts = typeof l.bri === "number" && Number.isFinite(l.bri) ? [`${Math.round(l.bri)} %`] : []; // a colour-only level has no brightness
   if (l.ct !== undefined) parts.push(`${Math.round(l.ct)} K`);
   else if (l.hs) parts.push(`H ${Math.round(l.hs[0])} S ${Math.round(l.hs[1])}`);
   else if (l.rgb) parts.push(`rgb(${l.rgb.map((c) => Math.round(c)).join(", ")})`);
   if (l.cycle?.length) parts.push(`⟳ ${l.cycle.length}`);
-  return parts.join(" · ");
+  return parts.length ? parts.join(" · ") : "–";
 }
 
 /** CSS colour of a level (``null`` without colour). */

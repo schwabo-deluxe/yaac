@@ -10,10 +10,12 @@ import type { YaacApi } from "../api/api";
 import { lang, t } from "../i18n";
 import { icon } from "../icons";
 import {
-  adapterHeading, addToSubject, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, subjectChoices,
+  adapterHeading, addToSubject, allTracks, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, subjectChoices,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject, type SubjectItem,
 } from "../model/debug";
 import type { HandState, LampState } from "../model/debug-adapters";
+import { applyManual, loadManual, saveManual } from "../model/debug-tables";
+import { mergeSegments } from "../model/debug-segments";
 import "./yaac-debug-adapters";
 import "./yaac-debug-neighbours";
 import "./yaac-debug-ports";
@@ -22,6 +24,7 @@ import "./yaac-debug-timeline";
 const KEY = "yaac-debug-subject";
 const RANGE_KEY = "yaac-debug-range";
 const MAX_ITEMS = 300;
+const NO_KEYS = new Set<string>();
 
 function saved(): Subject | null {
   try {
@@ -81,8 +84,14 @@ export class YaacDebugView extends LitElement {
     button:disabled { opacity: 0.35; cursor: default; }
     button.rm { height: 22px; min-width: 22px; padding: 0 4px; }
     button.on { background: var(--yaac-surface-2); color: var(--yaac-accent); font-weight: 600; }
-    .ranges { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--yaac-surface-2); }
-    .ranges button { height: 26px; min-width: 0; padding: 0 8px; }
+    .ranges { display: flex; flex-wrap: nowrap; gap: 2px; padding: 2px; border-radius: 9px; background: var(--yaac-surface-2); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .ranges button { height: 26px; min-width: 0; padding: 0 8px; flex: none; white-space: nowrap; }
+    @media (pointer: coarse) {
+      button { height: 36px; min-width: 36px; }
+      .ranges button { height: 36px; padding: 0 12px; }
+      button.rm { height: 36px; min-width: 36px; }
+      .list button.item { min-height: 36px; }
+    }
     .spacer { flex: 1; }
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--yaac-muted); }
     .live.on .dot { background: var(--yaac-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yaac-ok) 25%, transparent); }
@@ -213,10 +222,22 @@ export class YaacDebugView extends LitElement {
   private reconcile(p: DebugPayload, old?: DebugPayload): void {
     const vis = new Map(this.visibleBy);
     let changed = false;
-    p.blocks.forEach((b, i) => {
-      if (old && old.blocks[i] === b) return;
+    p.blocks.forEach((raw, i) => {
+      if (old && old.blocks[i] === raw) return;
+      const b = mergeSegments(raw);
       const k = `${b.plan}/${b.block}`;
-      const r = reconcileVisible(vis.get(k), this.knownBy.get(k), b, this.manualBy.get(k) ?? new Set());
+      let prev = vis.get(k);
+      let known = this.knownBy.get(k);
+      if (!prev || !known) {
+        // first sight of this block: defaults with the choices stored for it applied
+        const st = loadManual(k);
+        const keys = new Set(allTracks(b).map((x) => x.key));
+        const a = applyManual(defaultVisible(b), st, keys);
+        this.manualBy.set(k, a.manual);
+        prev = a.visible;
+        known = keys;
+      }
+      const r = reconcileVisible(prev, known, b, this.manualBy.get(k) ?? new Set());
       if (r.visible !== vis.get(k)) changed = true;
       vis.set(k, r.visible);
       this.knownBy.set(k, r.known);
@@ -249,7 +270,7 @@ export class YaacDebugView extends LitElement {
     const p = this.payload;
     if (!p) return null;
     if (this.shown?.src === p && this.shown.h === this.rangeH) return this.shown.out;
-    const out = { ...p, start: Math.max(p.start, p.end - this.rangeH * 3600) };
+    const out = { ...p, start: Math.max(p.start, p.end - this.rangeH * 3600), blocks: p.blocks.map(mergeSegments) };
     this.shown = { src: p, h: this.rangeH, out };
     return out;
   }
@@ -334,9 +355,10 @@ export class YaacDebugView extends LitElement {
           const man = new Set(this.manualBy.get(k));
           for (const c of e.detail.changed ?? []) man.add(c);
           this.manualBy = new Map(this.manualBy).set(k, man);
+          saveManual(k, { on: [...man].filter((x) => e.detail.visible.has(x)), off: [...man].filter((x) => !e.detail.visible.has(x)) });
         }}>
         <div class="main">
-          <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .cursor=${this.cursor} .zoom=${this.zoom}></yaac-debug-timeline>
+          <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .pinned=${this.manualBy.get(k) ?? NO_KEYS} .cursor=${this.cursor} .zoom=${this.zoom}></yaac-debug-timeline>
           ${a ? html`<div class="adapter"><h4 class="when">${adapterHeading(this.cursor, this.live, lang())}</h4>${this.renderAdapter(b, p)}</div>` : nothing}
         </div>
         <div class="side">
@@ -371,9 +393,7 @@ export class YaacDebugView extends LitElement {
         ${this.renderPicker()}
         <div class="ranges">${RANGES_H.map((h) => html`<button class=${h === this.rangeH ? "on" : ""} @click=${() => this.setRange(h)}>${t("Last {n} h", { n: h })}</button>`)}</div>
         <span class="live ${this.live ? "on" : ""}" title=${this.live ? t("Receiving live updates") : t("Not live: pick a block or entity to start receiving updates")} style="display:inline-flex;align-items:center;gap:5px"><span class="dot"></span>${t("Live")}</span>
-        ${this.cursor !== null
-          ? html`<button @click=${() => (this.cursor = null)}>${t("At {time}", { time: new Date(this.cursor * 1000).toLocaleTimeString(lang()) })} · ${t("Now")}</button>`
-          : nothing}
+        <button style=${this.cursor === null ? "visibility:hidden" : ""} tabindex=${this.cursor === null ? -1 : 0} aria-hidden=${this.cursor === null ? "true" : "false"} @click=${() => (this.cursor = null)}>${t("At {time}", { time: new Date((this.cursor ?? 0) * 1000).toLocaleTimeString(lang()) })} · ${t("Now")}</button>
         <span class="spacer"></span>
         <button ?disabled=${!this.subject} @click=${() => void this.export()}>${icon("download", 16)}${t("Export JSON")}</button>
         <button ?disabled=${!this.subject} @click=${() => void this.clear()}>${icon("trash", 16)}<span>${t("Clear recording")}</span></button>

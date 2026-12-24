@@ -374,7 +374,7 @@ const FLAT_NAMES: Record<string, string> = {
   color_temp_kelvin: "Colour temperature", ct: "Colour temperature", effect: "Effect", on: "On", mode: "Mode",
   prio: "Priority", claims: "Claims", active: "Active claims", owned: "Owned", owner: "Owner", hand: "Hand pause", lock: "Locked", fading: "Fading",
 };
-const PORT_NAMES: Record<string, string> = { BRI: "BRI (brightness output)" };
+const PORT_NAMES: Record<string, string> = { BRI: "BRI (brightness output)", ON: "On", OWNER: "Owner", WHY: "Reason", HAND: "Hand pause", STATE: "State", ACT: "Read back" };
 /** Lower-case output / status names of the BLINDS block (and similar): known names get a translated label, the raw name stays in the tooltip. */
 const BLOCK_NAMES: Record<string, string> = {
   pos: "Position", tilt: "Tilt", shade: "Shade", privacy: "Privacy", privacy_hand: "Privacy by hand", cinema: "Cinema", wind: "Wind", frost: "Frost",
@@ -690,18 +690,21 @@ export interface Signal {
   v: unknown[];
 }
 const signals = new WeakMap<PortTrace, Signal>();
-export function signalOf(p: PortTrace): Signal {
-  let s = signals.get(p);
+const foldSignals = new WeakMap<PortTrace, Signal>();
+/** ``foldView``: an empty text counts as no value too (an output writes ``""`` where an adapter field has ``null``). */
+export function signalOf(p: PortTrace, foldView = false): Signal {
+  const cache = foldView ? foldSignals : signals;
+  let s = cache.get(p);
   if (!s) {
     s = { t: [], v: [] };
     const v = effectiveValues(p);
     for (let i = 0; i < p.t.length; i++) {
-      if (nullish(v[i])) continue;
+      if (nullish(v[i]) || (foldView && v[i] === "")) continue;
       if (s.v.length && s.v[s.v.length - 1] === v[i]) continue;
       s.t.push(p.t[i]);
       s.v.push(v[i]);
     }
-    signals.set(p, s);
+    cache.set(p, s);
   }
   return s;
 }
@@ -711,8 +714,8 @@ export const SAME_TIME_S = 2;
 
 /** Same effective signal: the same sequence of values with change times within ``SAME_TIME_S`` (the time of the first row is the window start, not a change). */
 export function sameSignal(a: PortTrace, b: PortTrace): boolean {
-  const x = signalOf(a);
-  const y = signalOf(b);
+  const x = signalOf(a, true);
+  const y = signalOf(b, true);
   if (!x.v.length || x.v.length !== y.v.length) return false;
   for (let i = 0; i < x.v.length; i++) {
     if (x.v[i] !== y.v[i]) return false;
@@ -887,6 +890,10 @@ export interface StateRow {
   raw: string;
   /** The tracks that carry the same signal and are not shown: ``label`` (translated) and ``raw`` name of each. */
   stands: { label: string; raw: string }[];
+  /** Units (``links``, ``rechts``) the row speaks for when it stands for the same field of several of them. */
+  units: string[];
+  /** Shown by hand (pinned): the row has a remove button. */
+  pinned: boolean;
 }
 export interface StateTable {
   id: string;
@@ -903,7 +910,7 @@ function baseLabel(p: PortTrace, units: string[]): string {
 }
 
 /** Label of a row: the unit is dropped inside the table of its unit, kept elsewhere; units merged by a fold are listed. */
-export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefined, shown: Set<string>): { label: string; stands: StateRow["stands"]; merged: boolean } {
+export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefined, shown: Set<string>): { label: string; stands: StateRow["stands"]; merged: boolean; units: string[] } {
   const units = adapterUnits(b);
   const name = baseLabel(p, units);
   const stands = fold ? [fold.rep, ...fold.others].filter((m) => m !== p && !shown.has(m.key)) : [];
@@ -914,11 +921,11 @@ export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefine
   }
   const own = splitUnit(p, units).unit;
   const label = us.length > 1 ? `${name} (${us.join(", ")})` : own && !p.meta ? `${name} (${own})` : name;
-  return { label, merged: us.length > 1, stands: stands.map((m) => ({ label: trackName(m), raw: trackRaw(m) })) };
+  return { label, merged: us.length > 1, units: us.length > 1 ? us : [], stands: stands.map((m) => ({ label: trackName(m), raw: trackRaw(m) })) };
 }
 
 /** The visible bool / text / colour rows split into small tables: one per adapter unit, adapter fields, outputs, status details (data leaves), inputs. */
-export function stateTables(b: BlockTrace, visible: Set<string>): StateTable[] {
+export function stateTables(b: BlockTrace, visible: Set<string>, pinned: Set<string> = new Set()): StateTable[] {
   const g = chartGroups(b, visible);
   const ix = trackIndex(b).byKey;
   const fx = foldIndex(b);
@@ -937,8 +944,8 @@ export function stateTables(b: BlockTrace, visible: Set<string>): StateTable[] {
     for (const k of keys) {
       const p = ix.get(k);
       if (!p) continue;
-      const { label, stands } = rowLabel(b, p, fx.byKey.get(k), visible);
-      const row: StateRow = { key: k, kind, label, raw: trackRaw(p), stands };
+      const { label, stands, units } = rowLabel(b, p, fx.byKey.get(k), visible);
+      const row: StateRow = { key: k, kind, label, raw: trackRaw(p), stands, units, pinned: pinned.has(k) && isConstantTrack(p) };
       if (p.meta) {
         const u = splitUnit(p, adapterUnits(b)).unit;
         if (u) add(`u:${u}`, u, row);
@@ -954,23 +961,38 @@ export function stateTables(b: BlockTrace, visible: Set<string>): StateTable[] {
 }
 
 export interface ConstEntry {
-  /** Track to show when the entry is picked. */
+  /** Track to show or hide when the entry is clicked (the pinned member while pinned). */
   key: string;
   label: string;
   raw: string;
   /** The value that never changed. */
   value: string;
   stands: { label: string; raw: string }[];
+  /** A member is shown by hand: the entry is marked and a click removes the row again. */
+  pinned: boolean;
 }
 
-/** The tracks that never changed in the window (and are not shown), duplicates folded, each with its value: the collapsed "without change" list. */
-export function constantEntries(b: BlockTrace, visible: Set<string>): ConstEntry[] {
-  const cand = rowCandidates(b).filter((p) => isConstantTrack(p) && !isEmptyTrack(p) && !visible.has(p.key));
-  return foldDuplicates(b, cand).map((f) => {
-    const { label, stands } = rowLabel(b, f.rep, { rep: f.rep, others: f.others, units: f.units }, visible);
-    const v = constantValue(f.rep);
-    return { key: f.rep.key, label, raw: trackRaw(f.rep), value: v === undefined ? "–" : laneText(f.rep, v), stands };
-  });
+/**
+ * The tracks that never changed in the window, duplicates folded, each with its value: the collapsed "without change" list.
+ * ``pinned`` = tracks the user showed by hand: their entry stays in the list, marked; other members of its fold are never offered again.
+ * Constants that are only visible because of their set (colour parts) are not listed.
+ */
+export function constantEntries(b: BlockTrace, visible: Set<string>, pinned: Set<string> = new Set()): ConstEntry[] {
+  const cand = rowCandidates(b).filter((p) => isConstantTrack(p) && !isEmptyTrack(p) && (!visible.has(p.key) || pinned.has(p.key)));
+  const all = foldDuplicates(b, rowCandidates(b).filter((p) => isConstantTrack(p) && !isEmptyTrack(p)));
+  const listed = new Set(cand.map((p) => p.key));
+  const out: ConstEntry[] = [];
+  for (const f of all) {
+    const members = [f.rep, ...f.others];
+    if (!members.some((m) => listed.has(m.key))) continue;
+    const pin = members.find((m) => pinned.has(m.key) && visible.has(m.key));
+    if (!pin && members.some((m) => visible.has(m.key))) continue; // shown for another reason (set member): not an entry
+    const head = pin ?? f.rep;
+    const { label, stands } = rowLabel(b, head, { rep: f.rep, others: f.others, units: f.units }, visible);
+    const v = constantValue(head);
+    out.push({ key: head.key, label, raw: trackRaw(head), value: v === undefined ? "–" : laneText(head, v), stands, pinned: !!pin });
+  }
+  return out;
 }
 
 /** Ports grouped by direction (inputs, outputs, hidden inputs); flattened DATA leaves share one entry. */
@@ -1220,7 +1242,7 @@ const FIELD_LABELS = [
   "Frozen", "Sunset", "Day / night", "Not driven", "Unavailable", "Central", "Sun",
   "States (lanes)", "Brightness: set vs. read back (%)", "Status numbers (priority, claims)", "Brightness %", "Colour channels (RGB / HS)", "Values",
   "Reason", "Dark", "Lowered", "Is open", "Slats tilted", "Sunlit share", "Ask to resume auto", "Profile ended", "Moving", "Privacy by hand", "(further values)",
-  "Block states", "Status details", "on", "off", "{n} without change", "Show this row", "Collapse", "Expand", "Same signal",
+  "Block states", "Status details", "on", "off", "{n} without change (last {h} h)", "Pin this row", "Remove this row", "Collapse", "Expand", "Applies to {units}", "State", "Drag to zoom · Double-tap: whole range",
   "Hue", "Saturation", "Red", "Green", "Blue", "White", "Cold white", "Warm white", "Colour temperature", "Effect", "x", "y", "On", "Mode",
   "Priority", "Claims", "Active claims", "Owned", "Base · {name}", "{name} (number of values)", "(number of values)", "BRI (brightness output)",
   "Internal state", "Inputs", "Outputs", "Current state · now", "State at end of range",
