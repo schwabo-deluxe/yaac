@@ -16539,6 +16539,8 @@
    "step_auto_days": "With WINDOW wired: an automatic test is requested when the window opens, the floor lag is not identified and the last test started at least this many days ago",
    "quiet_h": "The room must be quiet for this long before the step (h)",
    "quiet_k": "Quiet: the room temperature stays within +-this of a steady level (spread at most twice this, K)",
+   "trend_h": "No trend: the room temperature slope is checked over this span before the step (h)",
+   "trend_k_h": "No trend: the room temperature slope (least squares) stays within +-this (K/h)",
    "out_jump_k": "Quiet: the outdoor temperature varies at most this much (K)",
    "peak_drop_k": "The peak has passed when T_ROOM is this far below its maximum (K)",
    "actuator": "valve: the step test forces VALVE_OUT. setpoint (TRV): it forces SP_STEP and VALVE only measures the duty",
@@ -16590,6 +16592,8 @@
      "step_auto_days": "Mit WINDOW: ein automatischer Test wird angefordert, wenn das Fenster öffnet, die Bodenträgheit nicht identifiziert ist und der letzte Test mindestens so viele Tage zurückliegt",
      "quiet_h": "So lange muss der Raum vor dem Sprung ruhig sein (h)",
      "quiet_k": "Ruhig: die Raumtemperatur bleibt innerhalb +-dieses Wertes um ein gleichmäßiges Niveau (Spanne höchstens das Doppelte, K)",
+     "trend_h": "Kein Trend: über diese Spanne wird die Steigung der Raumtemperatur vor dem Sprung geprüft (h)",
+     "trend_k_h": "Kein Trend: die Steigung der Raumtemperatur (kleinste Quadrate) bleibt innerhalb +-dieses Wertes (K/h)",
      "out_jump_k": "Ruhig: die Außentemperatur schwankt höchstens so viel (K)",
      "peak_drop_k": "Die Spitze ist vorbei, wenn T_ROOM so weit unter ihrem Maximum liegt (K)",
      "actuator": "valve: der Sprungtest erzwingt VALVE_OUT. setpoint (TRV): er erzwingt SP_STEP, VALVE misst nur den Tastgrad",
@@ -16643,6 +16647,8 @@
    "step_auto_days": 7.0,
    "quiet_h": 1.0,
    "quiet_k": 0.3,
+   "trend_h": 3.0,
+   "trend_k_h": 0.05,
    "out_jump_k": 2.0,
    "peak_drop_k": 0.1,
    "actuator": "valve",
@@ -16780,6 +16786,16 @@
     "unit": "K",
     "min": 0.05,
     "max": 2
+   },
+   "trend_h": {
+    "unit": "h",
+    "min": 1,
+    "max": 12
+   },
+   "trend_k_h": {
+    "unit": "K/h",
+    "min": 0.01,
+    "max": 1
    },
    "out_jump_k": {
     "unit": "K",

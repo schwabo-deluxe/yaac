@@ -104,6 +104,15 @@ def _num(v: Any) -> float | None:
     return float(v)
 
 
+def _slope(vals: list[float]) -> float:
+    """Least-squares slope (K/h) of equally spaced samples (``STEP_H`` apart)."""
+    n = len(vals)
+    xm, ym = (n - 1) / 2.0, sum(vals) / n
+    sxx = sum((i - xm) ** 2 for i in range(n))
+    sxy = sum((i - xm) * (v - ym) for i, v in enumerate(vals))
+    return sxy / sxx / STEP_H if sxx > 0 else 0.0
+
+
 def _round(v: float | None, nd: int) -> float | None:
     return None if v is None else round(v, nd)
 
@@ -166,6 +175,8 @@ class ThermalId(Block):
         "step_auto_days": 7.0,
         "quiet_h": 1.0,
         "quiet_k": 0.3,
+        "trend_h": 3.0,
+        "trend_k_h": 0.05,
         "out_jump_k": 2.0,
         "peak_drop_k": 0.1,
         "actuator": "valve",
@@ -209,6 +220,8 @@ class ThermalId(Block):
         "step_auto_days": {"unit": "d", "min": 1, "max": 90},
         "quiet_h": {"unit": "h", "min": 0.25, "max": 6},
         "quiet_k": {"unit": "K", "min": 0.05, "max": 2},
+        "trend_h": {"unit": "h", "min": 1, "max": 12},
+        "trend_k_h": {"unit": "K/h", "min": 0.01, "max": 1},
         "out_jump_k": {"unit": "K", "min": 0.1, "max": 20},
         "peak_drop_k": {"unit": "K", "min": 0.02, "max": 2},
     }
@@ -523,27 +536,47 @@ class ThermalId(Block):
         left = w - since if since < w else 1440.0 - since + w
         return now + left * 60.0
 
-    def _quiet_start(self, now: float, t_room: float | None) -> bool:
-        """Night window reached (not with WINDOW wired: that decides), room and outdoor
-        temperature quiet for ``quiet_h``."""
-        if t_room is None:
-            return False
-        if not self._win_wired:
+    def _start_block(self, now: float, t_room: float | None, win: bool | None = None) -> str | None:
+        """Why a waiting test may not start now: ``window`` (outside the night window / WINDOW not
+        true), ``no_data`` (room temperature or samples missing), ``unquiet`` (room moved more
+        than +-``quiet_k`` within ``quiet_h``), ``outdoor`` (outdoor jump) or ``trend`` (room
+        temperature slope over ``trend_h`` above ``trend_k_h``); None: start."""
+        if self._win_wired:
+            if win is not True:
+                return "window"
+        else:
             h, m = cal.parse_time(str(self.p.get("step_start")))
             loc = cal.local(now)
             minutes = (loc.hour * 60 + loc.minute - (h * 60 + m)) % 1440
             if minutes >= self._f("step_window_h") * 60.0 - 1e-6:
-                return False
+                return "window"
+        if t_room is None:
+            return "no_data"
         n = max(round(self._f("quiet_h") / STEP_H), 1)
         ts = self.c_t[-n:]
         outs = self.c_out[-n:]
         if len(ts) < n or any(v is None for v in ts) or any(v is None for v in outs):
-            return False
+            return "no_data"
+        nt = max(round(self._f("trend_h") / STEP_H), 2)
+        tr = self.c_t[-nt:]
+        if len(tr) < nt or any(v is None for v in tr):
+            return "no_data"
         vals = [*(v for v in ts if v is not None), t_room]
         if max(vals) - min(vals) > 2.0 * self._f("quiet_k") + 1e-9:  # within +-quiet_k of stable
-            return False
+            return "unquiet"
         o = [v for v in outs if v is not None]
-        return max(o) - min(o) <= self._f("out_jump_k") + 1e-9
+        if max(o) - min(o) > self._f("out_jump_k") + 1e-9:
+            return "outdoor"
+        slope = _slope([*(v for v in tr if v is not None), t_room])
+        if abs(slope) > self._f("trend_k_h") + 1e-9:
+            return "trend"
+        return None
+
+    def _note_block(self, reason: str | None) -> None:
+        """Show why the waiting request does not start yet (``step_info['blocked']``)."""
+        if self.step_info.get("blocked") != reason:
+            self.step_info = {**self.step_info, "blocked": reason}
+            self._dirty = True
 
     def _abort(self, now: float, reason: str) -> None:
         self.step_mode = "idle"
@@ -620,7 +653,12 @@ class ThermalId(Block):
                 self.step_mode = "idle"
                 self.step_done = True
                 self.win_seen = False
-                self.step_info = {"result": "timeout", "reason": "window", "t": now}
+                self.step_info = {
+                    "result": "timeout",
+                    "reason": "window",
+                    "t": now,
+                    "blocked": self.step_info.get("blocked"),
+                }
                 self._dirty = True
                 return None
         if mode == "idle":
@@ -640,15 +678,20 @@ class ThermalId(Block):
                 self.step_mode = "idle"
                 self.step_done = True
                 self.step_auto_until = None
-                self.step_info = {"result": "timeout", "t": now, **({"auto": True} if auto else {})}
+                self.step_info = {
+                    "result": "timeout",
+                    "t": now,
+                    **({"auto": True} if auto else {}),
+                    "blocked": self.step_info.get("blocked"),
+                }
                 self._dirty = True
                 return None
-            if (
-                crossed
-                and t_room is not None
-                and (win is True or not self._win_wired)
-                and self._quiet_start(now, t_room)
-            ):
+            block = self._start_block(now, t_room, win)
+            if crossed or block == "window" or self.step_info.get("blocked") in (None, "window"):
+                # the quiet checks use the quarter samples: shown at each quarter, the window
+                # and the first value at any time
+                self._note_block(block)
+            if crossed and block is None:
                 self.step_mode = mode = "heat"
                 self.step_t0, self.step_T0, self.step_peak = now, t_room, t_room
                 self.step_plan = self._planned_h()

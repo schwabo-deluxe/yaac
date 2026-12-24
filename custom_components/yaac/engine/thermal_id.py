@@ -1025,6 +1025,32 @@ class StepFit:
         }
 
 
+def _profile_interval(
+    prof: Sequence[tuple[float, float]], f_best: float, sse_best: float, lim: float
+) -> tuple[float | None, float | None]:
+    """Interval of the profile ``(f, sse)`` around the fitted ``f_best`` where the SSE stays
+    within ``lim``. The profile grid is coarse (about 15 % per step), so the end points are the
+    crossings of ``lim`` interpolated linearly in (log f, sse) between the last point inside
+    and the first outside; a profile that never leaves ``lim`` reaches the grid end."""
+    pts = sorted([*prof, (f_best, sse_best)])
+    k = min(range(len(pts)), key=lambda i: (pts[i][1], abs(math.log(pts[i][0] / f_best))))
+    if pts[k][1] > lim:
+        return None, None
+
+    def cross(step: int) -> float:
+        i = k
+        while 0 <= i + step < len(pts) and pts[i + step][1] <= lim:
+            i += step
+        j = i + step
+        if not 0 <= j < len(pts):
+            return pts[i][0]  # still inside at the end of the grid
+        (f0, s0), (f1, s1) = pts[i], pts[j]
+        w = (lim - s0) / (s1 - s0) if s1 > s0 else 0.0
+        return math.exp(math.log(f0) + w * (math.log(f1) - math.log(f0)))
+
+    return min(cross(-1), f_best), max(cross(1), f_best)
+
+
 def fit_step(
     data: IdData,
     tau_hint: float,
@@ -1077,9 +1103,7 @@ def fit_step(
         g, _rows = _gram(data, wins, best.tau, f)
         prof.append((f, _solve_gains(g, fixed).sse))
     lim = best.gains.sse * (1 + 16 / rows) + 1e-9
-    inside = [f for f, sse in prof if sse <= lim]
-    if inside:  # the grid is coarse: the interval always contains the fitted lag itself
-        sf.lo, sf.hi = min(*inside, best.tau_floor), max(*inside, best.tau_floor)
+    sf.lo, sf.hi = _profile_interval(prof, best.tau_floor, best.gains.sse, lim)
     edge = max(lagged) * 0.9999 if lagged else 0.0
     if sf.rise_k < STEP_MIN_RISE_K:
         sf.reason = "rise_small"

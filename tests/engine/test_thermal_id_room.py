@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 import random
 
+import pytest
+
 from custom_components.yaac.engine import thermal as th
 from custom_components.yaac.engine import thermal_id as tid
 
@@ -170,6 +172,29 @@ def test_clean_large_step_identifies_the_floor_lag() -> None:
     assert abs(r.tau_floor_h - 2.0) <= 0.3
     assert r.lo is not None and r.hi is not None and r.hi / r.lo <= tid.STEP_MAX_RATIO
     assert r.to_dict()["reason"] is None
+
+
+def test_profile_interval_interpolates_between_the_coarse_grid_points() -> None:
+
+    grid = [0.25 * (16.0 / 0.25) ** (i / 29) for i in range(30)]  # ~15 % per step
+    prof = [(f, 1.0 + math.log(f / 2.0) ** 2) for f in grid]
+    lim = 1.04  # true crossings at 2 * exp(+-0.2)
+    lo, hi = tid._profile_interval(prof, 2.0, 1.0, lim)
+    assert lo is not None and hi is not None
+    assert lo == pytest.approx(2.0 * math.exp(-0.2), rel=0.03)
+    assert hi == pytest.approx(2.0 * math.exp(0.2), rel=0.03)
+    # a profile that never rises above the limit reaches the grid ends
+    lo, hi = tid._profile_interval([(f, 1.0) for f in grid], 2.0, 1.0, lim)
+    assert lo == grid[0] and hi == grid[-1]
+
+
+def test_step_interval_is_not_collapsed_onto_the_fit() -> None:
+    d, start = _step(k_h=12.0, tau_floor=2.0, noise=0.02, heat=16)
+    r = tid.fit_step(d, 60.0, {"k_s": 0.0}, start=start)
+    assert r is not None and r.lo is not None and r.hi is not None
+    assert r.lo < r.tau_floor_h < r.hi
+    # about one grid step (15 %) or more on each side is not a point interval
+    assert r.hi / r.lo > 1.1
 
 
 def test_floor_lag_at_the_grid_edge_is_never_identified() -> None:

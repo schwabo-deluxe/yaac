@@ -384,6 +384,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "step_request_d": "A request without a quiet start is dropped after this many days",
             "quiet_h": "The room must be quiet for this long before the step (h)",
             "quiet_k": "Quiet: the room temperature stays within +-this of a steady level (spread at most twice this, K)",
+            "trend_h": "No trend: the room temperature slope is checked over this span before the step (h)",
+            "trend_k_h": "No trend: the room temperature slope (least squares) stays within +-this (K/h)",
             "out_jump_k": "Quiet: the outdoor temperature varies at most this much (K)",
             "peak_drop_k": "The peak has passed when T_ROOM is this far below its maximum (K)",
         },

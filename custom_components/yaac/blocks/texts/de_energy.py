@@ -384,6 +384,8 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "step_request_d": "Eine Anforderung ohne ruhigen Start verfällt nach so vielen Tagen",
             "quiet_h": "So lange muss der Raum vor dem Sprung ruhig sein (h)",
             "quiet_k": "Ruhig: die Raumtemperatur bleibt innerhalb +-dieses Wertes um ein gleichmäßiges Niveau (Spanne höchstens das Doppelte, K)",
+            "trend_h": "Kein Trend: über diese Spanne wird die Steigung der Raumtemperatur vor dem Sprung geprüft (h)",
+            "trend_k_h": "Kein Trend: die Steigung der Raumtemperatur (kleinste Quadrate) bleibt innerhalb +-dieses Wertes (K/h)",
             "out_jump_k": "Ruhig: die Außentemperatur schwankt höchstens so viel (K)",
             "peak_drop_k": "Die Spitze ist vorbei, wenn T_ROOM so weit unter ihrem Maximum liegt (K)",
         },

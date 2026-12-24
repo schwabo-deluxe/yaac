@@ -464,6 +464,8 @@ NAMES: dict[str, dict[str, str]] = {
         "step_auto_days": "Abstand automatischer Test",
         "quiet_h": "Ruhezeit",
         "quiet_k": "Ruheband",
+        "trend_h": "Trendspanne",
+        "trend_k_h": "Trendgrenze",
         "out_jump_k": "Außentemperatur-Schwankung",
         "peak_drop_k": "Spitzenabfall",
         "MODEL": "Raummodell",

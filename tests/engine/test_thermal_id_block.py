@@ -362,9 +362,11 @@ class Room:
 
 
 def new_room(params: dict[str, Any] | None = None, tau_floor: float = 2.5) -> tuple[Rig, Room]:
-    r = Rig(params, start=at(0, 22.0), sun=False)
+    r = Rig(params, start=at(0, 19.0), sun=False)  # 3 h of history for the trend check
     r.set(t=20.0)
-    return r, Room(r, tau_floor=tau_floor)
+    room = Room(r, tau_floor=tau_floor)
+    room.run(at(0, 22.0))
+    return r, room
 
 
 def test_step_waits_for_the_night_window_then_heats_holds_and_returns() -> None:
@@ -445,8 +447,11 @@ def test_step_waits_for_a_quiet_room() -> None:
     room.run(at(1, 1.5))
     assert r.status()["state"] == "wait"
     room.run(at(1, 3.0))
+    assert r.status()["state"] == "wait"  # quiet again after 1 h, but the 3 h trend sees the jump
+    assert r.status()["step"]["blocked"] == "trend"
+    room.run(at(1, 5.0))
     assert r.status()["state"] == "heat"
-    assert r.status()["step"]["t0"] == pytest.approx(at(1, 2.0), abs=1.0)
+    assert r.status()["step"]["t0"] == pytest.approx(at(1, 4.0), abs=1.0)
 
 
 def test_request_without_a_quiet_start_times_out() -> None:
@@ -691,8 +696,9 @@ def test_restart_aborted_test_is_retried_next_night() -> None:
     )
     assert r2.status()["state"] == "wait" and r2.out("STEP_ACTIVE") is False
     room2 = Room(r2, tau_floor=2.5)
-    room2.run(at(2, 0.0))
-    assert r2.status()["step"]["result"] == "done"  # the window after the restart was used
+    # after a restart the 3 h trend history is incomplete: the next night's window is used
+    room2.run(at(2, 9.0))
+    assert r2.status()["step"]["result"] == "done"
 
 
 def test_completed_test_does_not_repeat_until_new_edge() -> None:
@@ -812,10 +818,10 @@ def test_eval_h_param() -> None:
 def new_win(
     params: dict[str, Any] | None = None, w: bool | None = False, o: Any = 3.0
 ) -> tuple[Rig, Room]:
-    r = Rig(params, start=at(0, 6.0), sun=False, window=True)
+    r = Rig(params, start=at(0, 5.0), sun=False, window=True)
     r.set(t=20.0, w=w)
     room = Room(r, tau_floor=2.5)
-    room.run(at(0, 8.0), o=o)  # two hours of history
+    room.run(at(0, 8.0), o=o)  # three hours of history
     return r, room
 
 
@@ -1013,7 +1019,7 @@ def test_window_restart_keeps_request_and_last_test() -> None:
     assert r.status()["state"] == "wait"
     r2 = Rig(p, state=_roundtrip(r), start=r.clock.now(), sun=False, window=True)
     r2.set(t=20.0, w=True)
-    Room(r2).run(r.clock.now() + 3 * H, o=3.0)
+    Room(r2).run(r.clock.now() + 4 * H, o=3.0)  # the restart left a gap: 3 h trend history
     assert r2.status()["state"] in ("heat", "cool")
     # a finished test is not repeated in the same window after a restart
     r3, room3 = new_win(p)
@@ -1243,10 +1249,11 @@ def test_older_state_derives_the_extension_once() -> None:
 
 
 def test_extended_duration_applies_to_automatic_requests_too() -> None:
-    r = Rig({**SMALL, "step_auto": True}, start=at(0, 22.0), sun=False)
+    r = Rig({**SMALL, "step_auto": True}, start=at(0, 19.0), sun=False)
     r.set(t=20.0)
     r.block.step_add = 2.0
     room = Room(r)
+    room.run(at(0, 22.0))
     room.run(at(1, 3.0))
     assert r.status()["state"] == "heat" and r.status()["step"]["plan_h"] == 4.0
     room.run(at(1, 3.75))
@@ -1264,3 +1271,123 @@ def test_step_h_max_is_validated() -> None:
     assert ThermalId.check_params({"step_h": 3.0, "step_h_max": 2.0}) != []
     assert ThermalId.check_params({"step_h": 3.0, "step_h_max": 3.0}) == []
     assert ThermalId.check_params({"step_h": 8.0}) == []  # an older plan with a long step_h
+
+
+# ------------------------------------------------------------------ trend check, blocked reason
+
+
+def _drive(r: Rig, until: float, temp: Any, out: Any = 3.0) -> None:
+    """Quarter by quarter: room temperature ``temp(now)``, outdoor ``out`` (value or function)."""
+    while r.clock.now() < until - 1.0:
+        now = r.clock.now()
+        r.set(t=temp(now), o=out(now) if callable(out) else out, v=0.0, s=0.0)
+        r.to(math.floor(now / Q) * Q + Q + 0.5)
+
+
+# the live series: a room that cooled steadily before the start at 22:00
+LIVE = [(18.88, 22.3), (19.33, 22.1), (19.85, 22.0), (21.07, 21.9), (21.48, 21.8), (22.0, 21.7)]
+
+
+def _live(now: float) -> float:
+    h = (now - at(0, 0.0)) / H
+    return [v for t, v in LIVE if t <= h][-1] if h >= LIVE[0][0] else LIVE[0][1]
+
+
+def test_trend_blocks_a_room_that_is_still_cooling_steadily() -> None:
+    r = Rig({"step_start": "22:00", "step_window_h": 3.0}, start=at(0, 17.0), sun=False)
+    r.set(st=True)
+    _drive(r, at(0, 22.0) + 60.0, _live)
+    # the 1 h check alone lets it through: 21.9 ... 21.7 is within +-0.3 K
+    ts = [v for v in r.block.c_t[-4:] if v is not None]
+    assert max([*ts, 21.7]) - min([*ts, 21.7]) <= 0.6
+    assert r.status()["state"] == "wait"
+    assert r.status()["step"]["blocked"] == "trend"
+    _drive(r, at(0, 22.75), lambda now: 21.7)
+    assert r.status()["state"] == "wait" and r.status()["step"]["blocked"] == "trend"
+    # constant values: the slope fades and the test starts later, not at 22:00
+    _drive(r, at(1, 1.5), lambda now: 21.7)
+    assert r.status()["state"] == "heat" and r.status()["step"]["t0"] > at(0, 22.5)
+
+
+def test_single_sensor_step_in_three_hours_passes_the_trend_check() -> None:
+    for step_at in (0.5, 1.0, 1.5, 2.0, 2.5):
+        r = Rig({"step_start": "03:00", "step_window_h": 1.0}, start=at(0, 0.0), sun=False)
+        r.set(st=True)
+        t_step = at(0, step_at)
+        _drive(r, at(0, 3.0) + 60.0, lambda now, ts=t_step: 20.0 if now < ts else 20.1)
+        assert r.status()["state"] == "heat", step_at
+
+
+def test_trend_params_and_slope_limit() -> None:
+    from custom_components.yaac.blocks.energy_thermal_id import ThermalId
+
+    assert ThermalId.check_params({}) == []
+    for key, bad in (("trend_h", 0.5), ("trend_h", 13), ("trend_k_h", 0.005), ("trend_k_h", 1.5)):
+        assert ThermalId.check_params({key: bad}), (key, bad)
+    # 0.3 K over 3 h = 0.1 K/h: blocked at the default 0.05, passes with 0.12
+    for k, state in ((0.05, "wait"), (0.12, "heat")):
+        r = Rig(
+            {"step_start": "03:00", "step_window_h": 1.0, "trend_k_h": k},
+            start=at(0, 0.0),
+            sun=False,
+        )
+        r.set(st=True)
+        _drive(r, at(0, 3.0) + 60.0, lambda now: 20.3 - 0.1 * (now - at(0, 0.0)) / H)
+        assert r.status()["state"] == state, k
+    # a shorter span ignores the older cooling
+    r = Rig(
+        {"step_start": "03:00", "step_window_h": 1.0, "trend_h": 1.0}, start=at(0, 0.0), sun=False
+    )
+    r.set(st=True)
+    _drive(
+        r,
+        at(0, 3.0) + 60.0,
+        lambda now: 20.3 - 0.1 * (now - at(0, 0.0)) / H if now < at(0, 2.0) else 20.1,
+    )
+    assert r.status()["state"] == "heat"
+
+
+def test_missing_history_is_not_quiet_for_the_trend() -> None:
+    r = Rig({"step_start": "03:00", "step_window_h": 3.0}, start=at(0, 1.5), sun=False)
+    r.set(st=True)
+    _drive(r, at(0, 3.0) + 60.0, lambda now: 20.0)  # only 1.5 h of samples
+    assert r.status()["state"] == "wait" and r.status()["step"]["blocked"] == "no_data"
+    _drive(r, at(0, 4.6), lambda now: 20.0)
+    assert r.status()["state"] == "heat"  # 3 h of samples are there at 04:30
+
+
+def test_blocked_reason_window_unquiet_outdoor_and_kept_at_timeout() -> None:
+    r = Rig(
+        {"step_start": "03:00", "step_window_h": 20.0, "step_request_d": 0.9},
+        start=at(0, 0.0),
+        sun=False,
+    )
+    r.set(st=True)
+    _drive(r, at(0, 2.0), lambda now: 20.0)
+    assert r.status()["step"]["blocked"] == "window"
+    # outdoor jumps while the room is quiet
+    _drive(r, at(0, 5.0), lambda now: 20.0, _alt_out)
+    assert r.status()["state"] == "wait" and r.status()["step"]["blocked"] == "outdoor"
+    # the room moves more than quiet_k within the hour
+    _drive(r, at(0, 5.5), lambda now: 20.0 + 1.0 * (math.floor(now / Q) % 2))
+    assert r.status()["step"]["blocked"] == "unquiet"
+    # the request expires after 0.9 d (inside the window) and keeps the last reason
+    _drive(r, at(0, 22.0), lambda now: 20.0 + 1.0 * (math.floor(now / Q) % 2))
+    st = r.status()["step"]
+    assert st["result"] == "timeout" and st["blocked"] == "unquiet"
+
+
+def test_window_cancel_keeps_the_last_blocked_reason() -> None:
+    r, room = new_win({"step_auto": False}, w=True, o=_alt_out)
+    r.set(st=True)
+    room.run(at(0, 8.5), o=_alt_out)
+    assert r.status()["step"]["blocked"] == "outdoor"
+    r.set(w=False)
+    room.run(at(0, 9.0), o=_alt_out)
+    st = r.status()["step"]
+    assert st["result"] == "timeout" and st["reason"] == "window" and st["blocked"] == "outdoor"
+    # a running test has no blocked reason
+    r2, room2 = new_win(w=True)
+    r2.set(st=True)
+    room2.run(at(0, 9.0))
+    assert r2.status()["state"] == "heat" and "blocked" not in r2.status()["step"]
