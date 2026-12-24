@@ -375,6 +375,12 @@ const FLAT_NAMES: Record<string, string> = {
   prio: "Priority", claims: "Claims", active: "Active claims", owned: "Owned", owner: "Owner", hand: "Hand pause", lock: "Locked", fading: "Fading",
 };
 const PORT_NAMES: Record<string, string> = { BRI: "BRI (brightness output)" };
+/** Lower-case output / status names of the BLINDS block (and similar): known names get a translated label, the raw name stays in the tooltip. */
+const BLOCK_NAMES: Record<string, string> = {
+  pos: "Position", tilt: "Tilt", shade: "Shade", privacy: "Privacy", privacy_hand: "Privacy by hand", cinema: "Cinema", wind: "Wind", frost: "Frost",
+  rain: "Rain", ice: "Ice", hand: "Hand pause", tilted: "Slats tilted", lit: "Sunlit share", why: "Reason", ask_auto: "Ask to resume auto", dark: "Dark",
+  down: "Lowered", open: "Is open", protect: "Protection", layer: "Layer", profile: "Profile", profile_end: "Profile ended", move: "Moving",
+};
 
 /** Translated adapter field label ("Set" is also a button text with another German word, so this one is special-cased). */
 export function fieldLabel(label: string): string {
@@ -386,18 +392,20 @@ export const isStructural = (p: PortTrace): boolean => !!p.path && (p.path === "
 
 function leafName(path: string): string {
   if (path === "#len") return t("(number of values)");
+  if (path === "#rest") return t("(further values)");
   if (path.endsWith(".#len")) return t("{name} (number of values)", { name: leafName(path.slice(0, -5)) });
   if (path.startsWith("base.")) return t("Base · {name}", { name: leafName(path.slice(5)) });
   const m = /^(\w+)\.(\d+)$/.exec(path);
   const part = m ? COLOUR_PARTS[m[1]]?.[Number(m[2])] : undefined;
   if (part) return t(part);
+  if (BLOCK_NAMES[path]) return t(BLOCK_NAMES[path]);
   return FLAT_NAMES[path] ? t(FLAT_NAMES[path]) : path;
 }
 
 /** The track name without its port prefix (``Hue``); adapter fields by their translated label. */
 export function trackLeaf(p: PortTrace): string {
   if (p.meta) return trackName(p);
-  return p.path ? leafName(p.path) : PORT_NAMES[p.port] ? t(PORT_NAMES[p.port]) : p.port;
+  return p.path ? leafName(p.path) : PORT_NAMES[p.port] ? t(PORT_NAMES[p.port]) : BLOCK_NAMES[p.port] ? t(BLOCK_NAMES[p.port]) : p.port;
 }
 
 /** Raw technical name of a track (``OUT.hs_color.0``, adapter field name): the tooltip for experts. */
@@ -612,6 +620,16 @@ export function colourText(c: DebugColour): string {
   return `${c[0]} ${(c.slice(1) as number[]).map((x) => Math.round(x)).join(",")}`;
 }
 
+/** Text of one lane / colour value (``on`` / ``off``, text, number, colour; ``–`` without a value). */
+export function laneText(p: PortTrace, v: unknown): string {
+  if (typeof v === "string") {
+    const c = p.meta?.kind === "colour" ? decodeColour(v) : null;
+    return c ? colourText(c) : v === "" ? "–" : v;
+  }
+  if (typeof v === "number" && !Number.isNaN(v)) return p.type === "BOOL" || (p.meta?.kind === "lane" && (v === 0 || v === 1)) ? t(v ? "on" : "off") : `${formatLive(v)}${p.unit ? ` ${p.unit}` : ""}`;
+  return "–";
+}
+
 /** Every visible value at time ``tm`` (step hold: last row at or before ``tm``; ``–`` before the first row and after a gap). ``keys``: only these tracks. */
 export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: number[], keys?: string[]): HoverValue[] {
   const g = chartGroups(b, visible);
@@ -654,47 +672,286 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
     const p = tracks.get(k);
     if (!p) continue;
     const v = at(p, effectiveValues(p));
-    let text = dash;
-    if (typeof v === "string") text = v === "" ? dash : v;
-    else if (typeof v === "number") text = p.type === "BOOL" || p.meta?.kind === "lane" && (v === 0 || v === 1) ? t(v ? "on" : "off") : formatLive(v);
-    out.push({ key: k, label: trackLabel(p), raw: trackRaw(p), group: "lane", kind: "lane", text, css: null });
+    out.push({ key: k, label: trackLabel(p), raw: trackRaw(p), group: "lane", kind: "lane", text: laneText(p, v), css: null });
   }
   return keys ? out.filter((v) => keys.includes(v.key)) : out;
 }
 
-/** A track with at most one row never changed in the window: it is hidden at first and listed under "constant". */
-export const isConstantTrack = (p: PortTrace): boolean => p.t.length <= 1;
+/* ---------------------------------------------------------- constant / duplicate */
+
+const nullish = (x: unknown): boolean => x === null || x === undefined || (typeof x === "number" && Number.isNaN(x));
+
+/** The value changes of a track as shown: ``null`` rows dropped (unknown), repeated values merged (a plan restart writes a fresh row). */
+export interface Signal {
+  t: number[];
+  v: unknown[];
+}
+const signals = new WeakMap<PortTrace, Signal>();
+export function signalOf(p: PortTrace): Signal {
+  let s = signals.get(p);
+  if (!s) {
+    s = { t: [], v: [] };
+    const v = effectiveValues(p);
+    for (let i = 0; i < p.t.length; i++) {
+      if (nullish(v[i])) continue;
+      if (s.v.length && s.v[s.v.length - 1] === v[i]) continue;
+      s.t.push(p.t[i]);
+      s.v.push(v[i]);
+    }
+    signals.set(p, s);
+  }
+  return s;
+}
+
+/** Timing difference under which two change times count as the same moment (restart, rows written a tick apart). */
+export const SAME_TIME_S = 2;
+
+/** Same effective signal: the same sequence of values with change times within ``SAME_TIME_S`` (the time of the first row is the window start, not a change). */
+export function sameSignal(a: PortTrace, b: PortTrace): boolean {
+  const x = signalOf(a);
+  const y = signalOf(b);
+  if (!x.v.length || x.v.length !== y.v.length) return false;
+  for (let i = 0; i < x.v.length; i++) {
+    if (x.v[i] !== y.v[i]) return false;
+    if (i > 0 && Math.abs(x.t[i] - y.t[i]) > SAME_TIME_S) return false;
+  }
+  return true;
+}
+
+/** A track with at most one distinct value (``null`` rows do not count) in the loaded window never changed: it is hidden at first and listed under "without change". */
+export const isConstantTrack = (p: PortTrace): boolean => signalOf(p).v.length <= 1;
 
 /** A track without any value in the loaded range (no rows, or only ``null``): hidden at first. */
-export const isEmptyTrack = (p: PortTrace): boolean => (p.v as unknown[]).every((x) => x === null || x === undefined || (typeof x === "number" && Number.isNaN(x)));
+export const isEmptyTrack = (p: PortTrace): boolean => signalOf(p).v.length === 0;
 
-const hiddenAtFirst = (p: PortTrace): boolean => isConstantTrack(p) || isEmptyTrack(p) || isStructural(p);
+/** The one value of a constant track (``undefined`` without any value). */
+export const constantValue = (p: PortTrace): unknown => signalOf(p).v[0];
 
-/** Tracks shown at first: adapter fields, otherwise the outputs and the inputs that have data; constant tracks stay hidden. */
-export function defaultVisible(b: BlockTrace): Set<string> {
-  const out = new Set<string>();
-  if (b.adapter) {
-    for (const f of b.adapter.fields) if (f.meta?.kind !== "marker" && !hiddenAtFirst(f)) out.add(f.key);
-    for (const p of b.ports) if (p.dir === "out" && !hiddenAtFirst(p)) out.add(p.key);
-    return out;
-  }
-  let ins = 0;
-  for (const p of b.ports) {
-    if (hiddenAtFirst(p)) continue;
-    if (p.dir === "out") out.add(p.key);
-    else if (p.dir === "in" && ins++ < 8) out.add(p.key);
+const hiddenAtFirst = (p: PortTrace): boolean => isConstantTrack(p) || isStructural(p);
+
+/** Sub-units of an adapter (``links`` of the field ``links.hand``): the same field of several units is one meaning. */
+export function adapterUnits(b: BlockTrace): string[] {
+  const out: string[] = [];
+  for (const f of b.adapter?.fields ?? []) {
+    const n = fieldName(f);
+    const dot = n.indexOf(".");
+    if (dot > 0 && !out.includes(n.slice(0, dot))) out.push(n.slice(0, dot));
   }
   return out;
 }
 
-/** Visibility after a reload: the user's choice for tracks seen before, the defaults for new tracks. */
-export function reconcileVisible(prev: Set<string> | undefined, known: Set<string> | undefined, b: BlockTrace): { visible: Set<string>; known: Set<string> } {
+/** Name of a track without its unit: ``{ base: "hand", unit: "links" }`` for the field ``links.hand`` and for the status leaf ``hand_links``. */
+export function splitUnit(p: PortTrace, units: string[]): { base: string; unit: string | null } {
+  if (p.meta) {
+    const n = fieldName(p);
+    const dot = n.indexOf(".");
+    return dot > 0 ? { base: n.slice(dot + 1), unit: n.slice(0, dot) } : { base: n, unit: null };
+  }
+  let name = p.path ?? p.port;
+  const segs = name.split(".");
+  if (segs.length > 1 && /^\d+$/.test(segs[segs.length - 1])) name = segs.slice(-2).join(".");
+  else name = segs[segs.length - 1];
+  if (!BLOCK_NAMES[name]) {
+    for (const u of units) if (name.length > u.length + 1 && name.endsWith(`_${u}`)) return { base: name.slice(0, -u.length - 1), unit: u };
+  }
+  return { base: name, unit: null };
+}
+
+/** A set of tracks with the same meaning and the same signal; ``rep`` is the one that stays (adapter field, then output, then data leaf). */
+export interface TrackFold {
+  rep: PortTrace;
+  /** The other tracks (without ``rep``), in track order. */
+  others: PortTrace[];
+  /** Distinct units over all members, ``rep`` first. */
+  units: string[];
+}
+
+const foldRank = (p: PortTrace): number => (p.meta ? 0 : p.dir === "out" ? (p.path ? 2 : 1) : 3);
+
+/** Tracks that carry the same signal under the same base name (units such as ``links`` / ``rechts`` aside) are one fold. Unrelated names are never merged. */
+export function foldDuplicates(b: BlockTrace, tracks: PortTrace[]): TrackFold[] {
+  const units = adapterUnits(b);
+  const buckets = new Map<string, PortTrace[][]>();
+  const order: PortTrace[][] = [];
+  for (const p of tracks) {
+    const key = splitUnit(p, units).base.toLowerCase();
+    let list = buckets.get(key);
+    if (!list) buckets.set(key, (list = []));
+    let g = list.find((m) => sameSignal(m[0], p));
+    if (!g) {
+      g = [];
+      list.push(g);
+      order.push(g);
+    }
+    g.push(p);
+  }
+  return order.map((g) => {
+    const rep = g.reduce((a, c) => (foldRank(c) < foldRank(a) ? c : a));
+    const un: string[] = [];
+    for (const m of [rep, ...g.filter((x) => x !== rep)]) {
+      const u = splitUnit(m, units).unit;
+      if (u && !un.includes(u)) un.push(u);
+    }
+    return { rep, others: g.filter((x) => x !== rep), units: un };
+  });
+}
+
+/** Tracks that can show up as rows: adapter fields and outputs of an adapter block, outputs and inputs of any other block (structural leaves excluded). */
+export function rowCandidates(b: BlockTrace): PortTrace[] {
+  const out: PortTrace[] = [];
+  if (b.adapter) {
+    for (const f of b.adapter.fields) if (f.meta?.kind !== "marker") out.push(f);
+    for (const p of b.ports) if (p.dir === "out" && !isStructural(p)) out.push(p);
+  } else {
+    for (const p of b.ports) if ((p.dir === "out" || p.dir === "in") && !isStructural(p)) out.push(p);
+  }
+  return out;
+}
+
+interface FoldIndex {
+  folds: TrackFold[];
+  byKey: Map<string, TrackFold>;
+}
+const foldIndexes = new WeakMap<BlockTrace, FoldIndex>();
+/** Folds over all candidates of a block (cached per block object). */
+export function foldIndex(b: BlockTrace): FoldIndex {
+  let ix = foldIndexes.get(b);
+  if (!ix) {
+    const folds = foldDuplicates(b, rowCandidates(b).filter((p) => !isEmptyTrack(p)));
+    const byKey = new Map<string, TrackFold>();
+    for (const f of folds) for (const m of [f.rep, ...f.others]) byKey.set(m.key, f);
+    ix = { folds, byKey };
+    foldIndexes.set(b, ix);
+  }
+  return ix;
+}
+
+/** Tracks shown at first: adapter fields, otherwise the outputs and the inputs that have data; constant tracks stay hidden, duplicates are shown once. */
+export function defaultVisible(b: BlockTrace): Set<string> {
+  const out = new Set<string>();
+  const cand = rowCandidates(b).filter((p) => !hiddenAtFirst(p));
+  let ins = 0;
+  for (const f of foldDuplicates(b, cand)) {
+    const p = f.rep;
+    if (!b.adapter && p.dir === "in" && ins++ >= 8) continue;
+    out.add(p.key);
+  }
+  return out;
+}
+
+/**
+ * Visibility after a reload or a live update. ``manual`` = tracks the user switched by hand: they keep the choice. All other tracks
+ * follow the defaults, so a hidden track that starts to change appears by itself. Without ``manual`` the choice of every known track is kept.
+ */
+export function reconcileVisible(prev: Set<string> | undefined, known: Set<string> | undefined, b: BlockTrace, manual?: Set<string>): { visible: Set<string>; known: Set<string> } {
   const keys = new Set(allTracks(b).map((p) => p.key));
   if (!prev || !known) return { visible: defaultVisible(b), known: keys };
   const def = defaultVisible(b);
   const visible = new Set<string>();
-  for (const k of keys) if (known.has(k) ? prev.has(k) : def.has(k)) visible.add(k);
-  return { visible, known: keys };
+  for (const k of keys) {
+    const sticky = known.has(k) && (manual ? manual.has(k) : true);
+    if (sticky ? prev.has(k) : def.has(k)) visible.add(k);
+  }
+  const same = visible.size === prev.size && [...visible].every((k) => prev.has(k));
+  const sameKnown = keys.size === known.size && [...keys].every((k) => known.has(k));
+  return { visible: same ? prev : visible, known: sameKnown ? known : keys };
+}
+
+/* ------------------------------------------------------------------ tables */
+
+export interface StateRow {
+  key: string;
+  kind: "colour" | "lane";
+  /** Label without the unit and the port prefix; ``Hand (links, rechts)`` when the row stands for several units. */
+  label: string;
+  /** Raw technical name. */
+  raw: string;
+  /** The tracks that carry the same signal and are not shown: ``label`` (translated) and ``raw`` name of each. */
+  stands: { label: string; raw: string }[];
+}
+export interface StateTable {
+  id: string;
+  title: string;
+  rows: StateRow[];
+}
+
+/** Translated name of a track without its unit (``Hand pause`` for ``hand_links`` and ``links.hand``). */
+function baseLabel(p: PortTrace, units: string[]): string {
+  if (p.meta) return fieldLabel(p.meta.label);
+  const { base, unit } = splitUnit(p, units);
+  if (!p.path) return BLOCK_NAMES[base] ? t(BLOCK_NAMES[base]) : PORT_NAMES[base] ? t(PORT_NAMES[base]) : base;
+  return leafName(unit && p.path.endsWith(`_${unit}`) ? p.path.slice(0, -unit.length - 1) : p.path);
+}
+
+/** Label of a row: the unit is dropped inside the table of its unit, kept elsewhere; units merged by a fold are listed. */
+export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefined, shown: Set<string>): { label: string; stands: StateRow["stands"] } {
+  const units = adapterUnits(b);
+  const name = baseLabel(p, units);
+  const stands = fold ? [fold.rep, ...fold.others].filter((m) => m !== p && !shown.has(m.key)) : [];
+  const us: string[] = [];
+  for (const m of [p, ...stands]) {
+    const u = splitUnit(m, units).unit;
+    if (u && !us.includes(u)) us.push(u);
+  }
+  const own = splitUnit(p, units).unit;
+  const label = us.length > 1 ? `${name} (${us.join(", ")})` : own && !p.meta ? `${name} (${own})` : name;
+  return { label, stands: stands.map((m) => ({ label: trackName(m), raw: trackRaw(m) })) };
+}
+
+/** The visible bool / text / colour rows split into small tables: one per adapter unit, adapter fields, outputs, status details (data leaves), inputs. */
+export function stateTables(b: BlockTrace, visible: Set<string>): StateTable[] {
+  const g = chartGroups(b, visible);
+  const ix = trackIndex(b).byKey;
+  const fx = foldIndex(b);
+  const order: string[] = [];
+  const tables = new Map<string, StateTable>();
+  const add = (id: string, title: string, row: StateRow) => {
+    let tb = tables.get(id);
+    if (!tb) {
+      tb = { id, title, rows: [] };
+      tables.set(id, tb);
+      order.push(id);
+    }
+    tb.rows.push(row);
+  };
+  for (const [kind, keys] of [["colour", g.colours], ["lane", g.lanes]] as const) {
+    for (const k of keys) {
+      const p = ix.get(k);
+      if (!p) continue;
+      const { label, stands } = rowLabel(b, p, fx.byKey.get(k), visible);
+      const row: StateRow = { key: k, kind, label, raw: trackRaw(p), stands };
+      if (p.meta) {
+        const u = splitUnit(p, adapterUnits(b)).unit;
+        if (u) add(`u:${u}`, u, row);
+        else add("fields", t("Block states"), row);
+      } else if (p.dir === "out") {
+        if (p.path) add("details", t("Status details"), row);
+        else add("outputs", t("Outputs"), row);
+      } else add("inputs", t("Inputs"), row);
+    }
+  }
+  const rank = (id: string) => (id.startsWith("u:") ? 0 : id === "fields" ? 1 : id === "outputs" ? 2 : id === "details" ? 3 : 4);
+  return order.map((id) => tables.get(id)!).sort((a, c) => rank(a.id) - rank(c.id));
+}
+
+export interface ConstEntry {
+  /** Track to show when the entry is picked. */
+  key: string;
+  label: string;
+  raw: string;
+  /** The value that never changed. */
+  value: string;
+  stands: { label: string; raw: string }[];
+}
+
+/** The tracks that never changed in the window (and are not shown), duplicates folded, each with its value: the collapsed "without change" list. */
+export function constantEntries(b: BlockTrace, visible: Set<string>): ConstEntry[] {
+  const cand = rowCandidates(b).filter((p) => isConstantTrack(p) && !visible.has(p.key));
+  return foldDuplicates(b, cand).map((f) => {
+    const { label, stands } = rowLabel(b, f.rep, { rep: f.rep, others: f.others, units: f.units }, visible);
+    const v = constantValue(f.rep);
+    return { key: f.rep.key, label, raw: trackRaw(f.rep), value: v === undefined ? "–" : laneText(f.rep, v), stands };
+  });
 }
 
 /** Ports grouped by direction (inputs, outputs, hidden inputs); flattened DATA leaves share one entry. */
@@ -943,6 +1200,8 @@ const FIELD_LABELS = [
   "Cinema", "Shade", "Wind", "Rain", "Frost", "Ice", "Light on (lit)", "Hand", "Profile", "Automatic value", "Actual value", "Deviation",
   "Frozen", "Sunset", "Day / night", "Not driven", "Unavailable", "Central", "Sun",
   "States (lanes)", "Brightness: set vs. read back (%)", "Status numbers (priority, claims)", "Brightness %", "Colour channels (RGB / HS)", "Values",
+  "Reason", "Dark", "Lowered", "Is open", "Slats tilted", "Sunlit share", "Ask to resume auto", "Profile ended", "Moving", "Privacy by hand", "(further values)",
+  "Block states", "Status details", "on", "off", "{n} without change", "Show this row", "Collapse", "Expand", "Same signal",
   "Hue", "Saturation", "Red", "Green", "Blue", "White", "Cold white", "Warm white", "Colour temperature", "Effect", "x", "y", "On", "Mode",
   "Priority", "Claims", "Active claims", "Owned", "Base · {name}", "{name} (number of values)", "(number of values)", "BRI (brightness output)",
   "Internal state", "Inputs", "Outputs", "Current state · now", "State at end of range",

@@ -14,6 +14,8 @@ interface TrackDef {
   source?: PortTrace["source"];
   const?: unknown;
   neg?: boolean;
+  /** Writes a repeated row in the middle of the window (as a plan restart does): the value does not change. */
+  restart?: boolean;
   /** Leaf path of a flattened DATA port. */
   path?: string;
 }
@@ -122,9 +124,11 @@ export function buildWorld(ref: number): BlockDef[] {
   };
   const cover = (n: string) => (t: number) => {
     const h = hod(t);
-    const layer = h >= 22 || h < 6 ? "privacy" : day(t) > 0.7 ? "shade" : "auto";
+    const layer = h >= 22 || h < 6 ? "privacy" : day(t) > (n === "wz2" ? 0.55 : 0.7) ? "shade" : "auto";
     return { layer, pos: layer === "privacy" ? 0 : layer === "shade" ? 40 : 100, tilt: layer === "shade" ? 50 : 0, n };
   };
+  const handCover = (t: number) => (t >= ref - 5 * 3600 && t < ref - 5 * 3600 + 40 * 60 ? 1 : 0);
+  const why = (n: string) => (t: number) => `Sun low: ${cover(n)(t).layer}`;
   const bFields = ["wz1", "wz2"].flatMap((n) => {
     const c = cover(n);
     return [
@@ -132,11 +136,29 @@ export function buildWorld(ref: number): BlockDef[] {
       field("blinds", `${n}.tilt`, "line", `${n}`, "Tilt", (t) => c(t).tilt, "%"),
       field("blinds", `${n}.layer`, "lane", `${n}l`, "Layer", (t) => c(t).layer),
       field("blinds", `${n}.shade`, "lane", `${n}s`, "Shade", (t) => (c(t).layer === "shade" ? 1 : 0)),
+      field("blinds", `${n}.hand`, "lane", `${n}h`, "Hand", (t) => handCover(t)),
+      field("blinds", `${n}.protect`, "lane", `${n}p`, "Protection", () => 0),
     ];
   });
+  /** The same signals as plain outputs and as status leaves, the way the real block reports them (duplicates of the adapter fields). */
+  const bOut = (name: string, fnOf: (n: string) => Fn, type: PortTrace["type"] = "BOOL", extra: Partial<TrackDef> = {}): TrackDef[] => [
+    { key: `${PLAN}/blinds#${name}`, port: name, dir: "out", type, fn: fnOf("wz1"), ...extra },
+    ...["wz1", "wz2", ""].map((n): TrackDef => ({ key: `${PLAN}/blinds#status.${name}${n ? `_${n}` : ""}`, port: "status", path: `${name}${n ? `_${n}` : ""}`, dir: "out", type, fn: fnOf(n || "wz1"), ...extra })),
+  ];
   const blinds: BlockDef = {
     id: "blinds", type: "BLINDS", title: "Living room blinds", adapter: "blinds",
-    ports: [num(`${PLAN}/blinds#POS`, "POS", (t) => cover("wz1")(t).pos, { unit: "%" })],
+    ports: [
+      num(`${PLAN}/blinds#POS`, "POS", (t) => cover("wz1")(t).pos, { unit: "%" }),
+      ...bOut("hand", () => handCover),
+      ...bOut("shade", (n) => (t) => (cover(n)(t).layer === "shade" ? 1 : 0)),
+      ...bOut("wind", () => () => 0, "BOOL", { restart: true }),
+      ...bOut("frost", () => () => 0),
+      ...bOut("cinema", () => () => 0, "BOOL", { restart: true }),
+      ...bOut("why", why, "TEXT"),
+      { key: `${PLAN}/blinds#status.dark`, port: "status", path: "dark", dir: "out", type: "BOOL", fn: (t) => (day(t) > 0.05 ? 0 : 1) },
+      { key: `${PLAN}/blinds#status.open`, port: "status", path: "open", dir: "out", type: "BOOL", fn: (t) => (cover("wz1")(t).pos > 20 ? 1 : 0) },
+      { key: `${PLAN}/blinds#status.#rest`, port: "status", path: "#rest", dir: "out", type: "INT", fn: () => 5 },
+    ],
     fields: [...bFields, field("blinds", "profile", "lane", "profile", "Profile", () => "summer")],
     state: (t) => ({ covers: Object.fromEntries(["wz1", "wz2"].map((n) => { const c = cover(n)(t); return [n, { pos: c.pos, tilt: c.tilt, layer: c.layer, why_text: c.layer, flags: { shade: c.layer === "shade", privacy: c.layer === "privacy" } }]; })), profile: "summer", profile_end: null }),
     ins: [], outs: [],
@@ -199,8 +221,17 @@ function rows(def: TrackDef, start: number, end: number): { t: number[]; v: Val[
   return { t, v };
 }
 
+/** A repeated row at the middle of the window (restart) plus a ``null`` row just before it (the value is unknown while the plan is down). */
+function withRestart(r: { t: number[]; v: Val[] }, start: number, end: number): { t: number[]; v: Val[] } {
+  const mid = Math.round((start + end) / 2);
+  let i = r.t.findIndex((x) => x > mid);
+  if (i < 0) i = r.t.length;
+  const cur = i > 0 ? r.v[i - 1] : null;
+  return { t: [...r.t.slice(0, i), mid - 1, mid, ...r.t.slice(i)], v: [...r.v.slice(0, i), null, cur, ...r.v.slice(i)] };
+}
+
 function trace(def: TrackDef, start: number, end: number): PortTrace {
-  const r = rows(def, start, end);
+  const r = def.restart ? withRestart(rows(def, start, end), start, end) : rows(def, start, end);
   const text = def.type === "TEXT" || def.meta?.kind === "colour" || r.v.some((x) => typeof x === "string");
   return {
     key: def.key, port: def.port, path: def.path ?? null, dir: def.dir, type: text ? "TEXT" : def.type, enc: text ? "text" : "num", t: r.t, v: r.v as PortTrace["v"],

@@ -46,6 +46,8 @@ export class YaacDebugView extends LitElement {
   /** Shared zoom of all timelines (seconds), ``null`` = whole window. */
   @state() private zoom: [number, number] | null = null;
   private knownBy = new Map<string, Set<string>>();
+  /** Tracks the user switched on or off by hand: they keep that choice, the rest follows the defaults (also while live). */
+  private manualBy = new Map<string, Set<string>>();
   private unsub?: () => void;
   private token = 0;
   private shown?: { src: DebugPayload; h: number; out: DebugPayload };
@@ -166,6 +168,7 @@ export class YaacDebugView extends LitElement {
       this.cursor = null;
       this.visibleBy = new Map();
       this.knownBy = new Map();
+      this.manualBy = new Map();
       this.zoom = null;
     }
     this.payload = null;
@@ -198,19 +201,27 @@ export class YaacDebugView extends LitElement {
       return;
     }
     if (msg.meta) return void this.reload();
-    if (this.payload) this.payload = mergeDelta(this.payload, msg);
+    if (!this.payload) return;
+    const old = this.payload;
+    const next = mergeDelta(old, msg);
+    this.payload = next;
+    // a hidden track that starts to change appears by itself: only for blocks the delta touched
+    if (next.blocks.some((b, i) => b !== old.blocks[i])) this.reconcile(next, old);
   }
 
   /** Keep the user's track selection, give new tracks their default visibility. */
-  private reconcile(p: DebugPayload): void {
+  private reconcile(p: DebugPayload, old?: DebugPayload): void {
     const vis = new Map(this.visibleBy);
-    for (const b of p.blocks) {
+    let changed = false;
+    p.blocks.forEach((b, i) => {
+      if (old && old.blocks[i] === b) return;
       const k = `${b.plan}/${b.block}`;
-      const r = reconcileVisible(vis.get(k), this.knownBy.get(k), b);
+      const r = reconcileVisible(vis.get(k), this.knownBy.get(k), b, this.manualBy.get(k) ?? new Set());
+      if (r.visible !== vis.get(k)) changed = true;
       vis.set(k, r.visible);
       this.knownBy.set(k, r.known);
-    }
-    this.visibleBy = vis;
+    });
+    if (changed || !old) this.visibleBy = vis;
   }
 
   /** The wiring changed: load the payload again. */
@@ -318,15 +329,17 @@ export class YaacDebugView extends LitElement {
           ? html`<button class="rm" title=${t("Remove from view")} @click=${() => this.removeBlock({ plan: b.plan, block: b.block })}>${icon("close", 14)}</button>`
           : nothing}
       </header>
-      <div class="grid">
+      <div class="grid" @yaac-debug-visible=${(e: CustomEvent<{ visible: Set<string>; changed?: string[] }>) => {
+          this.visibleBy = new Map(this.visibleBy).set(k, e.detail.visible);
+          const man = new Set(this.manualBy.get(k));
+          for (const c of e.detail.changed ?? []) man.add(c);
+          this.manualBy = new Map(this.manualBy).set(k, man);
+        }}>
         <div class="main">
           <yaac-debug-timeline .payload=${p} .block=${b} .visible=${visible} .cursor=${this.cursor} .zoom=${this.zoom}></yaac-debug-timeline>
           ${a ? html`<div class="adapter"><h4 class="when">${adapterHeading(this.cursor, this.live, lang())}</h4>${this.renderAdapter(b, p)}</div>` : nothing}
         </div>
-        <div class="side"
-          @yaac-debug-visible=${(e: CustomEvent<{ visible: Set<string> }>) => {
-            this.visibleBy = new Map(this.visibleBy).set(k, e.detail.visible);
-          }}>
+        <div class="side">
           <yaac-debug-ports .block=${b} .visible=${visible} .cursor=${this.cursor} .now=${p.now}></yaac-debug-ports>
           <yaac-debug-neighbours .block=${b}></yaac-debug-neighbours>
         </div>

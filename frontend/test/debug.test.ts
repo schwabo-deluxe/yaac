@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { MockApi } from "../src/api/mock";
+import { CONST_TABLE, loadOpen, saveOpen, tableIsOpen, toggleOpen } from "../src/model/debug-tables";
 import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import {
   adapterHeading, debugTicks, groupTitle, panRange, rangeClass, zoomAround, addToSubject, alignedData, allTracks, briFieldOf, chartGroups, effectiveValues, isConstantTrack, markerStyle, parseSubject, reconcileVisible, removeFromSubject, trackIndex, trackName, trackRaw, isStructural, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
-  handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey, valuesAt,
+  constantEntries, foldDuplicates, sameSignal, stateTables, handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey, valuesAt,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type PortTrace,
 } from "../src/model/debug";
 
@@ -493,5 +494,144 @@ describe("trackName / empty series / colour chart", () => {
   it("valuesAt carries the raw name", () => {
     const b = block([d("OUT", "hs_color.0", { t: [0], v: [30] })]);
     expect(valuesAt(b, new Set([b.ports[0].key]), 5, [])[0]).toMatchObject({ label: "OUT · Hue", raw: "OUT.hs_color.0" });
+  });
+});
+
+describe("constant and duplicate tracks", () => {
+  const f = (key: string, t: number[], v: (number | string | null)[], over: Partial<PortTrace> = {}) => port(key, { t, v: v as PortTrace["v"], meta: meta("lane"), ...over });
+  it("a track with at most one distinct non-null value is constant, however many rows it has", () => {
+    expect(isConstantTrack(port("p/b#A", { t: [0, 100, 200], v: [0, 0, 0] }))).toBe(true);
+    expect(isConstantTrack(port("p/b#A", { t: [0, 100, 200], v: [0, null, 0] }))).toBe(true);
+    expect(isConstantTrack(port("p/b#A", { t: [0, 100], v: [null, null] }))).toBe(true);
+    expect(isConstantTrack(port("p/b#A", { t: [], v: [] }))).toBe(true);
+    expect(isConstantTrack(port("p/b#A", { t: [0, 100, 200], v: [0, 1, 0] }))).toBe(false);
+    expect(isConstantTrack(port("p/b#A", { t: [0, 100], v: ["a", "b"], enc: "text" }))).toBe(false);
+  });
+  it("a negated bool is judged after the inversion and keeps being constant", () => {
+    expect(isConstantTrack(port("p/b#N", { type: "BOOL", neg: true, t: [0, 50], v: [1, 1] }))).toBe(true);
+  });
+  it("same signal ignores repeated rows, null rows and timing differences up to 2 s", () => {
+    const a = f("p/b#~a", [0, 100, 500], [0, 1, 0]);
+    expect(sameSignal(a, f("p/b#~b", [0, 50, 101.5, 499, 600], [0, 0, 1, 0, 0]))).toBe(true);
+    expect(sameSignal(a, f("p/b#~b", [0, 100, 500], [0, null, 0]))).toBe(false);
+    expect(sameSignal(a, f("p/b#~b", [0, 105, 500], [0, 1, 0]))).toBe(false);
+    expect(sameSignal(a, f("p/b#~b", [0, 100], [0, 1]))).toBe(false);
+    expect(sameSignal(a, f("p/b#~b", [20, 100, 500], [0, 1, 0]))).toBe(true); // the first row is the window start, not a change
+    expect(sameSignal(f("p/b#~e", [], []), f("p/b#~f", [], []))).toBe(false);
+  });
+  const hand = (k: string, over: Partial<PortTrace> = {}) => port(`p/b#${k}`, { type: "BOOL", t: [0, 100, 500], v: [0, 1, 0], ...over });
+  it("folds the same field of several units and the plain output and status leaf, adapter field first", () => {
+    const b = block(
+      [hand("hand"), hand("status.hand", { port: "status", path: "hand" }), hand("status.hand_rechts", { port: "status", path: "hand_rechts" })],
+      [hand("~links.hand", { meta: meta("lane", "h", "Hand") }), hand("~rechts.hand", { meta: { ...meta("lane", "h", "Hand") }, t: [0, 101, 500] })],
+    );
+    const folds = foldDuplicates(b, allTracks(b));
+    expect(folds).toHaveLength(1);
+    expect(folds[0].rep.key).toBe("p/b#~links.hand");
+    expect(folds[0].others.map((x) => x.key)).toEqual(["p/b#hand", "p/b#status.hand", "p/b#status.hand_rechts", "p/b#~rechts.hand"]);
+    expect(folds[0].units).toEqual(["links", "rechts"]);
+  });
+  it("does not merge different names that happen to carry the same signal", () => {
+    const b = block([hand("dark"), hand("privacy")]);
+    expect(foldDuplicates(b, b.ports)).toHaveLength(2);
+  });
+  it("prefers a plain output over a data leaf", () => {
+    const b = block([hand("status.why", { port: "status", path: "why" }), hand("why")]);
+    expect(foldDuplicates(b, b.ports)[0].rep.key).toBe("p/b#why");
+  });
+  it("shows duplicates once and leaves constant rows out at first", () => {
+    const b = block(
+      [hand("hand"), hand("status.hand", { port: "status", path: "hand" }), port("p/b#wind", { type: "BOOL", t: [0, 100], v: [0, 0] }), port("p/b#shade", { type: "BOOL", t: [0, 100, 200], v: [null, 0, 0] })],
+      [hand("~links.hand", { meta: meta("lane") })],
+    );
+    expect([...defaultVisible(b)]).toEqual(["p/b#~links.hand"]);
+  });
+  it("a hidden track that starts to change appears by itself; a choice made by hand stays", () => {
+    const quiet = () => port("p/b#Q", { type: "BOOL", t: [0, 100], v: [0, 0] });
+    const busy = () => port("p/b#B", { type: "BOOL", t: [0, 100, 200], v: [0, 1, 0] });
+    const b1 = block([quiet(), busy(), port("p/b#M", { type: "BOOL", t: [0, 100], v: [0, 0] })]);
+    const first = reconcileVisible(undefined, undefined, b1);
+    expect([...first.visible]).toEqual(["p/b#B"]);
+    const manual = new Set(["p/b#B", "p/b#M"]);
+    const prev = new Set(["p/b#M"]); // B switched off by hand, the constant M shown by hand
+    const b2 = block([port("p/b#Q", { type: "BOOL", t: [0, 100, 300], v: [0, 0, 1] }), busy(), port("p/b#M", { type: "BOOL", t: [0, 100], v: [0, 0] })]);
+    const live = reconcileVisible(prev, first.known, b2, manual);
+    expect([...live.visible].sort()).toEqual(["p/b#M", "p/b#Q"]);
+    expect(reconcileVisible(live.visible, live.known, b2, manual).visible).toBe(live.visible); // nothing changed: same object
+  });
+  it("splits the visible rows into small tables: units, fields, outputs, status details, inputs", () => {
+    const b = block(
+      [hand("hand"), hand("status.dark", { port: "status", path: "dark" }), hand("status.hand_links", { port: "status", path: "hand_links" }), hand("I", { dir: "in" }), hand("status.why_rechts", { port: "status", path: "why_rechts", type: "TEXT", enc: "text", t: [0, 50], v: ["a", "b"] })],
+      [hand("~links.hand", { meta: meta("lane", "h", "Hand") }), hand("~rechts.hand", { meta: meta("lane", "h", "Hand"), v: [0, 0, 1] }), hand("~mode", { meta: meta("lane", "m", "Mode"), v: [0, 1, 1] })],
+    );
+    const vis = new Set(allTracks(b).map((p) => p.key));
+    const tabs = stateTables(b, vis);
+    expect(tabs.map((x) => x.id)).toEqual(["u:links", "u:rechts", "fields", "outputs", "details", "inputs"]);
+    expect(tabs.map((x) => x.title)).toEqual(["links", "rechts", "Block states", "Outputs", "Status details", "Inputs"]);
+    expect(tabs[0].rows.map((r) => r.label)).toEqual(["Hand"]);
+    expect(tabs[4].rows.map((r) => r.label)).toEqual(["Dark", "Hand pause (links)", "Reason (rechts)"]); // no "status ·" prefix, known names translated
+    expect(tabs[4].rows[2].raw).toBe("status.why_rechts");
+  });
+  it("a row that stands for others says which, and merges unit names into its label", () => {
+    const b = block(
+      [hand("hand"), hand("status.hand_links", { port: "status", path: "hand_links" })],
+      [hand("~links.hand", { meta: meta("lane", "h", "Hand") }), hand("~rechts.hand", { meta: meta("lane", "h", "Hand") })],
+    );
+    const vis = new Set(["p/b#~links.hand"]);
+    const row = stateTables(b, vis)[0].rows[0];
+    expect(row.label).toBe("Hand (links, rechts)");
+    expect(row.stands.map((x) => x.raw)).toEqual(["rechts.hand", "hand", "status.hand_links"]);
+    // a duplicate shown by hand is its own row and no longer stands for the first one
+    const both = stateTables(b, new Set(["p/b#~links.hand", "p/b#hand"]));
+    expect(both.flatMap((x) => x.rows).find((r) => r.key === "p/b#~links.hand")!.stands.map((x) => x.raw)).toEqual(["rechts.hand", "status.hand_links"]);
+  });
+  it("translates known names, keeps the raw name", () => {
+    const b = block([hand("why", { type: "TEXT", enc: "text", t: [0, 5], v: ["a", "b"] })]);
+    const row = stateTables(b, new Set(["p/b#why"]))[0].rows[0];
+    expect(row.label).toBe("Reason");
+    expect(row.raw).toBe("why");
+    setLang("de");
+    expect(stateTables(b, new Set(["p/b#why"]))[0].rows[0].label).toBe("Grund");
+  });
+  it("lists the rows without change with their value, duplicates folded, shown rows left out", () => {
+    const off = (k: string, over: Partial<PortTrace> = {}) => port(`p/b#${k}`, { type: "BOOL", t: [0, 9], v: [0, 0], ...over });
+    const b = block([off("wind"), off("status.wind", { port: "status", path: "wind" }), off("frost", { v: [1, 1] }), port("p/b#txt", { type: "TEXT", enc: "text", t: [0], v: ["Abwesend"] }), port("p/b#none", { t: [0], v: [null] }), off("shown")]);
+    const list = constantEntries(b, new Set(["p/b#shown"]));
+    expect(list.map((x) => [x.label, x.value])).toEqual([["Wind", "off"], ["Frost", "on"], ["txt", "Abwesend"], ["none", "–"]]);
+    expect(list[0].stands.map((x) => x.raw)).toEqual(["status.wind"]);
+  });
+  it("the mock BLINDS block shows far fewer rows than tracks", async () => {
+    const api = new MockApi();
+    const p = await api.debugGet({ kind: "block", plan: "demo", block: "blinds" });
+    const b = p.blocks[0];
+    const vis = defaultVisible(b);
+    const rows = stateTables(b, vis).reduce((n, x) => n + x.rows.length, 0);
+    expect(rows).toBeLessThanOrEqual(10);
+    expect(constantEntries(b, vis).length).toBeGreaterThan(2);
+    expect(isConstantTrack(b.ports.find((x) => x.key.endsWith("#wind"))!)).toBe(true); // repeated restart rows
+  });
+});
+
+describe("remembered table state", () => {
+  const mem = (init?: string) => {
+    let v = init ?? null;
+    return { getItem: () => v, setItem: (_k: string, x: string) => { v = x; }, get v() { return v; } };
+  };
+  it("tables are open and the constant list is closed until toggled; the map survives a round trip", () => {
+    expect(tableIsOpen({}, "outputs")).toBe(true);
+    expect(tableIsOpen({}, CONST_TABLE)).toBe(false);
+    const m = toggleOpen(toggleOpen({}, "outputs"), CONST_TABLE);
+    expect(m).toEqual({ outputs: false, [CONST_TABLE]: true });
+    const s = mem();
+    saveOpen(m, s);
+    expect(loadOpen(s)).toEqual(m);
+  });
+  it("ignores unusable storage", () => {
+    expect(loadOpen(mem("{nope"))).toEqual({});
+    expect(loadOpen(mem("[1]"))).toEqual({});
+    expect(loadOpen(mem('{"a":true,"b":3}'))).toEqual({ a: true });
+    expect(loadOpen({ getItem: () => { throw new Error("denied"); } })).toEqual({});
+    expect(() => saveOpen({ a: true }, { setItem: () => { throw new Error("quota"); } })).not.toThrow();
+    expect(loadOpen(null)).toEqual({});
   });
 });

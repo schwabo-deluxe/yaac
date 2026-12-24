@@ -34,7 +34,7 @@ export class YaacDebugPorts extends LitElement {
   private toggle(keys: string[], on: boolean): void {
     const next = new Set(this.visible);
     for (const k of keys) (on ? next.add(k) : next.delete(k));
-    this.dispatchEvent(new CustomEvent("yaac-debug-visible", { detail: { visible: next }, bubbles: true, composed: true }));
+    this.dispatchEvent(new CustomEvent("yaac-debug-visible", { detail: { visible: next, changed: keys }, bubbles: true, composed: true }));
   }
 
   private valueText(p: PortTrace): string {

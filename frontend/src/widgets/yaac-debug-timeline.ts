@@ -13,8 +13,9 @@ import type { Options } from "uplot";
 import { lang, t } from "../i18n";
 import {
   alignedData, allTracks, briFieldOf, chartGroups, debugTicks, groupTitle, panRange, zoomAround, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
-  trackLabel, trackRaw, STATUS_TEXT, valuesAt, type BlockTrace, type ChartGroup, type DebugPayload, type EventMarker, type PortTrace,
+  trackLabel, trackRaw, STATUS_TEXT, valuesAt, constantEntries, stateTables, type BlockTrace, type ChartGroup, type ConstEntry, type DebugPayload, type EventMarker, type PortTrace, type StateTable,
 } from "../model/debug";
+import { CONST_TABLE, loadOpen, saveOpen, tableIsOpen, toggleOpen, type OpenMap } from "../model/debug-tables";
 import { formatLive } from "../model/live";
 import { loadUplot, PALETTE } from "./uplot-lazy";
 
@@ -30,8 +31,14 @@ interface Row {
   key: string;
   label: string;
   raw?: string;
+  stands?: { label: string; raw: string }[];
 }
+/** Id of the always visible table with the status row and the event marks. */
+const STATUS_TABLE = "~status";
 
+const FONT = "10.5px system-ui, sans-serif";
+const FONT_SMALL = "9px system-ui, sans-serif";
+const FONT_TINY = "8px system-ui, sans-serif";
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export class YaacDebugTimeline extends LitElement {
@@ -41,7 +48,9 @@ export class YaacDebugTimeline extends LitElement {
   /** Time cursor (seconds) or ``null``. */
   @property({ attribute: false }) cursor: number | null = null;
   @state() private loaded = false;
-  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number; keys: string[] } | null = null;
+  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number; keys: string[]; stands?: { label: string; raw: string }[] } | null = null;
+  /** Collapsed / expanded state of the tables (remembered in localStorage). */
+  @state() private open: OpenMap = loadOpen();
   /** Zoomed time range (seconds) shared by all timelines, or ``null`` for the whole window. */
   @property({ attribute: false }) zoom: [number, number] | null = null;
   private plots = new Map<string, uPlotType>();
@@ -56,7 +65,8 @@ export class YaacDebugTimeline extends LitElement {
   private memoGroups?: { b: BlockTrace; vis: Set<string>; out: ReturnType<typeof chartGroups> };
   private memoMarks?: { events: DebugPayload["events"]; b: BlockTrace; out: EventMarker[] };
   private memoGaps?: { events: DebugPayload["events"]; plan: string; out: number[] };
-  private rowsDrawn?: { ev: DebugPayload["events"]; sun: DebugPayload["sun"]; b: BlockTrace; vis: Set<string>; v0: number; v1: number; w: number; dpr: number };
+  private rowsDrawn = new WeakMap<HTMLCanvasElement, { ev: DebugPayload["events"]; sun: DebugPayload["sun"]; b: BlockTrace; rows: Row[]; v0: number; v1: number; w: number; dpr: number }>();
+  private memoTables?: { b: BlockTrace; vis: Set<string>; tables: StateTable[]; consts: ConstEntry[] };
   private dataSig?: { b: BlockTrace; events: DebugPayload["events"]; start: number; end: number };
 
   static styles = css`
@@ -69,6 +79,21 @@ export class YaacDebugTimeline extends LitElement {
     .head .unit { color: var(--yaac-muted); }
     canvas { display: block; width: 100%; cursor: crosshair; }
     .rowsbox { position: relative; }
+    .th { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 2px 4px; cursor: pointer;
+      font: 600 11.5px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
+    .th:hover { background: var(--yaac-surface-hover); }
+    .th:focus-visible { outline: 2px solid var(--yaac-accent); outline-offset: -2px; }
+    .th .chev { width: 10px; color: var(--yaac-muted); }
+    .th .n { font-weight: 400; color: var(--yaac-muted); }
+    .th.quiet { font-weight: 400; color: var(--yaac-muted); }
+    @media (pointer: coarse) { .th { min-height: 36px; } .ce { min-height: 32px; } }
+    .tbl { margin-bottom: 2px; }
+    .clist { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 2px 4px 6px 20px; }
+    .ce { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 8px; border-radius: 12px; cursor: pointer;
+      font: 11px var(--yaac-font, system-ui, sans-serif); background: var(--yaac-surface-2); color: var(--yaac-muted); }
+    .ce b { font-weight: 600; color: var(--yaac-text); }
+    .ce:hover { color: var(--yaac-text); }
+    .ce:focus-visible { outline: 2px solid var(--yaac-accent); }
     canvas.cur { position: absolute; left: 0; top: 0; pointer-events: none; cursor: default; }
     .hint { padding: 2px 4px 0 ${LEFT}px; font-size: 11px; color: var(--yaac-muted); display: flex; gap: 8px; }
     .hint button { all: unset; cursor: pointer; color: var(--yaac-accent); }
@@ -221,16 +246,34 @@ export class YaacDebugTimeline extends LitElement {
     return this.block ? trackIndex(this.block).byKey.get(key) : undefined;
   }
 
-  private rows(): Row[] {
-    const g = this.groups();
-    const label = (k: string) => (this.track(k) ? trackLabel(this.track(k)!) : k);
-    const raw = (k: string) => (this.track(k) ? trackRaw(this.track(k)!) : k);
-    return [
-      ...g.colours.map((k) => ({ kind: "colour" as const, key: k, label: label(k), raw: raw(k) })),
-      ...g.lanes.map((k) => ({ kind: "lane" as const, key: k, label: label(k), raw: raw(k) })),
-      { kind: "status", key: "status", label: t("Status") },
-      { kind: "events", key: "events", label: "◆" },
-    ];
+  /** The state tables of the visible rows and the "without change" list (cached per block and visible set). */
+  private tables() {
+    const b = this.block;
+    if (!b) return { tables: [] as StateTable[], consts: [] as ConstEntry[] };
+    if (this.memoTables?.b !== b || this.memoTables.vis !== this.visible) this.memoTables = { b, vis: this.visible, tables: stateTables(b, this.visible), consts: constantEntries(b, this.visible) };
+    return this.memoTables;
+  }
+
+  private memoStatus?: { lang: string; rows: Row[] };
+  /** The status and event rows (one array per language, so the canvas memo can recognise them). */
+  private statusRows(): Row[] {
+    if (this.memoStatus?.lang !== lang()) this.memoStatus = { lang: lang(), rows: [{ kind: "status", key: "status", label: t("Status") }, { kind: "events", key: "events", label: "◆" }] };
+    return this.memoStatus.rows;
+  }
+
+  private rowsOf(tid: string): Row[] {
+    if (tid === STATUS_TABLE) return this.statusRows();
+    return (this.tables().tables.find((x) => x.id === tid)?.rows ?? []) as Row[];
+  }
+
+  private toggleTable(id: string): void {
+    this.open = toggleOpen(this.open, id);
+    saveOpen(this.open);
+  }
+
+  /** Show a row of the "without change" list: the choice counts as made by hand. */
+  private showKey(key: string): void {
+    this.dispatchEvent(new CustomEvent("yaac-debug-visible", { detail: { visible: new Set([...this.visible, key]), changed: [key] }, bubbles: true, composed: true }));
   }
 
   protected updated(changed: PropertyValues): void {
@@ -447,14 +490,14 @@ export class YaacDebugTimeline extends LitElement {
       }
       line(cv, w, h, x);
     }
-    const rc = this.renderRoot.querySelector<HTMLCanvasElement>("canvas.cur.rows-cur");
-    const base = this.renderRoot.querySelector<HTMLCanvasElement>("canvas.rows");
-    if (rc && base) {
-      const [v0, v1] = this.view();
-      const w = Math.max(200, this.clientWidth);
-      const pw = Math.max(1, w - LEFT - RIGHT);
-      const c = this.cursor;
-      line(rc, w, base.clientHeight || parseFloat(base.style.height) || 0, c !== null && c >= v0 && c <= v1 ? LEFT + ((c - v0) / (v1 - v0)) * pw : null);
+    const [v0, v1] = this.view();
+    const w = Math.max(200, this.clientWidth);
+    const pw = Math.max(1, w - LEFT - RIGHT);
+    const c = this.cursor;
+    for (const box of Array.from(this.renderRoot.querySelectorAll<HTMLElement>(".rowsbox"))) {
+      const rc = box.querySelector<HTMLCanvasElement>("canvas.rows-cur");
+      const base = box.querySelector<HTMLCanvasElement>("canvas.rows");
+      if (rc && base) line(rc, w, base.clientHeight || parseFloat(base.style.height) || 0, c !== null && c >= v0 && c <= v1 ? LEFT + ((c - v0) / (v1 - v0)) * pw : null);
     }
   }
 
@@ -492,23 +535,27 @@ export class YaacDebugTimeline extends LitElement {
   /* ---- lanes canvas ---- */
 
   private drawRows(): void {
-    const cv = this.renderRoot.querySelector<HTMLCanvasElement>("canvas.rows");
+    for (const cv of Array.from(this.renderRoot.querySelectorAll<HTMLCanvasElement>("canvas.rows"))) this.drawTable(cv, cv.dataset.tid ?? "");
+    this.drawCursor();
+  }
+
+  private drawTable(cv: HTMLCanvasElement, tid: string): void {
     const b = this.block;
     const p = this.payload;
-    if (!cv || !b || !p) return;
-    const rows = this.rows();
+    if (!b || !p) return;
+    const rows = this.rowsOf(tid);
     const w = Math.max(200, this.clientWidth);
     const h = rows.length * ROW + 4;
     const dpr = devicePixelRatio || 1;
     const [sv0, sv1] = this.view();
-    const d = this.rowsDrawn;
-    if (d && d.ev === p.events && d.sun === p.sun && d.b === b && d.vis === this.visible && d.v0 === sv0 && d.v1 === sv1 && d.w === w && d.dpr === dpr) return;
-    this.rowsDrawn = { ev: p.events, sun: p.sun, b, vis: this.visible, v0: sv0, v1: sv1, w, dpr };
+    const d = this.rowsDrawn.get(cv);
+    if (d && d.ev === p.events && d.sun === p.sun && d.b === b && d.rows === rows && d.v0 === sv0 && d.v1 === sv1 && d.w === w && d.dpr === dpr) return;
+    this.rowsDrawn.set(cv, { ev: p.events, sun: p.sun, b, rows, v0: sv0, v1: sv1, w, dpr });
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
-      cv.style.height = `${h}px`;
     }
+    cv.style.height = `${h}px`;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
     const cs = getComputedStyle(this);
@@ -531,13 +578,27 @@ export class YaacDebugTimeline extends LitElement {
       const [a, c] = clipX(n.t0, n.t1);
       if (c > a) ctx.fillRect(a, 0, c - a, h);
     }
-    ctx.font = "10.5px system-ui, sans-serif";
     ctx.textBaseline = "middle";
     rows.forEach((r, i) => {
       const y = i * ROW + 2;
       ctx.fillStyle = muted;
       ctx.textAlign = "right";
-      ctx.fillText(clipPx(ctx, r.label, LEFT - 10), LEFT - 6, y + ROW / 2);
+      ctx.font = FONT;
+      let label = r.label;
+      const maxW = LEFT - 10;
+      if (ctx.measureText(label).width > maxW) {
+        ctx.font = FONT_SMALL;
+        const cut = label.indexOf(" (");
+        if (ctx.measureText(label).width > maxW && cut > 0) {
+          // still too long: the name on the first line, the units in brackets small on a second one
+          ctx.fillText(clipPx(ctx, label.slice(0, cut), maxW), LEFT - 6, y + ROW / 2 - 4);
+          ctx.font = FONT_TINY;
+          ctx.fillText(clipPx(ctx, label.slice(cut + 1), maxW), LEFT - 6, y + ROW / 2 + 5);
+          label = "";
+        } else label = clipPx(ctx, label, maxW);
+      }
+      if (label) ctx.fillText(label, LEFT - 6, y + ROW / 2);
+      ctx.font = FONT;
       const box = (a: number, c: number, fill: string, label?: string, outline = false) => {
         const [x0, x1] = clipX(a, c);
         if (x1 - x0 < 0.5) return;
@@ -586,13 +647,12 @@ export class YaacDebugTimeline extends LitElement {
         }
       }
     });
-    this.drawCursor();
   }
 
   /** ``keys``: the tracks of the chart (or the one row) under the pointer; the tooltip shows only these. */
-  private showTip(clientX: number, clientY: number, tm: number, keys: string[]): void {
+  private showTip(clientX: number, clientY: number, tm: number, keys: string[], stands?: { label: string; raw: string }[]): void {
     const r = this.getBoundingClientRect();
-    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm, keys };
+    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm, keys, ...(stands?.length ? { stands } : {}) };
   }
 
   private rowsPointer(e: PointerEvent): void {
@@ -601,8 +661,8 @@ export class YaacDebugTimeline extends LitElement {
     const [v0, v1] = this.view();
     const pw = Math.max(1, r.width - LEFT - RIGHT);
     const x = e.clientX - r.left;
-    const row = this.rows()[Math.floor((e.clientY - r.top - 2) / ROW)];
-    cv.title = x < LEFT && row ? (row.raw && row.raw !== row.label ? `${row.label} (${row.raw})` : row.label) : "";
+    const row = this.rowsOf(cv.dataset.tid ?? "")[Math.floor((e.clientY - r.top - 2) / ROW)];
+    cv.title = x < LEFT && row ? [row.raw && row.raw !== row.label ? `${row.label} (${row.raw})` : row.label, ...(row.stands?.length ? [`= ${row.stands.map((m) => m.raw).join(", ")}`] : [])].join("\n") : "";
     if (x < LEFT || x > r.width - RIGHT) {
       if (e.pointerType !== "touch") this.tipAt = null;
       return;
@@ -610,7 +670,7 @@ export class YaacDebugTimeline extends LitElement {
     const tm = v0 + ((x - LEFT) / pw) * (v1 - v0);
     this.hovering = false;
     this.emit(tm);
-    this.showTip(e.clientX, e.clientY, tm, row ? [row.key] : []);
+    this.showTip(e.clientX, e.clientY, tm, row ? [row.key] : [], row?.stands);
   }
 
   private fmtTime(tm: number): string {
@@ -638,6 +698,7 @@ export class YaacDebugTimeline extends LitElement {
         return html`<div class="tr ${sep ? "tg" : ""}"><span class="k">${v.kind === "num" ? html`<span class="sw" style="background:${this.colourOf(v.key)}"></span>` : ""}${v.label}${v.raw !== v.label ? html` <span class="raw">${v.raw}</span>` : ""}</span>
           <span class="v">${v.kind === "colour" ? html`<span class="sw" style="background:${v.css ?? "transparent"}"></span>` : ""}${v.text}</span></div>`;
       })}
+      ${a.stands?.length ? html`<div class="tr tg"><span class="k">${t("Same signal")}: ${a.stands.map((m) => m.label).join(", ")}</span></div>` : ""}
       ${events.map((m) => html`<div class="tr ev ${vals.length ? "tg" : ""}"><span style=${m.colour ? `color:${m.colour}` : ""}>${m.glyph}</span> ${m.label}${m.detail ? ` (${m.detail})` : ""}</div>`)}
     </div>`;
   }
@@ -646,6 +707,7 @@ export class YaacDebugTimeline extends LitElement {
     const b = this.block;
     if (!b || !this.payload) return html`<div class="empty">${t("No data recorded yet")}</div>`;
     const g = this.groups();
+    const tb = this.tables();
     return html`
       ${g.charts.map(
         (c) => html`<div class="chart">
@@ -661,16 +723,43 @@ export class YaacDebugTimeline extends LitElement {
         </div>`,
       )}
       <div class="title">${groupTitle(null, [], "lanes")}</div>
-      <div class="rowsbox">
-        <canvas class="rows" @pointermove=${(e: PointerEvent) => this.rowsPointer(e)}
-          @pointerdown=${(e: PointerEvent) => (this.dragFrom = this.panning ? null : e.clientX)}
-          @pointerup=${(e: PointerEvent) => this.rowsUp(e)}
-          @pointerleave=${(e: PointerEvent) => { if (e.pointerType !== "touch") this.tipAt = null; }}
-          @dblclick=${() => this.resetZoom()}></canvas>
-        <canvas class="cur rows-cur"></canvas>
-      </div>
+      <div class="tbl">${this.renderCanvas(STATUS_TABLE)}</div>
+      ${tb.tables.map((tab) => {
+        const open = tb.tables.length === 1 || tableIsOpen(this.open, tab.id);
+        return html`<div class="tbl">
+          ${tb.tables.length > 1
+            ? html`<button class="th" aria-expanded=${open} title=${open ? t("Collapse") : t("Expand")} @click=${() => this.toggleTable(tab.id)}><span class="chev">${open ? "▾" : "▸"}</span>${tab.title}<span class="n">${tab.rows.length}</span></button>`
+            : ""}
+          ${open ? this.renderCanvas(tab.id) : ""}
+        </div>`;
+      })}
+      ${tb.consts.length ? this.renderConsts(tb.consts) : ""}
       <div class="hint">${t("Drag to zoom · Shift+wheel zoom · Alt+drag pan · Double-click: whole range")}${this.zoom ? html`<button @click=${() => this.resetZoom()}>${t("Whole range")}</button>` : ""}</div>
       ${this.renderTip()}`;
+  }
+
+  private renderCanvas(tid: string) {
+    return html`<div class="rowsbox">
+      <canvas class="rows" data-tid=${tid} @pointermove=${(e: PointerEvent) => this.rowsPointer(e)}
+        @pointerdown=${(e: PointerEvent) => (this.dragFrom = this.panning ? null : e.clientX)}
+        @pointerup=${(e: PointerEvent) => this.rowsUp(e)}
+        @pointerleave=${(e: PointerEvent) => { if (e.pointerType !== "touch") this.tipAt = null; }}
+        @dblclick=${() => this.resetZoom()}></canvas>
+      <canvas class="cur rows-cur"></canvas>
+    </div>`;
+  }
+
+  /** The quiet collapsed line "n without change" with the compact list of tracks that never changed. */
+  private renderConsts(list: ConstEntry[]) {
+    const open = tableIsOpen(this.open, CONST_TABLE);
+    return html`<div class="tbl">
+      <button class="th quiet" aria-expanded=${open} @click=${() => this.toggleTable(CONST_TABLE)}><span class="chev">${open ? "▾" : "▸"}</span>${t("{n} without change", { n: list.length })}</button>
+      ${open
+        ? html`<div class="clist">${list.map(
+            (c) => html`<button class="ce" title=${`${c.label} (${c.raw})${c.stands.length ? `\n= ${c.stands.map((m) => m.raw).join(", ")}` : ""}\n${t("Show this row")}`} @click=${() => this.showKey(c.key)}><span>${c.label}</span><b>${c.value}</b></button>`,
+          )}</div>`
+        : ""}
+    </div>`;
   }
 
   private rowsUp(e: PointerEvent): void {
