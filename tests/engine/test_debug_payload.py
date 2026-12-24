@@ -43,7 +43,7 @@ def test_block_payload_has_source_rows_const_and_neighbours() -> None:
     assert ports["p/n#IN"]["v"][-1] == 0 and ports["p/n#IN"]["dir"] == "in"
     assert b["neighbours"]["in"][0]["from"] == {
         "plan": "p", "block": "b", "port": "OUT", "title": "b", "type": "IN_BOOL",
-        "pname": "Output",
+        "pname": "Output", "tname": "Binary input",
     }  # fmt: skip
     assert b["neighbours"]["out"][0]["to"][0]["block"] == "o"
     assert b["status"]["v"][0] == "ok" and b["sheet"] is None and b["plan_name"] == "P"
@@ -191,3 +191,14 @@ def test_delta_empty_tells_a_delta_without_news() -> None:
 def test_neighbours_of_an_unknown_block_are_empty() -> None:
     r = rig()
     assert neighbours(r.mgr, None, "p", "zz") == {"in": [], "out": [], "links": [], "refs": []}
+
+
+def test_neighbour_without_title_gets_a_readable_name() -> None:
+    from custom_components.yaac.engine.debug import _ref
+
+    meta = {"blocks": {"a": {"type": "PID", "title": ""}, "j": {"type": "JUMP_IN", "title": "", "mark": "pvg_out"},
+                            "t": {"type": "PID", "title": "Valve"}}}  # fmt: skip
+    assert _ref(meta, "p", "a", "OUT", "de")["tname"] == "PID-Regler"
+    assert _ref(meta, "p", "a", "OUT", "en")["tname"] == "PID controller"
+    assert _ref(meta, "p", "j", "OUT", "de")["tname"] == "pvg_out"
+    assert "tname" not in _ref(meta, "p", "t", "OUT", "de")  # a titled block keeps its title

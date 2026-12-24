@@ -14,7 +14,9 @@ from typing import TYPE_CHECKING, Any
 
 from ..blocks import leaf_names
 from ..blocks.base import COMMON_META, get_block_class
+from ..blocks.descriptions import describe
 from ..blocks.inout import _In
+from ..blocks.jumps import JumpIn, JumpOut
 from ..blocks.refs import RefIn, RefOut
 from . import calendar as cal
 from .trace import PLAN_EVENTS, PlanMeta, TraceRecorder, _field_meta
@@ -132,6 +134,8 @@ def plan_meta(state: PlanState, tune: str | None = None) -> PlanMeta:
             entry["data"] = data_modes
         if cls.debug_kind:
             entry["dfields"] = cls.debug_fields
+        if issubclass(cls, JumpIn | JumpOut):
+            entry["mark"] = str(spec.params.get("name", ""))
         if issubclass(cls, RefIn | RefOut):
             entry["ref"] = {
                 "name": str(spec.params.get("name", "")),
@@ -251,6 +255,13 @@ def _ref(meta: PlanMeta, plan: str, bid: str, port: str, lang: str = "") -> dict
         "title": str(b.get("title") or bid),
         "type": str(b.get("type", "")),
     }
+    if not b.get("title") and lang:
+        # without a title a block shows what it is: its jump / reference mark, else the type name
+        shown = str(b.get("mark") or (b.get("ref") or {}).get("name") or "")
+        if not shown and ref["type"] and not ref["type"].startswith("USER:"):
+            shown = describe(ref["type"], [], lang)[0]
+        if shown:
+            ref["tname"] = shown
     name = leaf_names.display_port_name(ref["type"], port, lang) if lang else None
     if name:
         ref["pname"] = name
@@ -466,7 +477,7 @@ def _attach_sources(b: dict[str, Any], sources: dict[str, Any]) -> None:
     for tr in [*b["ports"], *b["adapter"]["fields"]]:
         port, path = tr.get("port"), tr.get("path")
         if (
-            (not path and port in ("owner", "OWNER", "WHY"))
+            (not path and port in ("owner", "OWNER", "WHY", "why"))
             or (port == "STATUS" and path == "owner")
             or (port == "LEARN" and path == "src")
         ):

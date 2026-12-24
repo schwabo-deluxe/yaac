@@ -32,6 +32,8 @@ export interface BlockRef {
   type: string;
   /** Full name of ``port`` in the UI language (backend; missing in older payloads). */
   pname?: string;
+  /** What a block without a title is: its jump / reference mark, else the type name in the UI language. */
+  tname?: string;
 }
 export interface FieldMeta {
   kind: "line" | "lane" | "colour" | "marker";
@@ -602,7 +604,7 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
     else if (isLine(p)) {
       const unit = unitOf(p);
       const special = p.fmt === "clock" || (p.fmt ?? "").startsWith("dur_") ? p.fmt : undefined;
-      const id = p.meta ? `g:${p.meta.group}` : special ? `f:${special}` : unit ? `u:${unit}` : `u::${rangeClass(p)}`;
+      const id = p.meta ? `g:${p.meta.group}` : special ? `f:${special}` : unit ? `u:${unit}${p.fmt === "frac" ? ":share" : ""}` : `u::${rangeClass(p)}`;
       let g = charts.get(id);
       if (!g) charts.set(id, (g = { id, unit: special === "clock" ? "" : unit, ...(special ? { fmt: special } : {}), series: [] }));
       const fold = foldIndex(b).byKey.get(p.key);
@@ -625,6 +627,21 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
     if (hs.length && hs.length < col.series.length) for (const s of hs) s.scale = "y2";
   }
   return { charts: [...charts.values()], lanes, colours };
+}
+
+/** Colour index of each charted series: its own by track order, but never the index of another series of the same chart. */
+export function chartColourIndex(charts: ChartGroup[], order: Map<string, number>, size: number): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const g of charts) {
+    const used = new Set<number>();
+    for (const s of g.series) {
+      let i = (order.get(s.key) ?? 0) % size;
+      for (let n = 0; n < size && used.has(i); n++) i = (i + 1) % size;
+      used.add(i);
+      map.set(s.key, i);
+    }
+  }
+  return map;
 }
 
 /** uPlot data of one chart: x = every row time in [start, end] plus the borders, step-hold values, ``null`` before the first row and after a gap. */
@@ -744,11 +761,14 @@ export function signalOf(p: PortTrace, foldView = false): Signal {
   if (!s) {
     s = { t: [], v: [] };
     const v = effectiveValues(p);
+    // a share in percent is compared in whole percent (a status output reports 99.6, the adapter field 100)
+    const whole = foldView && unitOf(p) === "%";
     for (let i = 0; i < p.t.length; i++) {
       if (nullish(v[i]) || (foldView && v[i] === "")) continue;
-      if (s.v.length && s.v[s.v.length - 1] === v[i]) continue;
+      const x = whole && typeof v[i] === "number" ? Math.round(v[i] as number) : v[i];
+      if (s.v.length && s.v[s.v.length - 1] === x) continue;
       s.t.push(p.t[i]);
-      s.v.push(v[i]);
+      s.v.push(x);
     }
     cache.set(p, s);
   }
@@ -842,7 +862,9 @@ export function foldDuplicates(b: BlockTrace, tracks: PortTrace[]): TrackFold[] 
     g.push(p);
   }
   return order.map((g) => {
-    const rep = g.reduce((a, c) => (foldRank(c) < foldRank(a) ? c : a));
+    // the same signal: keep the more complete track (fewer gaps), then adapter field, output, data leaf
+    const rows = (x: PortTrace) => x.v.filter((y) => !nullish(y) && y !== "").length;
+    const rep = g.reduce((a, c) => (rows(c) > rows(a) || (rows(c) === rows(a) && foldRank(c) < foldRank(a)) ? c : a));
     const un: string[] = [];
     for (const m of [rep, ...g.filter((x) => x !== rep)]) {
       const u = splitUnit(m, units).unit;

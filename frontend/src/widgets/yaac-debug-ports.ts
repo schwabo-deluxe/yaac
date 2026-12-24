@@ -64,11 +64,18 @@ export class YaacDebugPorts extends LitElement {
     return formatTrackValue(p, effectiveValue(p, raw));
   }
 
+  /** The recorded text as it is (for the title attribute) when the shown text replaced ids by names. */
+  private rawText(p: PortTrace): string {
+    if (!p.sources || p.enc !== "text") return "";
+    const v = stepAt(p.t, p.v as unknown[], (this.cursor ?? this.now) || Infinity);
+    return typeof v === "string" ? v : "";
+  }
+
   private row(p: PortTrace, label: string) {
     return html`<div class="port">
       <input type="checkbox" .checked=${this.visible.has(p.key)} @change=${(e: Event) => this.toggle([p.key], (e.target as HTMLInputElement).checked)} />
       <span class="name" title=${trackRaw(p)}>${label}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
-      <span class="val">${this.valueText(p)}</span>
+      <span class="val" title=${this.rawText(p)}>${this.valueText(p)}</span>
     </div>
     ${p.agg_t0 !== undefined ? html`<div class="note sub">${t("Aggregated (min/max per minute)")}</div>` : ""}
     ${p.coarse ? html`<div class="note sub">${t("Recorded coarsely (small changes are not kept)")}</div>` : ""}

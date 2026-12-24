@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
-import { axisText, clockText, durationText, fmtNum, formatTrackValue, isFlagTrack, isTimeTrack, scaleOf, unitOf, withUnit } from "../src/model/debug-values";
+import { axisText, axisTexts, clockText, durationText, fmtNum, formatTrackValue, isFlagTrack, isTimeTrack, scaleOf, unitOf, withUnit } from "../src/model/debug-values";
 import { ownerLabel, ownerText } from "../src/model/debug-adapters";
-import { chartGroups, groupTitle, portLabel, statusNote, trackLeaf, type BlockTrace, type PortTrace } from "../src/model/debug";
+import { chartColourIndex, chartGroups, groupTitle, sameSignal, portLabel, statusNote, trackLeaf, type BlockTrace, type PortTrace } from "../src/model/debug";
 import { constText } from "../src/widgets/yaac-debug-ports";
 
 afterEach(() => setLang("en"));
@@ -129,5 +129,31 @@ describe("constants and German texts", () => {
   it("has a German text for every new label", () => {
     for (const k of ["States over time", "Comes from", "Goes to", "Belongs to", "Invalid: a value is missing", "Presence input not wired", "Also active", "Hand pause", "Decided by", "Controlled by", "Requests", "not set", "on", "off"])
       expect(DE[k], k).toBeTruthy();
+  });
+});
+
+describe("axis labels, colours, folds, neighbour names", () => {
+  it("never labels two different ticks the same", () => {
+    expect(axisTexts([158.5, 158.52, 158.54], undefined, "K")).toEqual(["158.5", "158.52", "158.54"]);
+    expect(axisTexts([0, 50, 100], undefined, "%")).toEqual(["0", "50", "100"]);
+    setLang("de");
+    expect(axisTexts([158.5, 158.52], undefined, "K")).toEqual(["158,5", "158,52"]);
+  });
+  it("gives two series of one chart different colours", () => {
+    const m = chartColourIndex([{ id: "x", unit: "%", series: [{ key: "a", label: "A", raw: "a" }, { key: "b", label: "B", raw: "b" }, { key: "c", label: "C", raw: "c" }] }], new Map([["a", 0], ["b", 8], ["c", 16]]), 8);
+    expect(new Set(m.values()).size).toBe(3);
+  });
+  it("keeps the sunlit share in its own chart, apart from other percent values", () => {
+    const b = block([
+      port("p/b#POS", { unit: "%", t: [0, 1], v: [0, 100] }),
+      port("p/b#LIT", { unit: "%", fmt: "frac", t: [0, 1], v: [0, 0.5] }),
+    ]);
+    expect(chartGroups(b, new Set(b.ports.map((p) => p.key))).charts.map((c) => c.id)).toEqual(["u:%", "u:%:share"]);
+  });
+  it("treats percent signals that differ only by rounding as the same", () => {
+    const a = port("p/b#OUT", { unit: "%", t: [0, 10, 20, 30], v: [100, 99.6, 0.4, 100] });
+    const c = port("p/b#OUT2", { unit: "%", t: [0, 20, 30], v: [100, 0, 100] });
+    expect(sameSignal(a, c)).toBe(true);
+    expect(sameSignal(a, port("p/b#OUT3", { unit: "%", t: [0, 10, 30], v: [100, 50, 100] }))).toBe(false);
   });
 });

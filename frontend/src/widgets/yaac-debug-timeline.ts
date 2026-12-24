@@ -12,11 +12,11 @@ import type uPlotType from "uplot";
 import type { Options } from "uplot";
 import { lang, t } from "../i18n";
 import {
-  alignedData, allTracks, briFieldOf, chartGroups, debugTicks, groupTitle, panRange, zoomAround, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
+  alignedData, chartColourIndex, allTracks, briFieldOf, chartGroups, debugTicks, groupTitle, panRange, zoomAround, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
   trackLabel, trackRaw, fieldName, statusNote, STATUS_TEXT, valuesAt, constantEntries, stateTables, isConstantTrack, constantValue, laneText, type BlockTrace, type ChartGroup, type ConstEntry, type DebugPayload, type EventMarker, type PortTrace, type StateTable,
 } from "../model/debug";
 import { CONST_TABLE, loadOpen, setOpen, tableIsOpen, type OpenMap } from "../model/debug-tables";
-import { axisText, formatTrackValue } from "../model/debug-values";
+import { axisText, axisTexts, formatTrackValue } from "../model/debug-values";
 import { loadUplot, PALETTE } from "./uplot-lazy";
 
 const LEFT = 120;
@@ -255,7 +255,17 @@ export class YaacDebugTimeline extends LitElement {
   }
   private colourOf(key: string): string {
     const i = this.block ? trackIndex(this.block).order.get(key) ?? 0 : 0;
-    return PALETTE[i % PALETTE.length];
+    return this.chartColours().get(key) ?? PALETTE[i % PALETTE.length];
+  }
+  private memoColours: { out: ReturnType<typeof chartGroups>; map: Map<string, string> } | null = null;
+  /** Colour of each charted series: its own by track order, but never the colour of another series of the same chart. */
+  private chartColours(): Map<string, string> {
+    const out = this.groups();
+    if (this.memoColours?.out === out) return this.memoColours.map;
+    const idx = chartColourIndex(out.charts, this.block ? trackIndex(this.block).order : new Map<string, number>(), PALETTE.length);
+    const map = new Map<string, string>([...idx].map(([k, i]) => [k, PALETTE[i]]));
+    this.memoColours = { out, map };
+    return map;
   }
   private gaps(): number[] {
     const p = this.payload;
@@ -434,7 +444,7 @@ export class YaacDebugTimeline extends LitElement {
       scales: { x: { time: true, range: () => this.view() }, y: { range }, ...(y2 ? { y2: { range } } : {}) },
       axes: [
         { ...axis, values: (u, ticks) => debugTicks(ticks, (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0), lang()) },
-        { ...axis, size: LEFT, scale: "y", values: (_u, ticks) => ticks.map((v) => (v === null ? "" : axisText(v, g.fmt, g.unit))) },
+        { ...axis, size: LEFT, scale: "y", values: (_u, ticks) => axisTexts(ticks, g.fmt, g.unit) },
         ...(y2 ? [{ ...axis, size: RIGHT, scale: "y2", side: 1, grid: { show: false } }] : []),
       ],
       series: [

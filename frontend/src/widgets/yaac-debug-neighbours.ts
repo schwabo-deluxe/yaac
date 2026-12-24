@@ -47,7 +47,7 @@ export class YaacDebugNeighbours extends LitElement {
   }
 
   private chip(r: BlockRef, via: string) {
-    return this.chipOf(r.plan, r.block, r.title, html`${r.title || r.block} <span class="port">${via}${r.port ? ` ${r.pname ?? r.port}` : ""}</span>`, `${r.type} · ${r.plan}/${r.block}${r.port ? ` · ${r.port}` : ""}`);
+    return this.chipOf(r.plan, r.block, r.title, html`${r.title && r.title !== r.block ? r.title : (r.tname ?? (r.title || r.block))} <span class="port">${via}${r.port ? ` ${r.pname ?? r.port}` : ""}</span>`, `${r.type} · ${r.plan}/${r.block}${r.port ? ` · ${r.port}` : ""}`);
   }
 
   render() {

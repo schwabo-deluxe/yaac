@@ -53,7 +53,7 @@ _WHY: dict[str, dict[str, str]] = {
         "auto_on": "Präsenz: Szene {scene}",
         "auto_scene": "Hausmodus: Szene {scene}",
         "auto_off": "Niemand da (Nachlauf vorbei): die Lampen werden freigegeben",
-        "disabled": "Ausgeschaltet (EN oder Automatik-Schalter): keine Ansprüche",
+        "disabled": "Ausgeschaltet (EN oder Automatik-Schalter): keine Anforderungen",
         "manual": "Szene {scene} (manuell)",
         "manual_off": "Aus (manuell)",
         "manual_auto": "Manuelle Szene beendet: zurück auf Automatik",

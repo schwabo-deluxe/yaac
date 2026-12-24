@@ -104,6 +104,22 @@ export function axisText(v: number, fmt: string | undefined, unit: string): stri
   return fmtNum(v);
 }
 
+/**
+ * The labels of all ticks of one axis: like ``axisText``, but never two equal labels for different ticks (a nearly constant series
+ * has ticks 158.52 / 158.54: more decimals instead of 158,5 twice).
+ */
+export function axisTexts(ticks: (number | null)[], fmt: string | undefined, unit: string): string[] {
+  const out = ticks.map((v) => (v === null ? "" : axisText(v, fmt, unit)));
+  const vals = ticks.filter((v): v is number => v !== null);
+  const plain = !fmt && unit !== "s" && unit !== "min";
+  if (!plain || new Set(out.filter(Boolean)).size === vals.length) return out;
+  const steps = vals.slice(1).map((v, i) => Math.abs(v - vals[i])).filter((d) => d > 0);
+  if (!steps.length) return out;
+  const need = Math.min(6, Math.max(1, Math.ceil(-Math.log10(Math.min(...steps))) + 1));
+  const f = new Intl.NumberFormat(locale(), { minimumFractionDigits: 0, maximumFractionDigits: need, useGrouping: false });
+  return ticks.map((v) => (v === null ? "" : f.format(v)));
+}
+
 /** Text of one recorded value of a track: missing "–", booleans on / off, known code values by the track's labels, numbers with format and unit. */
 export function formatTrackValue(p: ValueSpec, v: unknown): string {
   if (nullish(v)) return DASH;
