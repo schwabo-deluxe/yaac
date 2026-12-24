@@ -16300,35 +16300,35 @@ function CS(s, t, e, n, i = []) {
 function NS(s) {
   return s[0] === "ct" ? `${Math.round(s[1])} K` : `${s[0]} ${s.slice(1).map((t) => Math.round(t)).join(",")}`;
 }
-function PS(s, t, e, n) {
-  var d;
-  const i = og(s, t), o = Es(s).byKey, a = (h, p = h.v) => {
-    let u = 0, m = h.t.length - 1, v = -1;
-    for (; u <= m; ) {
-      const y = u + m >> 1;
-      h.t[y] <= e ? (v = y, u = y + 1) : m = y - 1;
+function PS(s, t, e, n, i) {
+  var h;
+  const o = og(s, t), a = Es(s).byKey, l = (p, u = p.v) => {
+    let m = 0, v = p.t.length - 1, y = -1;
+    for (; m <= v; ) {
+      const g = m + v >> 1;
+      p.t[g] <= e ? (y = g, m = g + 1) : v = g - 1;
     }
-    return v < 0 || n.some((y) => y > h.t[v] && y <= e) ? null : p[v];
-  }, l = [], c = "–";
-  for (const h of i.charts)
-    for (const p of h.series) {
-      const u = o.get(p.key), m = u ? a(u) : null, v = typeof m == "number" && !Number.isNaN(m);
-      l.push({ key: p.key, label: p.label, raw: p.raw ?? p.key, group: h.id, kind: "num", text: v ? `${bn(m)}${h.unit ? ` ${h.unit}` : ""}` : c, css: null });
+    return y < 0 || n.some((g) => g > p.t[y] && g <= e) ? null : u[y];
+  }, c = [], d = "–";
+  for (const p of o.charts)
+    for (const u of p.series) {
+      const m = a.get(u.key), v = m ? l(m) : null, y = typeof v == "number" && !Number.isNaN(v);
+      c.push({ key: u.key, label: u.label, raw: u.raw ?? u.key, group: p.id, kind: "num", text: y ? `${bn(v)}${p.unit ? ` ${p.unit}` : ""}` : d, css: null });
     }
-  for (const h of i.colours) {
-    const p = o.get(h);
-    if (!p) continue;
-    const u = ng(s, p), m = a(p), v = typeof m == "string" ? Qy(m) : null, y = u ? a(u) : null, g = typeof y == "number" && y <= 0;
-    l.push({ key: h, label: _r(p), raw: Ho(p), group: "colour", kind: "colour", text: v ? NS(v) : c, css: v && !g ? tg(v) : null });
+  for (const p of o.colours) {
+    const u = a.get(p);
+    if (!u) continue;
+    const m = ng(s, u), v = l(u), y = typeof v == "string" ? Qy(v) : null, g = m ? l(m) : null, b = typeof g == "number" && g <= 0;
+    c.push({ key: p, label: _r(u), raw: Ho(u), group: "colour", kind: "colour", text: y ? NS(y) : d, css: y && !b ? tg(y) : null });
   }
-  for (const h of i.lanes) {
-    const p = o.get(h);
-    if (!p) continue;
-    const u = a(p, vd(p));
-    let m = c;
-    typeof u == "string" ? m = u === "" ? c : u : typeof u == "number" && (m = p.type === "BOOL" || ((d = p.meta) == null ? void 0 : d.kind) === "lane" && (u === 0 || u === 1) ? r(u ? "on" : "off") : bn(u)), l.push({ key: h, label: _r(p), raw: Ho(p), group: "lane", kind: "lane", text: m, css: null });
+  for (const p of o.lanes) {
+    const u = a.get(p);
+    if (!u) continue;
+    const m = l(u, vd(u));
+    let v = d;
+    typeof m == "string" ? v = m === "" ? d : m : typeof m == "number" && (v = u.type === "BOOL" || ((h = u.meta) == null ? void 0 : h.kind) === "lane" && (m === 0 || m === 1) ? r(m ? "on" : "off") : bn(m)), c.push({ key: p, label: _r(u), raw: Ho(u), group: "lane", kind: "lane", text: v, css: null });
   }
-  return l;
+  return i ? c.filter((p) => i.includes(p.key)) : c;
 }
 const ag = (s) => s.t.length <= 1, LS = (s) => s.v.every((t) => t == null || typeof t == "number" && Number.isNaN(t)), Hl = (s) => ag(s) || LS(s) || xS(s);
 function Cc(s) {
@@ -17010,7 +17010,7 @@ const ne = 120, Sn = 44, jn = 20, Vu = 150, ZS = { ok: "#59a14f", invalid: "#f28
       a.className = "cur", o.over.appendChild(a), this.curCanvas.set(n.id, a);
       const l = o.over, c = (d) => {
         const h = l.getBoundingClientRect();
-        this.showTip(d.clientX, d.clientY, o.posToVal(d.clientX - h.left, "x"));
+        this.showTip(d.clientX, d.clientY, o.posToVal(d.clientX - h.left, "x"), n.series.map((p) => p.key));
       };
       l.addEventListener("pointermove", c), l.addEventListener("pointerdown", c), l.addEventListener("pointerleave", (d) => {
         d.pointerType !== "touch" && (this.tipAt = null);
@@ -17197,9 +17197,10 @@ const ne = 120, Sn = 44, jn = 20, Vu = 150, ZS = { ok: "#59a14f", invalid: "#f28
       }
     }), this.drawCursor();
   }
-  showTip(t, e, n) {
-    const i = this.getBoundingClientRect();
-    this.tipAt = { x: t - i.left, y: e - i.top, cx: t, cy: e, t: n };
+  /** ``keys``: the tracks of the chart (or the one row) under the pointer; the tooltip shows only these. */
+  showTip(t, e, n, i) {
+    const o = this.getBoundingClientRect();
+    this.tipAt = { x: t - o.left, y: e - o.top, cx: t, cy: e, t: n, keys: i };
   }
   rowsPointer(t) {
     const e = t.currentTarget, n = e.getBoundingClientRect(), [i, o] = this.view(), a = Math.max(1, n.width - ne - Sn), l = t.clientX - n.left, c = this.rows()[Math.floor((t.clientY - n.top - 2) / jn)];
@@ -17208,7 +17209,7 @@ const ne = 120, Sn = 44, jn = 20, Vu = 150, ZS = { ok: "#59a14f", invalid: "#f28
       return;
     }
     const d = i + (l - ne) / a * (o - i);
-    this.hovering = !1, this.emit(d), this.showTip(t.clientX, t.clientY, d);
+    this.hovering = !1, this.emit(d), this.showTip(t.clientX, t.clientY, d, c ? [c.key] : []);
   }
   fmtTime(t) {
     const e = new Date(t * 1e3), n = e.toLocaleTimeString(re(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
@@ -17217,7 +17218,7 @@ const ne = 120, Sn = 44, jn = 20, Vu = 150, ZS = { ok: "#59a14f", invalid: "#f28
   renderTip() {
     const t = this.tipAt, e = this.block;
     if (!t || !e || !this.payload) return "";
-    const [n, i] = this.view(), a = 6 / Math.max(1, this.clientWidth - ne - Sn) * (i - n), l = PS(e, this.visible, t.t, this.gaps()), c = this.marks().filter((p) => p.t >= t.t - a && p.t <= t.t + a), d = `left:${t.x + 14}px;top:${Math.max(0, t.y - 10)}px`;
+    const [n, i] = this.view(), a = 6 / Math.max(1, this.clientWidth - ne - Sn) * (i - n), l = PS(e, this.visible, t.t, this.gaps(), t.keys), c = this.marks().filter((p) => p.t >= t.t - a && p.t <= t.t + a), d = `left:${t.x + 14}px;top:${Math.max(0, t.y - 10)}px`;
     let h = "";
     return f`<div class="tip" style=${d}>
       <div class="tt">${this.fmtTime(t.t)}</div>
