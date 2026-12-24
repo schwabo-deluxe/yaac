@@ -5,6 +5,7 @@ import { html, LitElement } from "lit";
 import { state } from "lit/decorators.js";
 import { ghostKey } from "../model/dialog-pos";
 import { tapIgnored } from "../model/tap-guard";
+import { installSelectOnFocus } from "../model/select-on-focus";
 
 export class YaacDialogBase extends LitElement {
   @state() protected dx = 0;
@@ -17,6 +18,7 @@ export class YaacDialogBase extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    installSelectOnFocus(); // (a touch on a field selects its text: settings forms, point sheets)
     this.openedAt = performance.now();
     // the tap that opened the sheet must not land in it (ghost tap): swallow input for a moment
     for (const ev of YaacDialogBase.GUARDED) this.addEventListener(ev, this.onGhost, true);

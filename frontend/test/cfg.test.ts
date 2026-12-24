@@ -149,3 +149,38 @@ describe("blocks that read a Settings block (energy)", () => {
     expect(f.get("min_on_s")).toMatchObject({ kind: "optional", type: "REAL" });
   });
 });
+
+describe("names of the settings fields (form labels)", () => {
+  it("every field of every kind has a name in English and German", () => {
+    for (const lang of ["en", "de"] as const) {
+      const loc = localizeCatalog(CATALOG, lang).find((e) => e.type === CFG)!;
+      for (const [kind, s] of Object.entries(loc.schemas!)) {
+        for (const key of Object.keys(s.fields)) {
+          const name = s.texts.names?.[key];
+          expect(name, `${lang} ${kind}.${key}`).toBeTruthy();
+          expect(name).not.toBe(key);
+        }
+      }
+    }
+  });
+
+  it("the blind threshold says forecast maximum outdoor temperature; the CFG entry labels its fields", () => {
+    const de = localizeCatalog(CATALOG, "de");
+    const entry = cfgEntry(de.find((e) => e.type === CFG)!, { kind: "blind" });
+    expect(entry.labels?.t_max_min).toMatch(/erwarteter Außentemperatur/);
+    const en = cfgEntry(localizeCatalog(CATALOG, "en").find((e) => e.type === CFG)!, { kind: "blind" });
+    expect(en.labels?.t_max_min).toMatch(/forecast maximum outdoor temperature/);
+  });
+
+  it("a block that reads settings gets the names of its settings as labels, in the current language, own labels win", () => {
+    const reader = CATALOG.find((e) => e.cfg && Object.keys(e.params).some((k) => e.meta[k]?.group))!;
+    const key = Object.keys(reader.params).find((k) => reader.meta[k]?.group)!;
+    const de = localizeCatalog(CATALOG, "de").find((e) => e.type === reader.type)!;
+    const en = localizeCatalog(localizeCatalog(CATALOG, "de"), "en").find((e) => e.type === reader.type)!;
+    expect(de.labels?.[key]).toBeTruthy();
+    expect(en.labels?.[key]).toBeTruthy();
+    expect(de.labels?.[key]).not.toBe(en.labels?.[key]);
+    const own = localizeCatalog(CATALOG.map((e) => (e.type === reader.type ? { ...e, labels: { [key]: "Mine" } } : e)), "de").find((e) => e.type === reader.type)!;
+    expect(own.labels?.[key]).toBe("Mine");
+  });
+});

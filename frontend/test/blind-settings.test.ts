@@ -127,3 +127,15 @@ describe("blind settings: labels, picker, JSON", () => {
     expect(lineCol("ab\ncd", 4)).toEqual({ line: 2, col: 2 });
   });
 });
+
+describe("names as labels", () => {
+  const schema = { groups: ["sun"], fields: { t_max_min: { default: 25, group: "sun", unit: "°C" } }, presets: {}, texts: { title: "", text: "", groups: { sun: "Sun" }, presets: {}, fields: { t_max_min: "Shade from a highest temperature of: more text" }, names: { t_max_min: "Shade from forecast maximum outdoor temperature" } } } as never;
+  it("uses the name as label, the whole description as detail, and finds the field by a word of the name", () => {
+    const [f] = settingFields(schema);
+    expect(f.name).toBe("Shade from forecast maximum outdoor temperature");
+    expect(fieldLabel(f)).toBe(f.name);
+    expect(fieldDetail(f)).toBe(f.desc);
+    expect(pickerGroups(schema, [f], "outdoor")[0].fields).toHaveLength(1);
+    expect(pickerGroups(schema, [f], "t_max")[0].fields).toHaveLength(1);
+  });
+});

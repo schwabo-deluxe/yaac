@@ -47,6 +47,7 @@ export function cfgEntry(entry: CatalogEntry, params: Record<string, Value> | un
     params: { [KIND]: kind, [PRESET]: "", ...fieldParams },
     meta,
     port_desc: { ...entry.port_desc, ...(s.texts.preset ? { [PRESET]: s.texts.preset } : {}), ...s.texts.fields },
+    ...(s.texts.names && Object.keys(s.texts.names).length ? { labels: { ...entry.labels, ...s.texts.names } } : {}),
   };
 }
 
@@ -142,4 +143,19 @@ export const BLINDS_CFG_KIND = "blind";
 export function blockCfgSchema(entry: Pick<CatalogEntry, "type" | "cfg">, catalog: Map<string, CatalogEntry>): CfgSchema | undefined {
   const kind = entry.cfg ?? (entry.type === "BLINDS" ? BLINDS_CFG_KIND : undefined);
   return kind ? catalog.get(CFG)?.schemas?.[kind] : undefined;
+}
+
+/**
+ * Entries of blocks that read a Settings block get the names of its fields as ``labels`` (the form label of a setting;
+ * an own label of the block wins). The catalog must hold the CFG entry; other entries stay as they are.
+ */
+export function withSettingLabels(entries: CatalogEntry[]): CatalogEntry[] {
+  const cfg = entries.find((e) => e.type === CFG);
+  if (!cfg?.schemas) return entries;
+  return entries.map((e) => {
+    const names = e.cfg ? cfg.schemas?.[e.cfg]?.texts.names : undefined;
+    if (!names) return e;
+    const mine = Object.fromEntries(Object.entries(names).filter(([k]) => e.meta[k]?.group));
+    return Object.keys(mine).length ? { ...e, labels: { ...mine, ...e.labels } } : e;
+  });
 }

@@ -98,6 +98,8 @@ import {
   setLaneOn,
   setLaneShape,
   setLanesAnchor,
+  convertsTimes,
+  thinLabels,
   setMode,
   snap,
   snapBri,
@@ -153,6 +155,7 @@ import {
   type Shape,
   uniqueSceneName,
 } from "../model/scenes";
+import { installSelectOnFocus } from "../model/select-on-focus";
 import { canRedo, canUndo, isDirty, newUndo, pushUndo, redo, undo, type Undo } from "../model/undo";
 import type { PlanData, Value } from "../model/types";
 
@@ -219,6 +222,9 @@ type ColourMode = "none" | "ct" | "hs" | "rgb";
 const modeOf = (c: Colour | null): ColourMode => (!c ? "none" : "ct" in c ? "ct" : "hs" in c ? "hs" : "rgb");
 
 /** Width of the lane headers (wide layout) and the lane heights in px. */
+/** How long a toast stays (a finger needs longer to reach its Undo button). */
+const TOAST_MS = 5000;
+const TOAST_TOUCH_MS = 8000;
 const HEAD_W = 184;
 const BRI_H = 104;
 const COL_H = 44;
@@ -296,6 +302,8 @@ export class YaacSceneWindow extends LitElement {
   /** A scene that was just added: its name field selects everything on focus (until it is renamed). */
   private freshId = 0;
   private askFocused = false;
+  /** A scene was just added: the next render scrolls to its name field and focuses it. */
+  private focusName = false;
   /** The state that was loaded or saved last (the Save button shows a dot while the draft differs). */
   private baseline: SceneSet | null = null;
   /** The shown time axis while it is automatic: kept as it is, only widened when a point leaves it (the ``Fit`` button resets it). */
@@ -382,7 +390,7 @@ export class YaacSceneWindow extends LitElement {
     .sitem { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; border: 1px solid var(--yaac-border); border-radius: 8px; padding: 7px 9px;
       cursor: pointer; background: var(--yaac-surface); text-align: left; }
     .sitem.sel { border-color: var(--yaac-accent); box-shadow: 0 0 0 1px var(--yaac-accent); }
-    .sitem .name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sitem .name { font-weight: 600; font-size: 13px !important; height: auto !important; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sitem .sub { grid-column: 2; color: var(--yaac-muted); font-size: 11px; line-height: 1.35; }
     .listbar { display: none; }
     .rchip { height: 26px; min-height: 0; padding: 0 8px; border-radius: 13px; font-size: 11.5px; white-space: nowrap; }
@@ -486,6 +494,8 @@ export class YaacSceneWindow extends LitElement {
     .pop.dragging { opacity: 0; pointer-events: none; }
     .pop.sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 52vh; border-radius: 14px 14px 0 0; }
     .tin { width: 8em; }
+    .lh .val.why { color: var(--yaac-muted); font-size: 11px; line-height: 1.3; }
+    .linkhelp { flex: 1 1 100%; margin-top: -4px; }
     .tin.bad { border-color: var(--yaac-error); }
     .trans { align-items: center; }
     .trans .sentence { flex: 1 1 100%; }
@@ -493,7 +503,7 @@ export class YaacSceneWindow extends LitElement {
     .tip { position: fixed; z-index: 8; pointer-events: none; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: var(--yaac-text); color: var(--yaac-surface); white-space: nowrap; }
     .toast { position: absolute; z-index: 9; left: 50%; bottom: calc(64px + var(--sheet-h, 0px)); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 14px;
       border-radius: 8px; background: var(--yaac-text); color: var(--yaac-surface); font-size: 13px; box-shadow: 0 6px 24px var(--yaac-shadow); max-width: calc(100% - 24px); }
-    .toast button { height: 28px; min-height: 0; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); }
+    .toast button { height: 32px; min-height: 32px; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); }
 
     /* static levels */
     .statics { display: flex; flex-direction: column; border: 1px solid var(--yaac-border); border-radius: 10px; overflow: hidden; background: var(--yaac-surface); }
@@ -521,6 +531,10 @@ export class YaacSceneWindow extends LitElement {
       .main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
       .left { border-right: 0; border-bottom: 1px solid var(--yaac-border); max-height: 56vh; padding: 8px; }
       .left.closed { max-height: none; overflow: visible; }
+      .left { max-height: 44vh; }
+      .slist { gap: 3px; }
+      .sitem { padding: 4px 9px; row-gap: 0; }
+      .sitem .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .left.closed .slist, .left.closed .addrow { display: none; }
       .listbar { display: flex; align-items: center; gap: 8px; }
       .listbar .cur, .listbar .dot { display: none; }
@@ -558,11 +572,13 @@ export class YaacSceneWindow extends LitElement {
       input[type="range"] { height: 40px; }
       input[type="range"].ct { height: 40px; padding: 13px 0; background-clip: content-box; background-origin: content-box; }
       input[type="range"].ct::-webkit-slider-thumb { height: 26px; width: 22px; margin-top: -6px; }
-      button.tiny, .rchip { min-height: 32px; }
+      button.tiny, .rchip { min-height: 36px; }
+      .toast button { height: 40px; min-height: 40px; min-width: 64px; }
+      .toast { gap: 6px; }
       .lh button, .lampbar button { min-height: 40px; height: 40px; }
       .lh button.icon { width: 40px; }
       .stepper button { width: 40px; height: 40px; }
-      input[type="checkbox"] { width: 24px; height: 24px; }
+      input[type="checkbox"] { width: 28px; height: 28px; }
       .row > label, label.chk { min-height: 40px; }
       button.sw { min-height: 40px; width: 40px; height: 40px; border: 8px solid transparent; background-clip: padding-box; outline-offset: -2px; }
       .chip { height: 40px; }
@@ -571,6 +587,7 @@ export class YaacSceneWindow extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    installSelectOnFocus();
     this.timer = setInterval(() => this.throttles.get(this.active)?.refresh(), PREVIEW_REFRESH_MS);
     this.addEventListener("pointerdown", this.onBackdrop);
     document.addEventListener("keydown", this.onDocKey, true);
@@ -622,6 +639,16 @@ export class YaacSceneWindow extends LitElement {
 
   protected updated(): void {
     this.placePop();
+    if (this.focusName) {
+      const name = this.renderRoot.querySelector<HTMLInputElement>(".setup .name");
+      if (name) {
+        this.focusName = false;
+        this.renderRoot.querySelector(".right")?.scrollTo({ top: 0 });
+        name.scrollIntoView({ block: "nearest" });
+        name.focus();
+        name.select();
+      }
+    }
     if (!this.ask) this.askFocused = false;
     else if (!this.askFocused) {
       this.askFocused = true;
@@ -679,7 +706,9 @@ export class YaacSceneWindow extends LitElement {
   private notify(text: string, undo = true): void {
     this.toast = { text, undo };
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => (this.toast = null), 5000);
+    // (a finger needs longer to reach the Undo button)
+    const touch = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+    this.toastTimer = setTimeout(() => (this.toast = null), touch ? TOAST_TOUCH_MS : TOAST_MS);
   }
 
   private edit(next: SceneSet, lamp?: string, level?: PreviewLevel | null, key: string | null = this.inputKey): void {
@@ -833,6 +862,7 @@ export class YaacSceneWindow extends LitElement {
     this.selectScene(next.scenes[next.scenes.length - 1].id);
     this.setupOpen = !this.isSheet(); // (a new scene starts with "when does it run"; on a phone the lamps come first)
     this.freshId = next.scenes[next.scenes.length - 1].id;
+    this.focusName = true;
   }
 
   private duplicate(set: SceneSet, id: number): void {
@@ -977,9 +1007,15 @@ export class YaacSceneWindow extends LitElement {
   }
 
   private setAxis(set: SceneSet, s: Scene, anchor: Anchor): void {
+    const old = anchorOf(s);
     this.refit();
     this.pick = null;
     this.edit(setLanesAnchor(set, s.id, anchor));
+    if (convertsTimes(old, anchor) && Object.keys(s.lamps).length) {
+      // (the points keep their time of the day; the editor assumes the usual sunset for the conversion)
+      const sunset = timeText(SUNSET_EST, "clock");
+      this.notify(anchor === "clock" ? t("The points now have clock times (sunset assumed at {time}).", { time: sunset }) : t("The points now count from the sunset (sunset assumed at {time}).", { time: sunset }));
+    }
   }
 
   /** "When this scene starts": a scene may take its lamps back from hand changes. */
@@ -1133,11 +1169,15 @@ export class YaacSceneWindow extends LitElement {
         }}
         @pointerup=${() => (this.pan = null)} @pointercancel=${() => (this.pan = null)}>
         ${this.renderGrid(ax, RULER_H)}
-        ${this.axTicks(ax).map((v) => {
-          const label = this.tickLabel(v, ax.anchor);
-          const right = ax.X(v) + 4 + label.length * 7 > ax.w; // would be clipped: write it left of its tick
-          return svg`<text x=${right ? ax.X(v) - 4 : ax.X(v) + 4} y="17" text-anchor=${right ? "end" : "start"}>${label}</text>`;
-        })}
+        ${thinLabels(
+          this.axTicks(ax).map((v) => {
+            const label = this.tickLabel(v, ax.anchor);
+            const w = label.length * 6.2;
+            const right = ax.X(v) + 4 + w > ax.w; // would be clipped: write it left of its tick
+            return { label, w, right, x: right ? ax.X(v) - 4 - w : ax.X(v) + 4 };
+          }),
+          ax.w,
+        ).map((l) => svg`<text x=${l.right ? l.x + l.w : l.x} y="17" text-anchor=${l.right ? "end" : "start"}>${l.label}</text>`)}
       </svg>
     </div>`;
   }
@@ -1254,6 +1294,7 @@ export class YaacSceneWindow extends LitElement {
           <button type="button" class="icon" ?disabled=${!on} title=${t("Add a point after the last one")} aria-label=${t("Add a point after the last one")}
             @click=${() => this.appendPoint(s, l, lane, gapMiddle(pts, tOf, lanesSpan(lanes, tOf) ?? ax.range))}>+</button>
           <span class="val">${this.laneValue(lanes, lane, l.lamp, ax)}</span>
+          ${on && !canOff ? html`<span class="val why">${t("Stays on: the lamp needs a brightness track with 2 points, else nothing would be left to set.")}</span>` : nothing}
         </div>
         ${closed ? this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, true) : this.renderLaneSvg(s, l, k, lane, lanes, gh, ax, false)}
       </div>`;
@@ -1667,7 +1708,8 @@ export class YaacSceneWindow extends LitElement {
       ${msg ? html`<div class="err" role="alert">${msg.text}</div>` : nothing}
       ${linkedIndex(set, s.id, l.lamp, lane, i) !== null
         ? html`<label class="chk" title=${t("The point of the other track at the same time moves with this one.")}><input type="checkbox" .checked=${this.linkLanes}
-            @change=${(ev: Event) => (this.linkLanes = (ev.target as HTMLInputElement).checked)} /> ${lane === "bri" ? t("Move colour too") : t("Move brightness too")}</label>`
+            @change=${(ev: Event) => (this.linkLanes = (ev.target as HTMLInputElement).checked)} /> ${lane === "bri" ? t("Move colour too") : t("Move brightness too")}</label>
+          <span class="help linkhelp">${lane === "bri" ? t("Dragging this point also moves the colour point at the same time.") : t("Dragging this point also moves the brightness point at the same time.")}</span>`
         : nothing}
       ${this.renderTransition(set, s, l, lane, i, lanes, anchor, apply)}
       <div class="row">
@@ -1730,9 +1772,11 @@ export class YaacSceneWindow extends LitElement {
           ${l.known ? nothing : html`<span class="err">${t("This lamp is not among the targets")}</span>`}
           ${e ? this.renderRivalChip(l.lamp, riv) : nothing}
           ${isLearned(learned, s.id, l.lamp) ? html`<span class="badge" title=${levelText(learned[String(s.id)]?.[l.lamp] as Level)}>${t("learned")}</span>` : nothing}</span>
-        ${l.desc
-          ? html`<span class="desc ${descOpen ? "open" : ""}" title=${l.desc}>${l.desc}</span>
-              ${l.desc.length > 70 ? html`<button type="button" class="flat tiny" aria-expanded=${descOpen} @click=${() => this.toggle(`d:${l.lamp}`)}>${descOpen ? t("Less") : t("More")}</button>` : nothing}`
+        ${l.desc && (!this.isSheet() || descOpen)
+          ? html`<span class="desc ${descOpen ? "open" : ""}" title=${l.desc}>${l.desc}</span>`
+          : nothing}
+        ${l.desc && (this.isSheet() || l.desc.length > 70)
+          ? html`<button type="button" class="flat tiny" aria-expanded=${descOpen} @click=${() => this.toggle(`d:${l.lamp}`)}>${descOpen ? t("Less") : this.isSheet() ? t("About this lamp") : t("More")}</button>`
           : nothing}
         ${e ? this.renderRivalDetail(l.lamp, riv) : nothing}
       </div>

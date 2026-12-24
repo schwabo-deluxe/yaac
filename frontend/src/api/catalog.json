@@ -2443,6 +2443,64 @@
       "hold_pos": "Position while hold_closed is on (%, 0 = closed)",
       "hold_tilt": "Slats while hold_closed is on (%, 0 = closed)",
       "elev_night": "Night below a sun elevation of (°): at night the end of a manual position, close or privacy never drives the blind up, it stays down until auto by day or everybody has left; 0 = sunset, −6 = civil dusk"
+     },
+     "names": {
+      "facade_az": "Facade azimuth",
+      "tilt_deg": "Glass inclination",
+      "az_from": "Sun on facade from azimuth",
+      "az_to": "Sun on facade to azimuth",
+      "elev_min": "Minimum sun elevation",
+      "sun_min": "Shade from radiation",
+      "sun_light_min": "Light shading from radiation",
+      "t_max_min": "Shade from forecast maximum outdoor temperature",
+      "t_room_min": "… or from room temperature",
+      "sunlit_min": "Minimum sunlit share",
+      "t_on_min": "Delay before shading",
+      "t_off_min": "Delay before shading ends",
+      "pos_shade": "Position while shading",
+      "tilt_track": "Slats follow the sun",
+      "tilt_shade": "Slats while shading",
+      "tilt_light": "Slats in light shading",
+      "slat_ratio": "Slat spacing to width",
+      "slat_deg_closed": "Slat angle closed",
+      "slat_deg_open": "Slat angle open",
+      "tilt_margin": "Slat safety margin",
+      "tilt_min": "Slats at least",
+      "tilt_max": "Slats at most open",
+      "tilt_step": "Smallest slat step",
+      "t_tilt_min": "Slat update interval",
+      "t_heat_min": "Heat mode from temperature",
+      "tilt_heat": "Slats in heat mode",
+      "heat_gain": "Winter mode opening share",
+      "t_heating_min": "Heating counts as active for",
+      "wind_max_present": "Wind limit, somebody present",
+      "wind_max_absent": "Wind limit, nobody present",
+      "wind_present_by": "Presence for wind limit",
+      "t_wind_presence_min": "Presence counts for",
+      "t_wind_min": "Wind guard off delay",
+      "t_wind_on_min": "Wind guard on delay",
+      "t_wind_fail_min": "Wind data failure time",
+      "wind_pos": "Position in wind",
+      "t_frost": "Frost protection below",
+      "pos_frost": "Position in frost",
+      "ice_hold": "Hold while icing",
+      "t_ice_min": "Icing risk time",
+      "rain_retract": "Retract in rain",
+      "pos_rain": "Position in rain",
+      "t_rain_min": "Retracted after rain for",
+      "t_door_min": "Up after door for",
+      "t_release_min": "Release without presence after",
+      "t_away_min": "Nobody home for",
+      "hand_day_end": "Hand pause until day end",
+      "auto_on_end": "Fully open ends manual pause",
+      "keep_hand_on_shade_end": "Keep manual pause after shading",
+      "elev_night": "Night below sun elevation",
+      "hold_closed": "Hold closed",
+      "hold_pos": "Position while held closed",
+      "hold_tilt": "Slats while held closed",
+      "hand_wind_max_h": "Manual hold against wind",
+      "wind_hard_max": "Hard gust limit",
+      "hand_end_on_leave": "Leaving ends manual pause"
      }
     },
     "i18n": {
@@ -2525,6 +2583,64 @@
        "hold_pos": "Position bei hold_closed (%, 0 = zu)",
        "hold_tilt": "Lamellen bei hold_closed (%, 0 = zu)",
        "elev_night": "Nacht unterhalb einer Sonnenhöhe von (°): nachts fährt das Ende einer Handbedienung, von close oder der Privatsphäre die Jalousie nie hoch, sie bleibt unten bis auto bei Tag oder bis alle weg sind; 0 = Sonnenuntergang, −6 = bürgerliche Dämmerung"
+      },
+      "names": {
+       "facade_az": "Fassadenazimut",
+       "tilt_deg": "Scheibenneigung",
+       "az_from": "Sonne auf Fassade ab Azimut",
+       "az_to": "Sonne auf Fassade bis Azimut",
+       "elev_min": "Mindest-Sonnenhöhe",
+       "sun_min": "Beschatten ab Einstrahlung",
+       "sun_light_min": "Leichte Beschattung ab Einstrahlung",
+       "t_max_min": "Beschatten ab erwarteter Außentemperatur (Höchstwert)",
+       "t_room_min": "… oder ab Raumtemperatur",
+       "sunlit_min": "Mindest-Sonnenanteil",
+       "t_on_min": "Verzögerung vor Beschatten",
+       "t_off_min": "Verzögerung Ende Beschattung",
+       "pos_shade": "Position beim Beschatten",
+       "tilt_track": "Lamellen folgen der Sonne",
+       "tilt_shade": "Lamellen beim Beschatten",
+       "tilt_light": "Lamellen bei leichter Beschattung",
+       "slat_ratio": "Lamellenabstand zu Breite",
+       "slat_deg_closed": "Lamellenwinkel geschlossen",
+       "slat_deg_open": "Lamellenwinkel offen",
+       "tilt_margin": "Lamellen-Sicherheitsabstand",
+       "tilt_min": "Lamellen mindestens",
+       "tilt_max": "Lamellen höchstens offen",
+       "tilt_step": "Kleinster Lamellenschritt",
+       "t_tilt_min": "Lamellen-Nachführintervall",
+       "t_heat_min": "Hitzemodus ab Temperatur",
+       "tilt_heat": "Lamellen im Hitzemodus",
+       "heat_gain": "Wintermodus Öffnungsanteil",
+       "t_heating_min": "Heizen gilt als aktiv für",
+       "wind_max_present": "Windgrenze bei Anwesenheit",
+       "wind_max_absent": "Windgrenze bei Abwesenheit",
+       "wind_present_by": "Anwesenheit für Windgrenze",
+       "t_wind_presence_min": "Anwesenheit zählt für",
+       "t_wind_min": "Windwächter Aus-Verzögerung",
+       "t_wind_on_min": "Windwächter Ein-Verzögerung",
+       "t_wind_fail_min": "Ausfallzeit Winddaten",
+       "wind_pos": "Position bei Wind",
+       "t_frost": "Frostschutz unter",
+       "pos_frost": "Position bei Frost",
+       "ice_hold": "Halten bei Eisgefahr",
+       "t_ice_min": "Dauer Eisgefahr",
+       "rain_retract": "Bei Regen einfahren",
+       "pos_rain": "Position bei Regen",
+       "t_rain_min": "Eingefahren nach Regen",
+       "t_door_min": "Oben nach Tür für",
+       "t_release_min": "Freigabe ohne Anwesenheit nach",
+       "t_away_min": "Niemand zu Hause seit",
+       "hand_day_end": "Handpause bis Tagesende",
+       "auto_on_end": "Ganz offen beendet Handpause",
+       "keep_hand_on_shade_end": "Handpause nach Beschattung behalten",
+       "elev_night": "Nacht unter Sonnenhöhe",
+       "hold_closed": "Geschlossen halten",
+       "hold_pos": "Position bei Geschlossen-Halten",
+       "hold_tilt": "Lamellen bei Geschlossen-Halten",
+       "hand_wind_max_h": "Handhaltung gegen Wind",
+       "wind_hard_max": "Harte Böengrenze",
+       "hand_end_on_leave": "Weggehen beendet Handpause"
       }
      }
     }
@@ -2612,6 +2728,17 @@
       "bat_share": "Share of the battery charging power that counts as available (%): 0 = battery first, 100 = loads first",
       "allow_discharge": "Loads may run from the battery (off: discharging power is subtracted)",
       "invalid_inputs": "Invalid LIMIT (unavailable, unknown): safe = counts as active (the import part is capped at LIMIT_W), ignore = counts as not active"
+     },
+     "names": {
+      "avg_s": "Surplus averaging window",
+      "invert": "Meter counts export positive",
+      "round_w": "Output rounding step",
+      "thresh_w": "Export/import switching threshold",
+      "stale_s": "Grid value timeout",
+      "bat_invert": "Battery counts discharge positive",
+      "bat_share": "Battery charging share available",
+      "allow_discharge": "Loads may use battery",
+      "invalid_inputs": "Behaviour on invalid inputs"
      }
     },
     "i18n": {
@@ -2634,6 +2761,17 @@
        "bat_share": "Anteil der Akku-Ladeleistung, der als verfügbar zählt (%): 0 = Akku zuerst, 100 = Verbraucher zuerst",
        "allow_discharge": "Verbraucher dürfen aus dem Akku laufen (aus: Entladeleistung wird abgezogen)",
        "invalid_inputs": "Ungültiges LIMIT (unavailable, unknown): safe = zählt als aktiv (der Bezugsanteil wird auf LIMIT_W begrenzt), ignore = zählt als nicht aktiv"
+      },
+      "names": {
+       "avg_s": "Mittelungsfenster Überschuss",
+       "invert": "Zähler zählt Einspeisung positiv",
+       "round_w": "Rundungsstufe der Ausgänge",
+       "thresh_w": "Schaltschwelle Einspeisung/Bezug",
+       "stale_s": "Zeitlimit Netzwert",
+       "bat_invert": "Akku zählt Entladen positiv",
+       "bat_share": "Verfügbarer Anteil Akku-Ladeleistung",
+       "allow_discharge": "Verbraucher dürfen Akku nutzen",
+       "invalid_inputs": "Verhalten bei ungültigen Eingängen"
       }
      }
     }
@@ -2709,6 +2847,15 @@
       "hyst_w": "Shortfall tolerated while on (W)",
       "measured": "Use the measured power P_ACT for REST and P_ON while on",
       "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
+     },
+     "names": {
+      "on_delay_s": "Switch-on delay",
+      "off_delay_s": "Switch-off delay",
+      "min_on_s": "Minimum on time",
+      "min_off_s": "Minimum off time",
+      "hyst_w": "Shortfall tolerance while on",
+      "measured": "Use measured power",
+      "invalid_inputs": "Behaviour on invalid inputs"
      }
     },
     "i18n": {
@@ -2728,6 +2875,15 @@
        "hyst_w": "Geduldeter Fehlbetrag im eingeschalteten Zustand (W)",
        "measured": "Im eingeschalteten Zustand die gemessene Leistung P_ACT für REST und P_ON nehmen",
        "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
+      },
+      "names": {
+       "on_delay_s": "Einschaltverzögerung",
+       "off_delay_s": "Ausschaltverzögerung",
+       "min_on_s": "Mindest-Einschaltdauer",
+       "min_off_s": "Mindest-Ausschaltdauer",
+       "hyst_w": "Fehlbetrag-Toleranz im Betrieb",
+       "measured": "Gemessene Leistung verwenden",
+       "invalid_inputs": "Verhalten bei ungültigen Eingängen"
       }
      }
     }
@@ -2789,6 +2945,15 @@
       "max_price": "Never run in chunks above this price (ct/kWh); empty = no limit",
       "free_below": "Also run whenever the price is at or below this (ct/kWh); empty = off",
       "ensure": "Use chunks without a known price so the run time is reached"
+     },
+     "names": {
+      "from": "Window start",
+      "until": "Window end",
+      "slot_min": "Chunk length",
+      "contiguous": "Run in one block",
+      "max_price": "Maximum price",
+      "free_below": "Always run below price",
+      "ensure": "Use unpriced chunks to reach run time"
      }
     },
     "i18n": {
@@ -2808,6 +2973,15 @@
        "max_price": "Nie in Abschnitten über diesem Preis laufen (ct/kWh); leer = keine Grenze",
        "free_below": "Zusätzlich laufen, solange der Preis höchstens so hoch ist (ct/kWh); leer = aus",
        "ensure": "Abschnitte ohne bekannten Preis nutzen, damit die Laufzeit erreicht wird"
+      },
+      "names": {
+       "from": "Fensterbeginn",
+       "until": "Fensterende",
+       "slot_min": "Abschnittslänge",
+       "contiguous": "In einem Block laufen",
+       "max_price": "Höchstpreis",
+       "free_below": "Immer laufen unter Preis",
+       "ensure": "Abschnitte ohne Preis nutzen"
       }
      }
     }
@@ -2940,6 +3114,16 @@
       "tau_floor_h": "Lag of the floor heating (h); 0 = none; surface time constant of 50–60 mm wet screed about 1–1.5 h (Ning / Schiavon / Bauman 2015), up to 3.5 h for thick screed, wide pipe spacing or carpet; use 1–3.5 h (the house presets use 1.5 h, older stored values above 3.5 h still load unchanged)",
       "fit_date": "Date of the fit (information)",
       "fit_rmse": "Error of the fit (K, information)"
+     },
+     "names": {
+      "tau_h": "House time constant",
+      "k_h": "Temperature rise at nominal heat",
+      "q_nom_w": "Nominal heat output",
+      "k_s": "Temperature rise per irradiance",
+      "k_0": "Rise from internal gains",
+      "tau_floor_h": "Floor heating lag",
+      "fit_date": "Date of fit",
+      "fit_rmse": "Error of fit"
      }
     },
     "i18n": {
@@ -2971,6 +3155,16 @@
        "tau_floor_h": "Verzögerung der Fußbodenheizung (h); 0 = keine; Oberflächen-Zeitkonstante von 50–60 mm Nassestrich etwa 1–1,5 h (Ning / Schiavon / Bauman 2015), bis 3,5 h bei dickem Estrich, großem Rohrabstand oder Teppich; 1–3,5 h verwenden (die Haus-Vorlagen nehmen 1,5 h, ältere gespeicherte Werte über 3,5 h werden unverändert geladen)",
        "fit_date": "Datum des Fits (Information)",
        "fit_rmse": "Fehler des Fits (K, Information)"
+      },
+      "names": {
+       "tau_h": "Zeitkonstante des Hauses",
+       "k_h": "Temperaturanstieg bei Nennwärme",
+       "q_nom_w": "Nennwärmeleistung",
+       "k_s": "Temperaturanstieg je Einstrahlung",
+       "k_0": "Anstieg durch innere Gewinne",
+       "tau_floor_h": "Verzögerung Fußbodenheizung",
+       "fit_date": "Datum des Fits",
+       "fit_rmse": "Fehler des Fits"
       }
      }
     }
@@ -3291,6 +3485,36 @@
       "dhw_kwh_day": "Hot-water use per day (kWh)",
       "t_cold": "Cold-water temperature (°C)",
       "buffer_l": "Buffer volume (l), adds to the building's heat capacity"
+     },
+     "names": {
+      "q_at_m7_w": "Heat output at -7 °C outdoor",
+      "q_at_p7_w": "Heat output at +7 °C outdoor",
+      "mod_min_pct": "Lowest modulation",
+      "cop_mode": "COP model",
+      "eta": "Carnot fraction",
+      "cop_w35": "COP points at 35 °C flow",
+      "cop_w55": "COP points at 55 °C flow",
+      "cop_max": "Highest COP",
+      "defrost_pct": "COP loss from defrosting",
+      "p_aux_w": "Auxiliary power while running",
+      "p_standby_w": "Standby power",
+      "flow_at_m12": "Flow temperature at -12 °C outdoor",
+      "flow_at_p15": "Flow temperature at +15 °C outdoor",
+      "boost_flow_k": "Flow raise in boost",
+      "boost_dhw_k": "Tank setpoint raise in boost",
+      "force_dhw_k": "Tank setpoint raise in force",
+      "force_heater_w": "Electric heater power in force",
+      "lock_catchup": "Planner model after lock",
+      "min_run_min": "Compressor minimum run time",
+      "min_off_min": "Compressor minimum off time",
+      "dhw_l": "Tank volume",
+      "dhw_set": "Tank setpoint",
+      "dhw_hyst": "Tank hysteresis",
+      "dhw_min": "Lowest usable tank temperature",
+      "dhw_loss_wk": "Tank heat loss",
+      "dhw_kwh_day": "Daily hot-water use",
+      "t_cold": "Cold-water temperature",
+      "buffer_l": "Buffer volume"
      }
     },
     "i18n": {
@@ -3345,6 +3569,36 @@
        "dhw_kwh_day": "Warmwasserbedarf je Tag (kWh)",
        "t_cold": "Kaltwassertemperatur (°C)",
        "buffer_l": "Puffervolumen (l), erhöht die Wärmekapazität des Gebäudes"
+      },
+      "names": {
+       "q_at_m7_w": "Heizleistung bei -7 °C außen",
+       "q_at_p7_w": "Heizleistung bei +7 °C außen",
+       "mod_min_pct": "Kleinste Modulation",
+       "cop_mode": "COP-Modell",
+       "eta": "Carnot-Anteil",
+       "cop_w35": "COP-Punkte bei 35 °C Vorlauf",
+       "cop_w55": "COP-Punkte bei 55 °C Vorlauf",
+       "cop_max": "Höchster COP",
+       "defrost_pct": "COP-Verlust durch Abtauen",
+       "p_aux_w": "Hilfsleistung im Betrieb",
+       "p_standby_w": "Standby-Leistung",
+       "flow_at_m12": "Vorlauftemperatur bei -12 °C außen",
+       "flow_at_p15": "Vorlauftemperatur bei +15 °C außen",
+       "boost_flow_k": "Vorlauf-Anhebung im Boost",
+       "boost_dhw_k": "Speicher-Anhebung im Boost",
+       "force_dhw_k": "Speicher-Anhebung bei Zwang",
+       "force_heater_w": "Heizstab-Leistung bei Zwang",
+       "lock_catchup": "Planermodell nach Sperre",
+       "min_run_min": "Mindestlaufzeit Verdichter",
+       "min_off_min": "Mindest-Stillstandszeit Verdichter",
+       "dhw_l": "Speichervolumen",
+       "dhw_set": "Speicher-Solltemperatur",
+       "dhw_hyst": "Speicher-Hysterese",
+       "dhw_min": "Niedrigste nutzbare Speichertemperatur",
+       "dhw_loss_wk": "Speicher-Wärmeverlust",
+       "dhw_kwh_day": "Täglicher Warmwasserbedarf",
+       "t_cold": "Kaltwassertemperatur",
+       "buffer_l": "Pufferspeicher-Volumen"
       }
      }
     }
@@ -3594,6 +3848,33 @@
       "reserve_min": "Planner: finish this long before departure (min)",
       "pv_first": "Planner counts forecast PV surplus before buying",
       "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
+     },
+     "names": {
+      "amps_min": "Minimum charging current",
+      "amps_max": "Maximum charging current",
+      "amps_step": "Current resolution",
+      "amps_hold_s": "Minimum time between current changes",
+      "volt": "Phase voltage",
+      "phases": "Phases",
+      "phase_up_s": "Delay before switching to 3 phases",
+      "phase_down_s": "Delay before switching to 1 phase",
+      "phase_hold_min": "Minimum time between phase changes",
+      "phase_pause_s": "Charging pause around phase change",
+      "on_delay_s": "Start delay",
+      "off_delay_s": "Stop delay",
+      "min_on_min": "Minimum charging time",
+      "min_off_min": "Minimum pause after stop",
+      "hyst_w": "Shortfall tolerance while charging",
+      "measured": "Learn phases and power",
+      "capacity_kwh": "Car battery capacity",
+      "efficiency": "Charging efficiency",
+      "target_kind": "Planner target unit",
+      "p_plan_w": "Planned charging power",
+      "slot_min": "Planner slot length",
+      "start_ct": "Cost per extra charging start",
+      "reserve_min": "Finish before departure",
+      "pv_first": "Count PV surplus first",
+      "invalid_inputs": "Behaviour on invalid inputs"
      }
     },
     "i18n": {
@@ -3641,6 +3922,33 @@
        "reserve_min": "Planer: so lange vor der Abfahrt fertig sein (min)",
        "pv_first": "Planer rechnet erwarteten PV-Überschuss vor dem Zukauf",
        "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
+      },
+      "names": {
+       "amps_min": "Minimaler Ladestrom",
+       "amps_max": "Maximaler Ladestrom",
+       "amps_step": "Stromauflösung",
+       "amps_hold_s": "Mindestzeit zwischen Stromänderungen",
+       "volt": "Phasenspannung",
+       "phases": "Phasen",
+       "phase_up_s": "Verzögerung vor Umschalten auf 3 Phasen",
+       "phase_down_s": "Verzögerung vor Umschalten auf 1 Phase",
+       "phase_hold_min": "Mindestzeit zwischen Phasenwechseln",
+       "phase_pause_s": "Ladepause um Phasenwechsel",
+       "on_delay_s": "Startverzögerung",
+       "off_delay_s": "Stoppverzögerung",
+       "min_on_min": "Mindest-Ladedauer",
+       "min_off_min": "Mindestpause nach Stopp",
+       "hyst_w": "Fehlbetrag-Toleranz beim Laden",
+       "measured": "Phasen und Leistung lernen",
+       "capacity_kwh": "Fahrzeug-Akkukapazität",
+       "efficiency": "Ladewirkungsgrad",
+       "target_kind": "Einheit des Planer-Ziels",
+       "p_plan_w": "Geplante Ladeleistung",
+       "slot_min": "Planer-Abschnittslänge",
+       "start_ct": "Kosten je zusätzlichem Ladestart",
+       "reserve_min": "Fertig vor Abfahrt",
+       "pv_first": "PV-Überschuss zuerst anrechnen",
+       "invalid_inputs": "Verhalten bei ungültigen Eingängen"
       }
      }
     }
@@ -3855,6 +4163,30 @@
       "mispel": "MiSpeL option: exclusive (PV only, no grid charging), delimitation (metered separation), flat (flat-rate option, needs pv_kwp). The accounting (yearly budget, green/grey share) is not implemented yet",
       "pv_kwp": "PV peak power (kWp), for the flat-rate option; empty = flat acts like exclusive",
       "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
+     },
+     "names": {
+      "capacity_kwh": "Usable capacity",
+      "soc_min": "Lowest state of charge",
+      "soc_max": "Highest state of charge",
+      "soc_reserve": "Backup reserve",
+      "p_charge_w": "Maximum charging power",
+      "p_discharge_w": "Maximum discharging power",
+      "efficiency": "Round-trip efficiency",
+      "standby_w": "Standby loss",
+      "spread_min": "Minimum price spread",
+      "horizon_h": "Planning look-ahead",
+      "slot_min": "Chunk length",
+      "neg_charge": "Charge at negative prices",
+      "mode_hold_min": "Minimum time in a mode",
+      "cycle_ct": "Wear cost per kWh discharged",
+      "switch_ct": "Cost per mode change",
+      "grid_charge": "Allow grid charging",
+      "allow_export": "Allow feed-in from battery",
+      "ev_from_battery": "Allow EV charging from battery",
+      "export_max_w": "Feed-in limit",
+      "mispel": "MiSpeL option",
+      "pv_kwp": "PV peak power",
+      "invalid_inputs": "Behaviour on invalid inputs"
      }
     },
     "i18n": {
@@ -3897,6 +4229,30 @@
        "mispel": "MiSpeL-Option: exclusive (nur PV, kein Netzladen), delimitation (Abgrenzung per Messung), flat (Pauschaloption, braucht pv_kwp). Die Abrechnung (Jahresbudget, Grün-/Grauanteil) ist noch nicht umgesetzt",
        "pv_kwp": "PV-Spitzenleistung (kWp), für die Pauschaloption; leer = flat wirkt wie exclusive",
        "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
+      },
+      "names": {
+       "capacity_kwh": "Nutzbare Kapazität",
+       "soc_min": "Niedrigster Ladestand",
+       "soc_max": "Höchster Ladestand",
+       "soc_reserve": "Notstromreserve",
+       "p_charge_w": "Maximale Ladeleistung",
+       "p_discharge_w": "Maximale Entladeleistung",
+       "efficiency": "Gesamtwirkungsgrad",
+       "standby_w": "Standby-Verlust",
+       "spread_min": "Mindest-Preisspanne",
+       "horizon_h": "Planungs-Vorausschau",
+       "slot_min": "Abschnittslänge",
+       "neg_charge": "Bei negativen Preisen laden",
+       "mode_hold_min": "Mindestdauer je Betriebsart",
+       "cycle_ct": "Verschleißkosten je entladener kWh",
+       "switch_ct": "Kosten je Moduswechsel",
+       "grid_charge": "Laden aus dem Netz erlaubt",
+       "allow_export": "Einspeisung aus Akku erlaubt",
+       "ev_from_battery": "Laden des Fahrzeugs aus Akku erlaubt",
+       "export_max_w": "Einspeisegrenze",
+       "mispel": "MiSpeL-Option",
+       "pv_kwp": "PV-Spitzenleistung",
+       "invalid_inputs": "Verhalten bei ungültigen Eingängen"
       }
      }
     }
@@ -4329,6 +4685,38 @@
       "p14a_iface": "§14a dimming interface (information)",
       "local_api": "Local interface for Home Assistant (information)",
       "unverified": "Preset values not verified in a manufacturer document: check them in the manual"
+     },
+     "names": {
+      "hold_min": "Minimum time in lock or normal",
+      "boost_hold_min": "Minimum time in boost or force",
+      "boost_max_min": "Longest boost and force in a row",
+      "force_max_min": "Longest force in a row",
+      "lock_max_min": "Longest single lock",
+      "lock_pause_min": "Pause between locks",
+      "lock_day_max_min": "Daily lock budget",
+      "room_min_c": "Room temperature lock minimum",
+      "dhw_min_c": "Tank temperature lock minimum",
+      "room_max_c": "Room temperature boost maximum",
+      "dhw_max_c": "Tank temperature boost maximum",
+      "max_age_min": "Maximum sensor age for lock",
+      "min_run_min": "Compressor minimum run time",
+      "min_off_min": "Compressor minimum off time",
+      "floor_heating": "Floor heating",
+      "invalid_inputs": "Behaviour on invalid inputs",
+      "force_flow_max_c": "Flow temperature in state 4",
+      "contacts": "Contact mapping",
+      "swap": "Swap SG1 and SG2",
+      "use_force": "Use state 4",
+      "sg_states": "Supported SG states",
+      "lock_is_evu": "Lock shares utility terminal",
+      "boost_room_k": "Room setpoint raise in boost",
+      "boost_dhw_k": "Tank setpoint raise in boost",
+      "boost_cool": "Lower setpoints in boost when cooling",
+      "accessory": "Required accessory",
+      "needs_device_setting": "Installer settings on the device",
+      "p14a_iface": "§14a dimming interface",
+      "local_api": "Local interface",
+      "unverified": "Preset values unverified"
      }
     },
     "i18n": {
@@ -4394,6 +4782,38 @@
        "p14a_iface": "Schnittstelle für §14a-Dimmen (Hinweis)",
        "local_api": "Lokale Schnittstelle für Home Assistant (Hinweis)",
        "unverified": "Vorlagenwerte, die nicht in einem Herstellerdokument geprüft sind: im Handbuch prüfen"
+      },
+      "names": {
+       "hold_min": "Mindestdauer in Sperre oder Normal",
+       "boost_hold_min": "Mindestdauer in Boost oder Zwang",
+       "boost_max_min": "Längste Boost- und Zwangsdauer am Stück",
+       "force_max_min": "Längster Zwang am Stück",
+       "lock_max_min": "Längste einzelne Sperre",
+       "lock_pause_min": "Pause zwischen Sperren",
+       "lock_day_max_min": "Sperrbudget pro Tag",
+       "room_min_c": "Raumtemperatur-Minimum für Sperre",
+       "dhw_min_c": "Speichertemperatur-Minimum für Sperre",
+       "room_max_c": "Raumtemperatur-Maximum für Boost",
+       "dhw_max_c": "Speichertemperatur-Maximum für Boost",
+       "max_age_min": "Maximales Sensoralter für Sperre",
+       "min_run_min": "Mindestlaufzeit Verdichter",
+       "min_off_min": "Mindest-Stillstandszeit Verdichter",
+       "floor_heating": "Fußbodenheizung",
+       "invalid_inputs": "Verhalten bei ungültigen Eingängen",
+       "force_flow_max_c": "Vorlauftemperatur in Zustand 4",
+       "contacts": "Kontaktzuordnung",
+       "swap": "SG1 und SG2 tauschen",
+       "use_force": "Zustand 4 verwenden",
+       "sg_states": "Unterstützte SG-Zustände",
+       "lock_is_evu": "Sperre teilt EVU-Klemme",
+       "boost_room_k": "Raum-Sollwert-Anhebung im Boost",
+       "boost_dhw_k": "Speicher-Anhebung im Boost",
+       "boost_cool": "Sollwerte im Boost beim Kühlen senken",
+       "accessory": "Benötigtes Zubehör",
+       "needs_device_setting": "Installateur-Einstellungen am Gerät",
+       "p14a_iface": "§14a-Schnittstelle",
+       "local_api": "Lokale Schnittstelle",
+       "unverified": "Vorgabewerte ungeprüft"
       }
      }
     }
@@ -4636,6 +5056,28 @@
       "max_starts_h": "Switch-ons per hour at most (0 = no limit)",
       "t_hyst": "Run again below T_MAX − t_hyst (K)",
       "invalid_inputs": "Invalid LIMIT or EN (unavailable, unknown): safe = LIMIT counts as active (capped at LIMIT_W) and EN as off, ignore = LIMIT not active and EN on (the old behaviour)"
+     },
+     "names": {
+      "stages": "Number of stages",
+      "switching": "Switching type",
+      "p1": "Power of stage 1",
+      "p2": "Power of stage 2",
+      "p3": "Power of stage 3",
+      "p4": "Power of stage 4",
+      "mode": "Output mode",
+      "pct_min": "Analog minimum percentage",
+      "pct_step": "Analog output resolution",
+      "demand_unit": "Demand unit",
+      "hyst_pct": "Step-down hysteresis",
+      "up_delay_s": "Step-up delay",
+      "down_delay_s": "Step-down delay",
+      "hold_s": "Minimum time between changes",
+      "hyst_w": "Shortfall tolerance before step-down",
+      "min_on_s": "Minimum on time",
+      "min_off_s": "Minimum off time",
+      "max_starts_h": "Maximum starts per hour",
+      "t_hyst": "Temperature restart hysteresis",
+      "invalid_inputs": "Behaviour on invalid inputs"
      }
     },
     "i18n": {
@@ -4678,6 +5120,28 @@
        "max_starts_h": "Höchstens so viele Einschaltungen je Stunde (0 = keine Grenze)",
        "t_hyst": "Wieder ein unter T_MAX − t_hyst (K)",
        "invalid_inputs": "Ungültiges LIMIT oder EN (unavailable, unknown): safe = LIMIT zählt als aktiv (auf LIMIT_W begrenzt) und EN als aus, ignore = LIMIT nicht aktiv und EN ein (altes Verhalten)"
+      },
+      "names": {
+       "stages": "Anzahl Stufen",
+       "switching": "Schaltart",
+       "p1": "Leistung Stufe 1",
+       "p2": "Leistung Stufe 2",
+       "p3": "Leistung Stufe 3",
+       "p4": "Leistung Stufe 4",
+       "mode": "Ausgabeart",
+       "pct_min": "Analog: Mindestprozent",
+       "pct_step": "Analog: Ausgabe-Auflösung",
+       "demand_unit": "Einheit des Bedarfs",
+       "hyst_pct": "Rückschalt-Hysterese",
+       "up_delay_s": "Hochschaltverzögerung",
+       "down_delay_s": "Rückschaltverzögerung",
+       "hold_s": "Mindestzeit zwischen Wechseln",
+       "hyst_w": "Fehlbetrag-Toleranz vor Rückschalten",
+       "min_on_s": "Mindest-Einschaltdauer",
+       "min_off_s": "Mindest-Ausschaltdauer",
+       "max_starts_h": "Maximale Starts pro Stunde",
+       "t_hyst": "Temperatur-Wiederanlauf-Hysterese",
+       "invalid_inputs": "Verhalten bei ungültigen Eingängen"
       }
      }
     }
@@ -4862,6 +5326,28 @@
       "plan_max_age_min": "A plan older than this gives plain operation (min, stale_plan)",
       "cell_room_k": "Solver: room temperature cell (K); smaller = closer to the optimum, slower",
       "cell_dhw_k": "Solver: tank temperature cell (K)"
+     },
+     "names": {
+      "comfort_low_k": "Allowed drop below setpoint",
+      "comfort_high_k": "Allowed rise above setpoint",
+      "penalty_ct_kh": "Room comfort penalty",
+      "penalty_dhw_ct_kh": "Tank minimum penalty",
+      "use_lock": "Plan locks",
+      "use_force": "Plan forced operation",
+      "force_below_ct": "Forced operation price limit",
+      "switch_ct": "Cost per SG state change",
+      "min_saving_ct": "Minimum saving to deviate",
+      "limit_h": "Assumed §14a dimming duration",
+      "season": "Season",
+      "heat_limit_c": "Heating limit temperature",
+      "cool_limit_c": "Cooling limit temperature",
+      "season_hyst_k": "Season change hysteresis",
+      "season_h": "Season averaging period",
+      "replan_min": "Maximum time between plans",
+      "replan_dev_k": "Re-plan room deviation",
+      "cell_room_k": "Solver room temperature cell",
+      "cell_dhw_k": "Solver tank temperature cell",
+      "plan_max_age_min": "Maximum plan age"
      }
     },
     "i18n": {
@@ -4897,6 +5383,28 @@
        "plan_max_age_min": "Ein älterer Plan ergibt Normalbetrieb (min, stale_plan)",
        "cell_room_k": "Planer: Zelle der Raumtemperatur (K); kleiner = näher am Optimum, langsamer",
        "cell_dhw_k": "Planer: Zelle der Speichertemperatur (K)"
+      },
+      "names": {
+       "comfort_low_k": "Erlaubtes Absinken unter Sollwert",
+       "comfort_high_k": "Erlaubtes Steigen über Sollwert",
+       "penalty_ct_kh": "Strafkosten Raumkomfort",
+       "penalty_dhw_ct_kh": "Strafkosten Speicher-Minimum",
+       "use_lock": "Sperren einplanen",
+       "use_force": "Zwangsbetrieb einplanen",
+       "force_below_ct": "Preisgrenze Zwangsbetrieb",
+       "switch_ct": "Kosten je SG-Zustandswechsel",
+       "min_saving_ct": "Mindestersparnis für Abweichung",
+       "limit_h": "Angenommene Dauer §14a-Dimmung",
+       "season": "Jahreszeit",
+       "heat_limit_c": "Heizgrenztemperatur",
+       "cool_limit_c": "Kühlgrenztemperatur",
+       "season_hyst_k": "Hysterese Jahreszeitenwechsel",
+       "season_h": "Mittelungszeitraum Jahreszeit",
+       "replan_min": "Maximale Zeit zwischen Plänen",
+       "replan_dev_k": "Raumabweichung für Neuplanung",
+       "cell_room_k": "Solver-Zelle Raumtemperatur",
+       "cell_dhw_k": "Solver-Zelle Speichertemperatur",
+       "plan_max_age_min": "Maximales Planalter"
       }
      }
     }
@@ -5010,6 +5518,22 @@
       "feed_in_tariff": "Paid by a feed-in tariff (the 60 % cap applies to those)",
       "plug_in": "Plug-in solar (up to 2 kW, exempt from the cap)",
       "zero_negative": "Feed-in worth 0 at a negative spot price: auto = by the rules above, always, never"
+     },
+     "names": {
+      "p14a_ems": "Controlled via energy management",
+      "p14a_hp_w": "Heat pump connection power",
+      "p14a_ac_w": "Air conditioner connection power",
+      "p14a_wallboxes": "Controllable wallboxes",
+      "p14a_batteries": "Controllable batteries",
+      "p14a_other": "Other controllable devices",
+      "pv_kwp": "PV peak power",
+      "commissioned": "PV commissioning date",
+      "imsys": "Smart meter installed",
+      "imsys_year": "Smart meter installation year",
+      "control_tested": "Remote control tested",
+      "feed_in_tariff": "Feed-in tariff",
+      "plug_in": "Plug-in solar",
+      "zero_negative": "Zero feed-in value at negative prices"
      }
     },
     "i18n": {
@@ -5036,6 +5560,22 @@
        "feed_in_tariff": "Vergütung über die Einspeisevergütung (für sie gilt die 60-%-Grenze)",
        "plug_in": "Steckerfertige Solaranlage (bis 2 kW, von der Grenze ausgenommen)",
        "zero_negative": "Einspeisung ist bei negativem Spotpreis 0 wert: auto = nach den Regeln oben, always (immer), never (nie)"
+      },
+      "names": {
+       "p14a_ems": "Steuerung über Energiemanagement",
+       "p14a_hp_w": "Anschlussleistung Wärmepumpe",
+       "p14a_ac_w": "Anschlussleistung Klimaanlage",
+       "p14a_wallboxes": "Steuerbare Wallboxen",
+       "p14a_batteries": "Steuerbare Batteriespeicher",
+       "p14a_other": "Weitere steuerbare Geräte",
+       "pv_kwp": "PV-Spitzenleistung",
+       "commissioned": "Inbetriebnahme der PV-Anlage",
+       "imsys": "Intelligentes Messsystem installiert",
+       "imsys_year": "Einbaujahr Messsystem",
+       "control_tested": "Fernsteuerung getestet",
+       "feed_in_tariff": "Einspeisevergütung",
+       "plug_in": "Steckersolargerät",
+       "zero_negative": "Einspeisewert null bei negativen Preisen"
       }
      }
     }

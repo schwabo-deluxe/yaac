@@ -78,5 +78,9 @@ def describe(type_name: str, names: list[str], lang: str = "en") -> tuple[str, s
 
 def cfg_texts(kind: str, lang: str = "en") -> dict[str, Any]:
     """Texts of a Settings block kind in ``lang`` (title, text, groups, presets, fields)."""
+    from .cfg_names import field_names
+
     table = descriptions_de.CFG_TEXTS if lang == "de" else CFG_TEXTS
-    return dict(table.get(kind, {}))
+    out = dict(table.get(kind, {}))
+    out["names"] = field_names(kind, lang)
+    return out

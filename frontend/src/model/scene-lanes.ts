@@ -725,9 +725,10 @@ function fixRising(pts: AnyPoint[], lo: number, hi: number): void {
 }
 
 /**
- * Switch the time axis of a scene (all its lamps, curves and lanes): clock points become plain minutes on the clock
- * axis and sit at their time minus the sunset estimate on the sunset axis; a trigger axis takes no clock points and
- * starts at 0. The points are clamped into the new range and kept rising.
+ * Switch the time axis of a scene (all its lamps, curves and lanes). Clock times stay clock times between the clock and
+ * the sunset axis: a point at 30 min after sunset becomes 18:30 (the sunset estimate ``SUNSET_EST``) and back; a pinned
+ * clock point keeps its time. A trigger axis takes no clock points and starts at 0. The points are clamped into the new
+ * range and kept rising.
  */
 export function setLanesAnchor(set: SceneSet, id: number, anchor: Anchor): SceneSet {
   const cur = set.scenes.find((x) => x.id === id);
@@ -748,6 +749,9 @@ export function setLanesAnchor(set: SceneSet, id: number, anchor: Anchor): Scene
       if (m !== null && anchor === "clock") p.t = m;
       else if (m !== null && anchor === "sunset") p.t = m - SUNSET_EST;
       else if (m !== null) p.t = resolvedT(p as CurvePoint, old);
+      // (a point that is not pinned keeps its time of the day: sunset estimate added / taken off)
+      else if (old === "sunset" && anchor === "clock") p.t += SUNSET_EST;
+      else if (old === "clock" && anchor === "sunset") p.t -= SUNSET_EST;
       if (anchor !== "sunset") delete p.at;
     }
     if (anchor === "trigger" && all.length) {
@@ -944,4 +948,22 @@ export function gapMiddle(pts: AnyPoint[], tOf: TOf, span: Range): number {
   let best = 0;
   for (let i = 1; i < pts.length - 1; i++) if (tOf(pts[i + 1]) - tOf(pts[i]) > tOf(pts[best + 1]) - tOf(pts[best])) best = i;
   return (tOf(pts[best]) + tOf(pts[best + 1])) / 2;
+}
+
+/** Clock <-> sunset switch of an axis: the points are converted by the sunset estimate (the editor says so in a toast). */
+export const convertsTimes = (from: Anchor, to: Anchor): boolean => from !== to && from !== "trigger" && to !== "trigger";
+
+/**
+ * The labels of a row of ticks that fit: ``items`` are in order (``x`` = anchor, ``w`` = label width); a label that would
+ * touch the one before it (``gap`` px between) is left out, a label wider than the room is left out too.
+ */
+export function thinLabels<T extends { x: number; w: number }>(items: T[], room: number, gap = 6): T[] {
+  const out: T[] = [];
+  let end = -Infinity;
+  for (const it of items) {
+    if (it.x < end + gap || it.w > room) continue;
+    out.push(it);
+    end = it.x + it.w;
+  }
+  return out;
 }

@@ -52,7 +52,7 @@ export interface CatalogEntry {
   /** The block is a source of the central bus of this domain (CENTRAL_*, HOUSE_MODE): the target selection looks up this domain. */
   bus_domain?: string;
   /** Texts per language (``de`` from the backend, ``en`` = original kept by ``localizeCatalog``). */
-  i18n?: Record<string, { title: string; desc: string; port_desc: Record<string, string> }>;
+  i18n?: Record<string, { title: string; desc: string; port_desc: Record<string, string>; labels?: Record<string, string> }>;
   inputs: Record<string, PortType>;
   outputs: Record<string, PortType>;
   params: Record<string, Value>;
@@ -102,6 +102,8 @@ export interface CfgTexts {
   groups: Record<string, string>;
   presets: Record<string, string>;
   fields: Record<string, string>;
+  /** Full name of each field (the label of the form field; the key stays in the title). */
+  names?: Record<string, string>;
   /** Label of the preset choice (e.g. "Blind type (preset)"). */
   preset?: string;
 }

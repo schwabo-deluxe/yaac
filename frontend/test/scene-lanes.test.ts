@@ -47,7 +47,9 @@ import {
   setLaneColour,
   setLaneOn,
   setLaneShape,
+  convertsTimes,
   setLanesAnchor,
+  thinLabels,
   setMode,
   shapeF,
   snap,
@@ -342,11 +344,16 @@ describe("editing points", () => {
     const s = setOf(time({ a: { lanes: { bri: [{ t: -30, bri: 0 }, { t: 240, at: "22:00", bri: 5 }], colour: [{ t: 0, ct: 2700 }, { t: 30, ct: 2000 }] } }, b: CURVE }, { anchor: "sunset" }));
     const clockSet = setLanesAnchor(s, 1, "clock");
     expect(clockSet.scenes[0].anchor).toBeUndefined();
-    expect(lanesIn(clockSet, 1, "a")!.bri).toEqual([{ t: 0, bri: 0 }, { t: 1320, bri: 5 }]);
+    expect(lanesIn(clockSet, 1, "a")!.bri).toEqual([{ t: 1050, bri: 0 }, { t: 1320, bri: 5 }]); // -30 min = 17:30
+    expect(lanesIn(clockSet, 1, "a")!.colour).toEqual([{ t: 1080, ct: 2700 }, { t: 1110, ct: 2000 }]);
+    const back = setLanesAnchor(clockSet, 1, "sunset");
+    expect(lanesIn(back, 1, "a")!.bri).toEqual([{ t: -30, bri: 0 }, { t: 240, bri: 5 }]);
+    expect(lanesIn(back, 1, "a")!.colour).toEqual([{ t: 0, ct: 2700 }, { t: 30, ct: 2000 }]);
     const trig = setLanesAnchor(s, 1, "trigger");
     expect(lanesIn(trig, 1, "a")).toEqual({ bri: [{ t: 0, bri: 0 }, { t: 270, bri: 5 }], colour: [{ t: 30, ct: 2700 }, { t: 60, ct: 2000 }] });
     expect(problems(trig)).toEqual([]);
     expect(setLanesAnchor(s, 1, "sunset")).toBe(s);
+    expect(convertsTimes("sunset", "clock") && convertsTimes("clock", "sunset") && !convertsTimes("sunset", "trigger") && !convertsTimes("clock", "clock")).toBe(true);
     const withWindow = setOf(time({ a: CURVE }, { anchor: "trigger", window: { from: "05:00" } }));
     expect(setLanesAnchor(withWindow, 1, "clock").scenes[0].window).toBeUndefined();
   });
@@ -717,5 +724,14 @@ describe("second usability round", () => {
     expect(transitionOf(l, "bri", 1, clock)).toBeNull();
     const g = lanesOf({ curve: [{ t: 0, bri: 30, ct: 2700 }, { t: 60, bri: 5, ct: 2000 }] })!;
     expect(transitionOf(g, "colour", 0, clock)).toMatchObject({ kind: "glide", minutes: 60 });
+  });
+});
+
+describe("thinLabels", () => {
+  it("drops labels that would touch the one before and labels wider than the room", () => {
+    const items = [{ x: 0, w: 50 }, { x: 40, w: 50 }, { x: 60, w: 50 }, { x: 120, w: 50 }];
+    expect(thinLabels(items, 300).map((i) => i.x)).toEqual([0, 60, 120]);
+    expect(thinLabels(items, 40)).toEqual([]);
+    expect(thinLabels([], 100)).toEqual([]);
   });
 });

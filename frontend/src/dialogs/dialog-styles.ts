@@ -116,12 +116,14 @@ export const dialogStyles = css`
   .cfg-field { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em; gap: 2px 8px; align-items: center; min-width: 0; padding: 2px 0 2px 8px; border-left: 3px solid transparent; }
   .cfg-field.set { border-left-color: var(--yaac-accent); }
   .cfg-field.preset { border-left-color: color-mix(in srgb, var(--yaac-accent) 40%, transparent); }
-  .cfg-field > label { font-size: 12px; font-family: var(--yaac-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+  .cfg-field > label { font-size: 12.5px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
+  .cfg-field > label .key { display: block; font: 10.5px var(--yaac-mono, ui-monospace, monospace); font-weight: 400; color: var(--yaac-muted); }
   .cfg-field > label .unit { color: var(--yaac-muted); font-family: var(--yaac-font, system-ui, sans-serif); }
   .cfg-field input[type="text"] { width: 100%; min-width: 0; box-sizing: border-box; text-align: right; font-variant-numeric: tabular-nums; }
   .cfg-field .help, .cfg-field .err { grid-column: 1 / -1; margin: 0; font-size: 11px; }
   .cfg-preset { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .cfg-preset select { width: auto; flex: 1 1 14em; }
+  .cfg-preset select { width: auto; flex: 1 1 14em; min-width: 0; max-width: 100%; }
+  .body select { max-width: 100%; }
   .fac-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .fac-field > label { font-size: 12px; font-weight: 550; }
   .fac-field .unit { color: var(--yaac-muted); font-weight: 400; }

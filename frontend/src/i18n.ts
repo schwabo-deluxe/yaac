@@ -8,6 +8,7 @@
 
 import type { BlockData, CatalogEntry, CfgSchema, CfgTexts, SnippetData, Value } from "./model/types";
 import { DE } from "./i18n-de";
+import { withSettingLabels } from "./model/cfg";
 
 export type Lang = "en" | "de";
 
@@ -119,18 +120,20 @@ export function localizeSnippets(list: SnippetData[], l: Lang = current): Snippe
  * the catalog can be localized again after a language change.
  */
 export function localizeCatalog(entries: CatalogEntry[], l: Lang = current): CatalogEntry[] {
-  return entries.map((e) => {
-    const en = e.i18n?.en ?? { title: e.title, desc: e.desc, port_desc: e.port_desc };
+  return withSettingLabels(entries.map((e) => {
+    const en = e.i18n?.en ?? { title: e.title, desc: e.desc, port_desc: e.port_desc, ...(e.labels ? { labels: e.labels } : {}) };
     const tr = l === "en" ? undefined : e.i18n?.[l];
     return {
       ...e,
       title: tr?.title || en.title,
       desc: tr?.desc || en.desc,
       port_desc: { ...en.port_desc, ...(tr?.port_desc ?? {}) },
+      // (labels set by a former call for a block that reads settings are not its own: back to the original)
+      ...(e.cfg ? (en.labels ? { labels: en.labels } : { labels: undefined }) : {}),
       i18n: { ...e.i18n, en },
       ...(e.schemas ? { schemas: localizeSchemas(e.schemas, l) } : {}),
     };
-  });
+  }));
 }
 
 /** Settings block kinds: texts in ``l`` (missing ones in English); ``i18n.en`` keeps the original. */
@@ -146,6 +149,7 @@ function localizeSchemas(schemas: Record<string, CfgSchema>, l: Lang): Record<st
             groups: { ...en.groups, ...tr.groups },
             presets: { ...en.presets, ...tr.presets },
             fields: { ...en.fields, ...tr.fields },
+            names: { ...en.names, ...tr.names },
           }
         : en;
       return [kind, { ...s, texts, i18n: { ...s.i18n, en } }];

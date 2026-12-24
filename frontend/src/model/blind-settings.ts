@@ -24,6 +24,8 @@ export interface SettingField {
   advanced: boolean;
   /** Description in the current language. */
   desc: string;
+  /** Full name in the current language (``texts.names``): the label; absent in a catalog without names. */
+  name?: string;
 }
 
 /** The setting fields of the schema in its order (groups as in the Settings block). */
@@ -43,6 +45,7 @@ export function settingFields(schema: CfgSchema | undefined): SettingField[] {
       group: f.group ?? "",
       advanced: !!f.advanced,
       desc: schema.texts.fields[key] ?? f.desc ?? "",
+      name: schema.texts.names?.[key],
     });
   }
   return out;
@@ -157,8 +160,9 @@ export function applyUndo(rows: BlindRow[], u: Undo, max: number): BlindRow[] {
 
 // --- labels, picker search, JSON text --------------------------------------------------------
 
-/** Short label of a setting: the first clause of its description (current language); the key when there is none. */
-export function fieldLabel(f: Pick<SettingField, "key" | "desc">): string {
+/** Label of a setting: its name (current language), else the first clause of its description; the key when there is none. */
+export function fieldLabel(f: Pick<SettingField, "key" | "desc"> & { name?: string }): string {
+  if (f.name) return f.name;
   const d = f.desc.trim();
   if (!d) return f.key;
   const cut = d.search(/[:;]/);
@@ -167,8 +171,9 @@ export function fieldLabel(f: Pick<SettingField, "key" | "desc">): string {
 }
 
 /** The rest of the description after the label (second line), "" when the label is all of it. */
-export function fieldDetail(f: Pick<SettingField, "key" | "desc">): string {
+export function fieldDetail(f: Pick<SettingField, "key" | "desc"> & { name?: string }): string {
   const d = f.desc.trim();
+  if (f.name) return d === f.name ? "" : d;
   const l = fieldLabel(f);
   if (l === d || l === f.key) return "";
   return l.endsWith("…") ? d : d.slice(l.length).replace(/^[:;.\s]+/, "");
@@ -187,7 +192,7 @@ export interface PickerGroup {
   fields: SettingField[];
 }
 
-/** The settings the picker offers for ``query`` (all words must occur in key, description or group title), grouped in schema order. */
+/** The settings the picker offers for ``query`` (all words must occur in key, name, description or group title), grouped in schema order. */
 export function pickerGroups(schema: CfgSchema | undefined, free: SettingField[], query: string): PickerGroup[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const out: PickerGroup[] = [];
@@ -195,7 +200,7 @@ export function pickerGroups(schema: CfgSchema | undefined, free: SettingField[]
     const title = groupTitle(schema, group);
     const fields = free.filter((f) => {
       if (f.group !== group) return false;
-      const hay = `${f.key} ${f.desc} ${title}`.toLowerCase();
+      const hay = `${f.key} ${f.name ?? ""} ${f.desc} ${title}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     if (fields.length) out.push({ group, title, fields });
