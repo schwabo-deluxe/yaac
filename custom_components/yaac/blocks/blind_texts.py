@@ -7,8 +7,8 @@ Must not import homeassistant.
 ``{sunlit_min}``, ``{pos}`` (frost position), ``{profile}`` (name of the active profile),
 ``{why}``. The ``texts`` param of the block overrides single keys.
 
-The waiting reasons (``why_low``, ``why_away``, ``why_dull``, ``why_cool``, ``why_glass``) name only the
-limit, not the measured value: a value in the text would make a new state of ``why`` for every
+The waiting reasons (``why_low``, ``why_away``, ``why_dull``, ``why_cool``, ``why_glass``) name only
+the limit, not the measured value: a value in the text would make a new state of ``why`` for every
 degree of sun elevation (recorder, debug recording). The values are on the inputs."""
 
 from __future__ import annotations
