@@ -612,8 +612,8 @@ export function colourText(c: DebugColour): string {
   return `${c[0]} ${(c.slice(1) as number[]).map((x) => Math.round(x)).join(",")}`;
 }
 
-/** Every visible value at time ``tm`` (step hold: last row at or before ``tm``; ``–`` before the first row and after a gap). */
-export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: number[]): HoverValue[] {
+/** Every visible value at time ``tm`` (step hold: last row at or before ``tm``; ``–`` before the first row and after a gap). ``keys``: only these tracks. */
+export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: number[], keys?: string[]): HoverValue[] {
   const g = chartGroups(b, visible);
   const tracks = trackIndex(b).byKey;
   const at = (p: PortTrace, vals: unknown[] = p.v as unknown[]): unknown => {
@@ -659,7 +659,7 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
     else if (typeof v === "number") text = p.type === "BOOL" || p.meta?.kind === "lane" && (v === 0 || v === 1) ? t(v ? "on" : "off") : formatLive(v);
     out.push({ key: k, label: trackLabel(p), raw: trackRaw(p), group: "lane", kind: "lane", text, css: null });
   }
-  return out;
+  return keys ? out.filter((v) => keys.includes(v.key)) : out;
 }
 
 /** A track with at most one row never changed in the window: it is hidden at first and listed under "constant". */

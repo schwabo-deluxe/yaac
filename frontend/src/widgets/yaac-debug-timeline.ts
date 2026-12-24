@@ -41,7 +41,7 @@ export class YaacDebugTimeline extends LitElement {
   /** Time cursor (seconds) or ``null``. */
   @property({ attribute: false }) cursor: number | null = null;
   @state() private loaded = false;
-  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number } | null = null;
+  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number; keys: string[] } | null = null;
   /** Zoomed time range (seconds) shared by all timelines, or ``null`` for the whole window. */
   @property({ attribute: false }) zoom: [number, number] | null = null;
   private plots = new Map<string, uPlotType>();
@@ -297,7 +297,7 @@ export class YaacDebugTimeline extends LitElement {
       const over = u.over;
       const move = (e: PointerEvent) => {
         const r = over.getBoundingClientRect();
-        this.showTip(e.clientX, e.clientY, u.posToVal(e.clientX - r.left, "x"));
+        this.showTip(e.clientX, e.clientY, u.posToVal(e.clientX - r.left, "x"), g.series.map((s) => s.key));
       };
       over.addEventListener("pointermove", move);
       over.addEventListener("pointerdown", move);
@@ -589,9 +589,10 @@ export class YaacDebugTimeline extends LitElement {
     this.drawCursor();
   }
 
-  private showTip(clientX: number, clientY: number, tm: number): void {
+  /** ``keys``: the tracks of the chart (or the one row) under the pointer; the tooltip shows only these. */
+  private showTip(clientX: number, clientY: number, tm: number, keys: string[]): void {
     const r = this.getBoundingClientRect();
-    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm };
+    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm, keys };
   }
 
   private rowsPointer(e: PointerEvent): void {
@@ -609,7 +610,7 @@ export class YaacDebugTimeline extends LitElement {
     const tm = v0 + ((x - LEFT) / pw) * (v1 - v0);
     this.hovering = false;
     this.emit(tm);
-    this.showTip(e.clientX, e.clientY, tm);
+    this.showTip(e.clientX, e.clientY, tm, row ? [row.key] : []);
   }
 
   private fmtTime(tm: number): string {
@@ -625,7 +626,7 @@ export class YaacDebugTimeline extends LitElement {
     const [v0, v1] = this.view();
     const pw = Math.max(1, this.clientWidth - LEFT - RIGHT);
     const tol = (6 / pw) * (v1 - v0);
-    const vals = valuesAt(b, this.visible, a.t, this.gaps());
+    const vals = valuesAt(b, this.visible, a.t, this.gaps(), a.keys);
     const events = this.marks().filter((m) => m.t >= a.t - tol && m.t <= a.t + tol);
     const pos = `left:${a.x + 14}px;top:${Math.max(0, a.y - 10)}px`;
     let prev = "";

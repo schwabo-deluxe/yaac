@@ -364,6 +364,12 @@ describe("valuesAt", () => {
   );
   const vis = new Set(allTracks(b).map((x) => x.key));
   const by = (tm: number, gaps: number[] = []) => Object.fromEntries(valuesAt(b, vis, tm, gaps).map((v) => [v.key, v]));
+  it("keys: only the tracks of the hovered chart", () => {
+    const all = valuesAt(b, vis, 5, []);
+    expect(all.length).toBeGreaterThan(1);
+    expect(valuesAt(b, vis, 5, [], [all[1].key])).toEqual([all[1]]);
+    expect(valuesAt(b, vis, 5, [], [])).toEqual([]);
+  });
   it("step-holds numbers with unit, bool as on/off, text in full, colour with swatch", () => {
     const v = by(25);
     expect(v["p/b#Y"].text).toBe("2.5 °C");
