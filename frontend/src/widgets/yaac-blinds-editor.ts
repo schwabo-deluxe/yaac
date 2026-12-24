@@ -301,6 +301,7 @@ export class YaacBlindsEditor extends LitElement {
     return html`<div class="frow ${f ? "" : "unk"}">
       <span class="lbl" title=${f?.desc ?? ""}>
         <span class="ltxt">${f ? fieldLabel(f) : key}</span>
+        ${f ? nothing : html`<span class="ldet">${t("Unknown setting")}</span>`}
         ${detail ? html`<span class="ldet">${detail}</span>` : nothing}
         ${f ? html`<span class="kname">${key}</span>` : nothing}
         ${room ? html`<span class="room">${room}</span>` : nothing}

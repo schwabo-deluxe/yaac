@@ -15,7 +15,8 @@ import {
 } from "../model/debug";
 import type { HandState, LampState } from "../model/debug-adapters";
 import { applyManual, loadManual, saveManual } from "../model/debug-tables";
-import { centreOffset, collapseHeader, cursorInRange, stripFade, subjectLabel } from "../model/debug-header";
+import { ratchet } from "../model/debug-stable";
+import { centreOffset, cursorInRange, stripFade, subjectLabel } from "../model/debug-header";
 import { mergeSegments } from "../model/debug-segments";
 import "./yaac-debug-adapters";
 import "./yaac-debug-neighbours";
@@ -51,9 +52,8 @@ export class YaacDebugView extends LitElement {
   @state() private visibleBy = new Map<string, Set<string>>();
   /** Shared zoom of all timelines (seconds), ``null`` = whole window. */
   @state() private zoom: [number, number] | null = null;
-  /** Phone layout: title row, menu and the header that collapses while scrolling down. */
+  /** Phone layout: title row, menu and the header that scrolls away with the content (sticky, so nothing moves). */
   @state() private phone = matchMedia("(max-width: 800px)").matches;
-  @state() private compact = false;
   @state() private menu = false;
   /** Readable block type names (catalog) by raw type. */
   @state() private typeNames: Record<string, string> = {};
@@ -61,8 +61,6 @@ export class YaacDebugView extends LitElement {
   @state() private statusOpen: string | null = null;
   @state() private fade = { l: false, r: false };
   private blurTimer = 0;
-  private lastY = 0;
-  private lastToggle = 0;
   private scrolledRange = 0;
   private mq = matchMedia("(max-width: 800px)");
   private knownBy = new Map<string, Set<string>>();
@@ -87,8 +85,9 @@ export class YaacDebugView extends LitElement {
     }
     .bar { position: relative; }
     .bar.phone { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; padding: 6px 8px; }
-    .bar.phone .top { display: flex; align-items: center; gap: 6px; min-height: 36px; max-height: 40px; overflow: hidden; transition: max-height 0.15s ease; }
-    .bar.phone.compact .top { max-height: 0; min-height: 0; }
+    /* the bar lives inside the scrolling body and sticks below its title row: the row scrolls away like content, no layout change on scroll or tap */
+    .bar.phone { position: sticky; top: -42px; z-index: 25; margin: 0 -12px 8px; }
+    .bar.phone .top { display: flex; align-items: center; gap: 6px; height: 36px; overflow: hidden; }
     .bar.phone .top h2 { margin: 0 4px 0 0; }
     .bar.phone .picker { flex: none; max-width: none; }
     .menu { position: absolute; z-index: 30; right: 8px; top: 44px; min-width: 190px; padding: 4px; border-radius: 10px; border: 1px solid var(--yaac-border);
@@ -138,7 +137,8 @@ export class YaacDebugView extends LitElement {
     .spacer { flex: 1; }
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--yaac-muted); }
     .live.on .dot { background: var(--yaac-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yaac-ok) 25%, transparent); }
-    .body { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px calc(12px + var(--yaac-sab, 0px)); }
+    .body { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; padding: 8px 12px calc(12px + var(--yaac-sab, 0px)); }
+    .body.withbar { padding-top: 0; }
     .empty { padding: 32px 12px; color: var(--yaac-muted); text-align: center; }
     .err { padding: 8px 12px; color: var(--yaac-error); }
     section.blk { margin-bottom: 18px; }
@@ -150,7 +150,7 @@ export class YaacDebugView extends LitElement {
     .body.single .grid { flex: 1; min-height: 0; align-items: stretch; }
     .body.single .main, .body.single .side { min-height: 0; overflow: auto; overscroll-behavior: contain; }
     .body.single .side { padding-bottom: calc(8px + var(--yaac-sab, 0px)); }
-    section.blk > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 4px; }
+    section.blk > header { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 4px; }
     section.blk h3 { margin: 0; font-size: 14px; }
     section.blk .sub { color: var(--yaac-muted); font-size: 12px; }
     .st { padding: 0 8px; border-radius: 9px; font-size: 11px; background: var(--yaac-surface-2); }
@@ -160,12 +160,13 @@ export class YaacDebugView extends LitElement {
     button.st { all: unset; box-sizing: border-box; cursor: pointer; padding: 0 8px; border-radius: 9px; font-size: 11px; background: var(--yaac-surface-2); }
     button.st:focus-visible { outline: 2px solid var(--yaac-accent); }
     button.st .chev { font-size: 9px; margin-left: 4px; }
-    .why { flex: 1 1 100%; margin: 2px 0 4px; padding: 6px 10px; border-radius: 8px; background: var(--yaac-surface-2); color: var(--yaac-text); font-size: 12px; white-space: pre-line; }
+    /* an overlay below the header: opening the reason never pushes the content down */
+    .why { position: absolute; z-index: 6; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 6px 10px; box-shadow: 0 6px 18px var(--yaac-shadow); border: 1px solid var(--yaac-border); border-radius: 8px; background: var(--yaac-surface-2); color: var(--yaac-text); font-size: 12px; white-space: pre-line; }
     .list .row.more-all { color: var(--yaac-muted); font-weight: 400; }
     @media (pointer: coarse) { .list .tw { flex-basis: 36px; width: 36px; height: 36px; } button.st { min-height: 28px; display: inline-flex; align-items: center; } }
     .grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; align-items: start; }
-    .side { min-width: 0; border-left: 1px solid var(--yaac-border); padding-left: 12px; }
-    .adapter { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--yaac-surface); border: 1px solid var(--yaac-border); }
+    .side { box-sizing: border-box; min-width: 0; border-left: 1px solid var(--yaac-border); padding-left: 12px; }
+    .adapter { box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--yaac-surface); border: 1px solid var(--yaac-border); }
     h4.entity { margin: 0 0 8px; font-size: 12px; color: var(--yaac-muted); }
     @media (max-width: 800px) {
       .grid { grid-template-columns: minmax(0, 1fr); }
@@ -199,34 +200,31 @@ export class YaacDebugView extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues): void {
+    this.holdHeights(changed.has("subject") || changed.has("rangeH"));
     if (changed.has("api") && this.isConnected && changed.get("api") !== undefined) {
       void this.loadIndex();
       void this.subscribe();
     }
   }
 
+  /** Phone: the state blocks below the charts (adapter, ports) never get shorter while the same block is shown, so a cursor tap at the end of the page cannot clamp the scroll position. */
+  private holdHeights(reset: boolean): void {
+    if (!this.phone) return;
+    for (const el of Array.from(this.renderRoot.querySelectorAll<HTMLElement>(".adapter, .side"))) {
+      if (reset) el.style.minHeight = "";
+      else el.style.minHeight = `${ratchet(parseFloat(el.style.minHeight) || 0, el.getBoundingClientRect().height)}px`;
+    }
+  }
+
   private onMq = () => {
     this.phone = this.mq.matches;
-    if (!this.phone) {
-      this.compact = false;
-      this.menu = false;
-    }
+    if (!this.phone) this.menu = false;
   };
 
   /** A tap outside the ⋮ menu closes it. */
   private onOutside = (e: Event) => {
+    if (this.statusOpen && !e.composedPath().some((n) => n instanceof HTMLElement && (n.classList.contains("why") || n.classList.contains("st")))) this.statusOpen = null;
     if (this.menu && !e.composedPath().some((n) => n instanceof HTMLElement && (n.classList.contains("menu") || n.classList.contains("morebtn")))) this.menu = false;
-  };
-
-  private onBodyScroll = (e: Event) => {
-    if (!this.phone) return;
-    const y = (e.currentTarget as HTMLElement).scrollTop;
-    const r = collapseHeader({ compact: this.compact, y: this.lastY, at: this.lastToggle }, y, performance.now());
-    this.lastY = r.y;
-    if (r.compact !== this.compact) {
-      this.compact = r.compact;
-      this.lastToggle = r.at;
-    }
   };
 
   protected updated(): void {
@@ -610,7 +608,7 @@ export class YaacDebugView extends LitElement {
     const open = (e: CustomEvent<{ subject: Subject }>) => this.setSubject(e.detail.subject);
     const close = html`<button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button>`;
     if (this.phone)
-      return html`<div class="bar phone ${this.compact ? "compact" : ""}" @yaac-debug-open=${open}>
+      return html`<div class="bar phone" @yaac-debug-open=${open}>
         <div class="top"><h2>${t("Debug")}</h2>${this.renderLive()}<span class="spacer"></span>${this.renderCursorChip()}
           <button class="morebtn" aria-haspopup="menu" aria-expanded=${this.menu} aria-label=${t("More")} title=${t("More")} ?disabled=${!this.subject} @click=${() => (this.menu = !this.menu)}>${icon("more", 18)}</button>${close}</div>
         ${this.renderPicker()}
@@ -638,11 +636,12 @@ export class YaacDebugView extends LitElement {
     const p = this.view();
     const hasRows = !!p?.blocks.some((b) => b.ports.some((x) => x.t.length) || b.adapter?.fields.some((x) => x.t.length));
     return html`
-      ${this.renderBar()}
+      ${this.phone ? nothing : this.renderBar()}
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
-      <div class="body ${this.subject?.kind === "block" ? "single" : ""}" @scroll=${this.onBodyScroll} @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
+      <div class="body ${this.subject?.kind === "block" ? "single" : ""} ${this.phone ? "withbar" : ""}" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
         @yaac-zoom=${(e: CustomEvent<{ range: [number, number] | null }>) => (this.zoom = e.detail.range)}
         @yaac-debug-add=${(e: CustomEvent<{ item: SubjectItem }>) => this.addBlock(e.detail.item)}>
+        ${this.phone ? this.renderBar() : nothing}
         ${!this.subject
           ? html`<div class="empty">${t("Timeline of every block, also across restarts (24 h)")}<br />${t("Nothing selected: search for a block or entity above. If the list stays empty, no plan has been running and recording yet.")}</div>`
           : !p

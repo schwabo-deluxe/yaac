@@ -156,6 +156,7 @@ import {
   type Shape,
   uniqueSceneName,
 } from "../model/scenes";
+import { typedNumber } from "../model/typed-number";
 import { installSelectOnFocus } from "../model/select-on-focus";
 import { canRedo, canUndo, isDirty, newUndo, pushUndo, redo, undo, type Undo } from "../model/undo";
 import type { PlanData, Value } from "../model/types";
@@ -223,6 +224,8 @@ type ColourMode = "none" | "ct" | "hs" | "rgb";
 const modeOf = (c: Colour | null): ColourMode => (!c ? "none" : "ct" in c ? "ct" : "hs" in c ? "hs" : "rgb");
 
 /** Width of the lane headers (wide layout) and the lane heights in px. */
+/** Taps on a lane are ignored this long after the point sheet closed (ms). */
+const SHEET_CLOSE_MS = 450;
 /** How long a toast stays (a finger needs longer to reach its Undo button). */
 const TOAST_MS = 5000;
 const TOAST_TOUCH_MS = 8000;
@@ -331,6 +334,7 @@ export class YaacSceneWindow extends LitElement {
   private lastTap: { key: string; at: number } | null = null;
   /** No point is added before this time: the click / double-click that ends a removing double-tap lands on the lane. */
   private noAddUntil = 0;
+  private hadPop = false;
   private ro: ResizeObserver | null = null;
   private observed: Element | null = null;
 
@@ -502,9 +506,9 @@ export class YaacSceneWindow extends LitElement {
     .trans .sentence { flex: 1 1 100%; }
     .colbody { display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; }
     .tip { position: fixed; z-index: 8; pointer-events: none; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: var(--yaac-text); color: var(--yaac-surface); white-space: nowrap; }
-    .toast { position: absolute; z-index: 9; left: 50%; bottom: calc(64px + var(--sheet-h, 0px)); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 14px;
+    .toast { position: absolute; z-index: 9; left: 50%; bottom: calc(64px + var(--sheet-on, 0px)); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 14px;
       border-radius: 8px; background: var(--yaac-text); color: var(--yaac-surface); font-size: 13px; box-shadow: 0 6px 24px var(--yaac-shadow); max-width: calc(100% - 24px); }
-    .toast button { height: 32px; min-height: 32px; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); }
+    .toast button { flex: none; width: auto; white-space: nowrap; padding: 0 12px; height: 32px; min-height: 32px; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 50%, transparent); }
 
     /* static levels */
     .statics { display: flex; flex-direction: column; border: 1px solid var(--yaac-border); border-radius: 10px; overflow: hidden; background: var(--yaac-surface); }
@@ -575,7 +579,8 @@ export class YaacSceneWindow extends LitElement {
       input[type="range"].ct::-webkit-slider-thumb { height: 26px; width: 22px; margin-top: -6px; }
       button.tiny, .rchip { min-height: 36px; }
       .toast button { height: 40px; min-height: 40px; min-width: 64px; }
-      .toast { gap: 6px; }
+      /* on a phone the toast sits under the title bar: the lanes being edited stay free */
+      .toast { gap: 6px; top: 62px; bottom: auto; }
       .lh button, .lampbar button { min-height: 40px; height: 40px; }
       .lh button.icon { width: 40px; }
       .stepper button { width: 40px; height: 40px; }
@@ -1548,13 +1553,23 @@ export class YaacSceneWindow extends LitElement {
   private placePop(): void {
     const pop = this.renderRoot.querySelector<HTMLElement>(".pop");
     if (!pop) {
+      if (this.hadPop) this.noAddUntil = Math.max(this.noAddUntil, Date.now() + SHEET_CLOSE_MS); // a tap that closes the sheet (or lands while it closes) adds nothing
+      this.hadPop = false;
       this.revealKey = "";
-      this.style.removeProperty("--sheet-h");
+      // the room under the content stays reserved on a phone: taking it away would clamp the scroll position and move the lanes under the finger
+      this.style.removeProperty("--sheet-on");
+      if (!this.isSheet()) this.style.removeProperty("--sheet-h");
       return;
     }
+    this.hadPop = true;
     // bottom sheet: room below the content (so the picked point can scroll above the sheet) and the toast sits on top of the sheet
-    if (this.isSheet()) this.style.setProperty("--sheet-h", `${pop.offsetHeight}px`);
-    else this.style.removeProperty("--sheet-h");
+    if (this.isSheet()) {
+      this.style.setProperty("--sheet-h", `${pop.offsetHeight}px`);
+      this.style.setProperty("--sheet-on", `${pop.offsetHeight}px`);
+    } else {
+      this.style.removeProperty("--sheet-h");
+      this.style.removeProperty("--sheet-on");
+    }
     const knob = this.renderRoot.querySelector(".pt.sel .knob");
     const right = this.renderRoot.querySelector(".right")?.getBoundingClientRect();
     const win = this.renderRoot.querySelector(".win")!.getBoundingClientRect();
@@ -1859,9 +1874,12 @@ export class YaacSceneWindow extends LitElement {
     const put = (patch: Partial<Card>) => this.setCardOf(set, s, l.lamp, patchCard(card, patch));
     const fade = (key: "up_s" | "down_s", label: string) => html`<label>${label}
       <input type="number" class="wide" min="0" step="any" placeholder=${t("lamp default")} .value=${card[key] === undefined ? "" : String(card[key])}
+        @focus=${() => { this.fieldSeq++; this.typedLast = null; }} @input=${(e: Event) => this.typeLive(e, { min: 0, label }, (v) => put({ [key]: v }))}
         @change=${(e: Event) => {
           const v = (e.target as HTMLInputElement).value.trim();
-          put({ [key]: v === "" || !Number.isFinite(Number(v)) ? undefined : Math.max(0, Number(v)) });
+          const n = v === "" || !Number.isFinite(Number(v)) ? undefined : Math.max(0, Number(v));
+          if (n !== this.typedLast) this.withFieldKey(label, () => put({ [key]: n }));
+          this.typedLast = null;
         }} /> s</label>`;
     const favs = this.favs[l.entity] ?? [];
     return html`
@@ -1892,20 +1910,44 @@ export class YaacSceneWindow extends LitElement {
     </div>`;
   }
 
+  private fieldSeq = 0;
+  private typedLast: number | null = null;
+
+  /** Runs ``f`` so that the edits it makes join the undo step of the field being typed in. */
+  private withFieldKey(label: string, f: () => void): void {
+    this.inputKey = `num:${label}:${this.fieldSeq}`;
+    try {
+      f();
+    } finally {
+      this.inputKey = null;
+    }
+  }
+
+  /** While typing: a valid value inside the limits is applied at once (one undo step per field edit); anything else waits for Enter / leaving the field. */
+  private typeLive(e: Event, o: { min?: number; max?: number; label: string }, commit: (v: number) => void): void {
+    const v = typedNumber((e.target as HTMLInputElement).value, o.min, o.max);
+    if (v === null || v === this.typedLast) return;
+    this.typedLast = v;
+    this.withFieldKey(o.label, () => commit(v));
+  }
+
   /** A number field with large - / + buttons (no tiny native spinner); Enter and leaving the field commit. */
   private num(value: number, o: { min?: number; max?: number; step?: number; label: string }, commit: (v: number) => void) {
     const fit = (v: number) => Math.min(o.max ?? Infinity, Math.max(o.min ?? -Infinity, v));
+    const live = (e: Event) => this.typeLive(e, o, commit);
     const step = o.step ?? 1;
     return html`<span class="stepper"><button type="button" class="icon" tabindex="-1" title=${t("Decrease")} aria-label=${`${o.label}: ${t("Decrease")}`} ?disabled=${value <= (o.min ?? -Infinity)} @click=${() => commit(fit(value - step))}>−</button>
       <input type="number" min=${o.min ?? nothing} max=${o.max ?? nothing} step=${step} .value=${String(value)} aria-label=${o.label}
+        @focus=${() => { this.fieldSeq++; this.typedLast = null; }} @input=${live}
         @change=${(e: Event) => {
           const el = e.target as HTMLInputElement;
           const v = Number(el.value);
           if (el.value.trim() === "" || !Number.isFinite(v)) el.value = String(value);
           else {
             el.value = String(fit(v));
-            commit(fit(v));
+            if (fit(v) !== this.typedLast) this.withFieldKey(o.label, () => commit(fit(v)));
           }
+          this.typedLast = null;
         }} />
       <button type="button" class="icon" tabindex="-1" title=${t("Increase")} aria-label=${`${o.label}: ${t("Increase")}`} ?disabled=${value >= (o.max ?? Infinity)} @click=${() => commit(fit(value + step))}>+</button></span>`;
   }

@@ -125,8 +125,8 @@ export class YaacLibrary extends LitElement {
       text-align: center; cursor: pointer; opacity: 0; }
     .item:hover .doc, .item .doc:focus-visible { opacity: 1; }
     .item .doc:hover { color: var(--yaac-accent); }
-    @media (pointer: coarse) { .item .doc { opacity: 1; width: 28px; height: 28px; font-size: 14px; line-height: 28px; } }
-    :host([drawer]) .item .doc { opacity: 1; width: 28px; height: 28px; font-size: 14px; line-height: 28px; }
+    @media (pointer: coarse) { .item .doc { opacity: 1; width: 36px; height: 36px; font-size: 15px; line-height: 36px; } }
+    :host([drawer]) .item .doc { opacity: 1; width: 36px; height: 36px; font-size: 15px; line-height: 36px; }
     .none { padding: 24px 8px; text-align: center; color: var(--yaac-muted); }
     :host([drawer]) .item { padding: 9px 6px; cursor: pointer; }
     :host([drawer]) .item .del { opacity: 1; padding: 4px 10px; }

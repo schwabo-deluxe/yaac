@@ -6,7 +6,8 @@ import {
   type BlockTrace, type DebugIndex, type PortTrace,
 } from "../src/model/debug";
 import { glossaryFor, GLOSSARY } from "../src/model/debug-glossary";
-import { centreOffset, collapseHeader, cursorInRange, stripFade, subjectLabel } from "../src/model/debug-header";
+import { ratchet } from "../src/model/debug-stable";
+import { centreOffset, cursorInRange, stripFade, subjectLabel } from "../src/model/debug-header";
 
 afterEach(() => setLang("en"));
 
@@ -142,6 +143,23 @@ describe("lane span", () => {
     expect(sp.clipped).toBe(true);
     expect(spanText(sp)).toContain("start of the range");
   });
+  it("a restart or a hole under 2 minutes does not split the stretch, a short real off value is named", () => {
+    // on 0..600, restart at 600 (hole until 660), on 660..1000, off 1000..1060, on 1060..2000, off 2000..3000
+    const tt = [0, 660, 1000, 1060, 2000];
+    const v = [1, 1, 0, 1, 0];
+    const sp = laneSpan(tt, v, 100, 0, 5000, [600])!;
+    expect(sp).toMatchObject({ t0: 0, t1: 2000, interrupted: true });
+    expect(spanText(sp)).toContain("interrupted briefly");
+    const plain = laneSpan([0, 660, 2000], [1, 1, 0], 100, 0, 5000, [600])!;
+    expect(plain).toMatchObject({ t0: 0, t1: 2000 });
+    expect(plain.interrupted).toBeUndefined();
+    expect(spanText(plain)).not.toContain("interrupted");
+    // a hole or an off value of 5 minutes keeps the pieces apart
+    expect(laneSpan([0, 900], [1, 1], 100, 0, 5000, [600])).toMatchObject({ t0: 0, t1: 600 });
+    expect(laneSpan([0, 600, 900], [1, 0, 1], 100, 0, 5000, [])).toMatchObject({ t0: 0, t1: 600 });
+    setLang("de");
+    expect(spanText(sp)).toContain("kurz unterbrochen");
+  });
   it("nothing before the first row", () => {
     expect(laneSpan([100], [1], 50, 0, 200, gaps)).toBeNull();
   });
@@ -197,20 +215,10 @@ describe("status reason", () => {
 });
 
 describe("header", () => {
-  it("collapses scrolling down, returns scrolling up and at the top, ignores jitter and its own layout change", () => {
-    let s = { compact: false, y: 0, at: 0 };
-    s = collapseHeader(s, 100, 1000);
-    expect(s.compact).toBe(true);
-    const same = collapseHeader(s, 60, 1100); // inside the quiet time after the toggle
-    expect(same.compact).toBe(true);
-    s = collapseHeader(s, 120, 2000);
-    expect(s.compact).toBe(true);
-    s = collapseHeader(s, 90, 3000);
-    expect(s.compact).toBe(false);
-    s = collapseHeader({ ...s, compact: true }, 5, 4000);
-    expect(s.compact).toBe(false);
-    s = collapseHeader({ compact: false, y: 100, at: 0 }, 103, 5000);
-    expect(s.compact).toBe(false);
+  it("heights only grow while a block is shown (no scroll clamp under a tap)", () => {
+    expect(ratchet(0, 120.2)).toBe(121);
+    expect(ratchet(300, 169)).toBe(300);
+    expect(ratchet(300, 329)).toBe(329);
   });
   it("centres the selected range button and shows the fade on the open edges", () => {
     expect(centreOffset(300, 80, 300, 420)).toBe(120);

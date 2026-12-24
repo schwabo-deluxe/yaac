@@ -308,6 +308,7 @@ export class YaacPanel extends LitElement {
       .toast .toastact { margin-left: auto; height: 30px; padding: 0 12px; border-radius: 8px; font-weight: 650; color: #fff;
         background: rgba(255, 255, 255, 0.2); }
       .toast .toastact:hover:not(:disabled) { background: rgba(255, 255, 255, 0.32); color: #fff; }
+      @media (pointer: coarse) { .toast .toastact { height: 36px; min-width: 36px; } }
       .ask-scrim { z-index: 40; }
       .askbox { position: absolute; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px));
         box-sizing: border-box; padding: 18px 18px 14px; border-radius: 14px; background: var(--yaac-surface); color: var(--yaac-text);

@@ -620,13 +620,44 @@ export interface LaneSpan {
   ongoing: boolean;
   /** The segment starts at the start of the window (its real start is older). */
   clipped: boolean;
+  /** A real other value, shorter than 2 minutes, lies inside the stretch. */
+  interrupted?: boolean;
 }
 
-/** The stretch of equal value around ``tm`` of a lane (a plan restart ends it too); ``null`` before the first row or in a gap. */
+/** Pieces of one value closer together than this (a restart, a hole in the recording, a blink of another value) count as one stretch (s). */
+export const MERGE_S = 120;
+
+/** The stretch of equal value around ``tm`` of a lane (a restart or a hole under 2 minutes does not end it); ``null`` before the first row or in a gap. */
 export function laneSpan(tt: number[], v: unknown[], tm: number, start: number, end: number, gaps: number[]): LaneSpan | null {
-  const seg = laneSegments(tt, v, start, end, gaps).find((s) => tm >= s.t0 && tm < s.t1);
-  if (!seg) return null;
-  return { t0: seg.t0, t1: seg.t1, ongoing: seg.t1 >= end - 1e-6, clipped: seg.t0 <= start + 1e-6 && tt[0] < start };
+  const segs = laneSegments(tt, v, start, end, gaps);
+  const at = segs.findIndex((s) => tm >= s.t0 && tm < s.t1);
+  if (at < 0) return null;
+  const value = segs[at].value;
+  let lo = at;
+  let hi = at;
+  let interrupted = false;
+  // join the neighbouring pieces of the same value; a different value between them only if it is short (then the text says so)
+  for (;;) {
+    const prev = segs[lo - 1];
+    const prev2 = segs[lo - 2];
+    if (prev && prev.value === value && segs[lo].t0 - prev.t1 < MERGE_S) lo -= 1;
+    else if (prev && prev2 && prev2.value === value && prev.value !== value && prev.t1 - prev.t0 < MERGE_S && segs[lo].t0 - prev.t1 < MERGE_S && prev.t0 - prev2.t1 < MERGE_S) {
+      lo -= 2;
+      interrupted = true;
+    } else break;
+  }
+  for (;;) {
+    const next = segs[hi + 1];
+    const next2 = segs[hi + 2];
+    if (next && next.value === value && next.t0 - segs[hi].t1 < MERGE_S) hi += 1;
+    else if (next && next2 && next2.value === value && next.value !== value && next.t1 - next.t0 < MERGE_S && next.t0 - segs[hi].t1 < MERGE_S && next2.t0 - next.t1 < MERGE_S) {
+      hi += 2;
+      interrupted = true;
+    } else break;
+  }
+  const t0 = segs[lo].t0;
+  const t1 = segs[hi].t1;
+  return { t0, t1, ongoing: t1 >= end - 1e-6, clipped: t0 <= start + 1e-6 && tt[0] < start, ...(interrupted ? { interrupted } : {}) };
 }
 
 /** "since 12:41, until 14:36, 1 h 55 min" for a lane segment (English original, translated with ``t``). */
@@ -634,7 +665,8 @@ export function spanText(sp: LaneSpan): string {
   const hm = (x: number) => dateTimeText(x);
   const from = sp.clipped ? t("the start of the range") : hm(sp.t0);
   const dur = durationText(sp.t1 - sp.t0);
-  return sp.ongoing ? t("since {from}, still going, {dur}", { from, dur }) : t("since {from}, until {to}, {dur}", { from, to: hm(sp.t1), dur });
+  const text = sp.ongoing ? t("since {from}, still going, {dur}", { from, dur }) : t("since {from}, until {to}, {dur}", { from, to: hm(sp.t1), dur });
+  return sp.interrupted ? `${text} (${t("interrupted briefly")})` : text;
 }
 
 /** What to draw for the visible tracks: one chart per unit / adapter group, lanes for bool and text, colour bands. */
@@ -1580,7 +1612,7 @@ const FIELD_LABELS = [
   "Frozen", "Sunset", "Day / night", "Not driven", "Unavailable", "Central", "Sun",
   "States over time", "Brightness: set vs. read back (%)", "Colour channels (RGB / HS)", "Values", "{a}, {b} and {n} more",
   "Reason", "Dark", "Lowered", "Is open", "Slats tilted", "Sunlit share", "Ask to resume auto", "Profile ended", "Moving", "Privacy by hand", "(further values)",
-  "Block states", "Status details", "on", "off", "not set", "Events", "Event (point to it for details)", "Night", "OK", "Invalid: a value is missing", "Error", "No value: {names}", "Presence input not wired", "Also active", "time of day", "Brightness set", "Brightness read back", "Colour set", "Colour read back", "Controlled by", "Requests", "Internal inputs", "Without change ({n})", "{n} without change (last {h} h)", "Pin this row", "Remove this row", "Not a fault: only the optional output {names} has no value", "since {from}, until {to}, {dur}", "since {from}, still going, {dur}", "the start of the range", "Show all {n}", "Collapse", "Expand", "Applies to {units}", "State", "Pinch with two fingers to zoom · Drag sideways to pan · Double-tap: whole range",
+  "Block states", "Status details", "on", "off", "not set", "Events", "Event (point to it for details)", "Night", "OK", "Invalid: a value is missing", "Error", "No value: {names}", "Presence input not wired", "Also active", "time of day", "Brightness set", "Brightness read back", "Colour set", "Colour read back", "Controlled by", "Requests", "Internal inputs", "Without change ({n})", "{n} without change (last {h} h)", "Pin this row", "Remove this row", "Not a fault: only the optional output {names} has no value", "since {from}, until {to}, {dur}", "since {from}, still going, {dur}", "interrupted briefly", "the start of the range", "Show all {n}", "Collapse", "Expand", "Applies to {units}", "State", "Pinch with two fingers to zoom · Drag sideways to pan · Double-tap: whole range",
   "Hue", "Saturation", "Red", "Green", "Blue", "White", "Cold white", "Warm white", "Colour temperature", "Effect", "x", "y", "On", "Mode",
   "Priority", "Owned", "Requests in effect", "Base · {name}", "{name} (number of values)", "(number of values)", "BRI (brightness output)",
   "Internal state", "Inputs", "Outputs", "Current state · now", "State at end of range",

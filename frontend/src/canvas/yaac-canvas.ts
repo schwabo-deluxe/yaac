@@ -1314,7 +1314,8 @@ export class YaacCanvas extends LitElement {
       const o = ed.viewport.toScreen({ x: b.x, y: b.y });
       const k = ed.viewport.scale;
       const h = Math.min(44 + Math.max(1, list.length) * 38 + 12, this.clientHeight - 8);
-      const spot = quickAddSpot({ x: o.x, y: o.y, w: bs.w * k, h: bs.h * k }, { w: this.clientWidth, h: this.clientHeight }, { w: width, h, minH: Math.min(h, 44 + 3 * 38 + 12) }, 8, 56);
+      const halo = 10; // selection frame and port dots lie outside the block box
+      const spot = quickAddSpot({ x: o.x - halo, y: o.y - halo, w: bs.w * k + 2 * halo, h: bs.h * k + 2 * halo }, { w: this.clientWidth, h: this.clientHeight }, { w: width, h, minH: Math.min(h, 44 + 3 * 38 + 12) }, 8, 56);
       if (spot) {
         left = spot.left;
         top = spot.top;

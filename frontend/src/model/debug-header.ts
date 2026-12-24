@@ -1,32 +1,6 @@
-/** Logic of the debug header: when it collapses on a phone, the name of the selected subject, the range strip scroll. */
+/** Logic of the debug header: the name of the selected subject, the range strip scroll. */
 import type { DebugIndex, DebugPayload, Subject } from "./debug";
 import { t } from "../i18n";
-
-export interface HeaderScroll {
-  compact: boolean;
-  /** Last scroll position seen. */
-  y: number;
-  /** Time of the last collapse / expand (ms): the layout change of that moment does not count as scrolling. */
-  at: number;
-}
-
-/** Scroll distance (px) that collapses / expands the header, so a small jitter does nothing. */
-const STEP = 8;
-/** Layout changes caused by the header itself are ignored for this long (ms). */
-const QUIET_MS = 300;
-/** Above this offset the header stays open. */
-const TOP = 24;
-
-/** The header state after the body scrolled to ``y``: collapses scrolling down, returns scrolling up or near the top. */
-export function collapseHeader(s: HeaderScroll, y: number, now: number): HeaderScroll {
-  const dy = y - s.y;
-  if (now - s.at < QUIET_MS) return { ...s, y };
-  if (y < TOP) return s.compact ? { compact: false, y, at: now } : { ...s, y };
-  if (dy > STEP && !s.compact) return { compact: true, y, at: now };
-  if (dy < -STEP && s.compact) return { compact: false, y, at: now };
-  // keep the reference point of the movement: a long slow scroll still counts
-  return Math.abs(dy) > STEP ? { ...s, y } : s;
-}
 
 /** Scroll offset that centres the selected button of a strip (0 when everything fits). */
 export function centreOffset(btnLeft: number, btnWidth: number, boxWidth: number, scrollWidth: number): number {
