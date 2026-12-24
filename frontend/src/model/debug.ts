@@ -651,24 +651,40 @@ export function alignedData(b: BlockTrace, g: ChartGroup, start: number, end: nu
   const rows = g.series.map((s) => tracks.get(s.key));
   for (const p of rows) for (const x of p?.t ?? []) if (x > start && x < end) set.add(x);
   for (const x of gaps) if (x > start && x < end) set.add(x);
-  const xs = [...set].sort((a, c) => a - c);
-  const data: (number | null)[][] = [xs];
-  for (const p of rows) {
-    const col: (number | null)[] = [];
-    let k = -1;
-    const t = p?.t ?? [];
-    const v = (p?.v ?? []) as (number | null)[];
-    const mul = g.series[data.length - 1].mul ?? 1;
-    for (const x of xs) {
-      while (k + 1 < t.length && t[k + 1] <= x) k++;
-      let val: number | null = k >= 0 ? v[k] : null;
-      if (val !== null && gaps.some((gt) => gt > t[k] && gt <= x)) val = null;
-      col.push(val === undefined || val === null || Number.isNaN(val) ? null : val * mul);
+  const build = (xs: number[]): (number | null)[][] => {
+    const data: (number | null)[][] = [xs];
+    for (let si = 0; si < rows.length; si++) {
+      const p = rows[si];
+      const col: (number | null)[] = [];
+      let k = -1;
+      const t = p?.t ?? [];
+      const v = (p?.v ?? []) as (number | null)[];
+      const mul = g.series[si].mul ?? 1;
+      for (const x of xs) {
+        while (k + 1 < t.length && t[k + 1] <= x) k++;
+        let val: number | null = k >= 0 ? v[k] : null;
+        if (val !== null && gaps.some((gt) => gt > t[k] && gt <= x)) val = null;
+        col.push(val === undefined || val === null || Number.isNaN(val) ? null : val * mul);
+      }
+      data.push(col);
     }
-    data.push(col);
+    return data;
+  };
+  let xs = [...set].sort((a, c) => a - c);
+  let data = build(xs);
+  // a held value is drawn up to the sample / gap that ends it: a stepped line does not reach a null point, so the last
+  // value gets a point just before it (a real "no value" stays a gap from that moment on)
+  const extra = new Set<number>();
+  for (let c = 1; c < data.length; c++) for (let i = 1; i < xs.length; i++) if (data[c][i] === null && data[c][i - 1] !== null && xs[i] - HOLD_EPS > xs[i - 1]) extra.add(xs[i] - HOLD_EPS);
+  if (extra.size) {
+    xs = [...new Set([...xs, ...extra])].sort((a, c) => a - c);
+    data = build(xs);
   }
   return data;
 }
+
+/** A held value ends this many seconds before the null that follows it (drawing only). */
+const HOLD_EPS = 0.001;
 
 export interface HoverValue {
   key: string;
@@ -842,6 +858,17 @@ export interface TrackFold {
   units: string[];
 }
 
+/** Seconds a track holds a value: each value counts until the next row (a null row ends it), the last one until ``end``. */
+export function coveredTime(p: PortTrace, end: number): number {
+  let sum = 0;
+  for (let i = 0; i < p.t.length; i++) {
+    const v = p.v[i] as unknown;
+    if (nullish(v) || v === "") continue;
+    sum += Math.max(0, (i + 1 < p.t.length ? p.t[i + 1] : end) - p.t[i]);
+  }
+  return sum;
+}
+
 const foldRank = (p: PortTrace): number => (p.meta ? 0 : p.dir === "out" ? (p.path ? 2 : 1) : 3);
 
 /** Tracks that carry the same signal under the same base name (units such as ``links`` / ``rechts`` aside) are one fold. Unrelated names are never merged. */
@@ -863,8 +890,9 @@ export function foldDuplicates(b: BlockTrace, tracks: PortTrace[]): TrackFold[] 
   }
   return order.map((g) => {
     // the same signal: keep the more complete track (fewer gaps), then adapter field, output, data leaf
-    const rows = (x: PortTrace) => x.v.filter((y) => !nullish(y) && y !== "").length;
-    const rep = g.reduce((a, c) => (rows(c) > rows(a) || (rows(c) === rows(a) && foldRank(c) < foldRank(a)) ? c : a));
+    const end = Math.max(...g.map((x) => x.t[x.t.length - 1] ?? 0));
+    const cover = new Map(g.map((x) => [x, coveredTime(x, end)] as const));
+    const rep = g.reduce((a, c) => (cover.get(c)! > cover.get(a)! + 1 || (Math.abs(cover.get(c)! - cover.get(a)!) <= 1 && foldRank(c) < foldRank(a)) ? c : a));
     const un: string[] = [];
     for (const m of [rep, ...g.filter((x) => x !== rep)]) {
       const u = splitUnit(m, units).unit;

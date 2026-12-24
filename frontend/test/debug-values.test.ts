@@ -3,7 +3,7 @@ import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import { axisText, axisTexts, clockText, durationText, fmtNum, formatTrackValue, isFlagTrack, isTimeTrack, scaleOf, unitOf, withUnit } from "../src/model/debug-values";
 import { ownerLabel, ownerText } from "../src/model/debug-adapters";
-import { chartColourIndex, chartGroups, groupTitle, sameSignal, portLabel, statusNote, trackLeaf, type BlockTrace, type PortTrace } from "../src/model/debug";
+import { alignedData, coveredTime, chartColourIndex, chartGroups, groupTitle, sameSignal, portLabel, statusNote, trackLeaf, type BlockTrace, type PortTrace } from "../src/model/debug";
 import { constText } from "../src/widgets/yaac-debug-ports";
 
 afterEach(() => setLang("en"));
@@ -155,5 +155,32 @@ describe("axis labels, colours, folds, neighbour names", () => {
     const c = port("p/b#OUT2", { unit: "%", t: [0, 20, 30], v: [100, 0, 100] });
     expect(sameSignal(a, c)).toBe(true);
     expect(sameSignal(a, port("p/b#OUT3", { unit: "%", t: [0, 10, 30], v: [100, 50, 100] }))).toBe(false);
+  });
+});
+
+describe("held values are drawn", () => {
+  const b = block([port("p/b#X", { t: [10, 20, 40], v: [1, 2, null] })]);
+  const g = (bb: BlockTrace) => chartGroups(bb, new Set(bb.ports.map((p) => p.key))).charts[0];
+  it("holds a value up to the null row that ends it, which itself stays a gap", () => {
+    const d = alignedData(b, g(b), 0, 100);
+    const at = (x: number) => d[1][d[0].indexOf(x)];
+    expect(at(20)).toBe(2);
+    const before = d[0].findIndex((x) => (x ?? 0) > 39.99 && (x ?? 0) < 40);
+    expect(d[1][before]).toBe(2); // the line reaches 40 ...
+    expect(at(40)).toBeNull(); // ... where the value ends
+    expect(at(80 > 0 ? 100 : 0)).toBeNull();
+  });
+  it("holds a value up to a gap (restart) and shows a gap from then on", () => {
+    const d = alignedData(b, g(b), 0, 100, [30]);
+    const before = d[0].findIndex((x) => (x ?? 0) > 29.99 && (x ?? 0) < 30);
+    expect(d[1][before]).toBe(2);
+    expect(d[1][d[0].indexOf(30)]).toBeNull();
+  });
+  it("counts the time a track covers, not its number of rows", () => {
+    const many = port("p/b#A", { t: [0, 1, 2, 3, 4], v: [1, 2, 3, 4, null] });
+    const long = port("p/b#B", { t: [0, 100], v: [1, null] });
+    expect(coveredTime(long, 200)).toBe(100);
+    expect(coveredTime(many, 200)).toBe(4);
+    expect(coveredTime(port("p/b#C", { t: [0, 50], v: [null, 7] }), 200)).toBe(150);
   });
 });

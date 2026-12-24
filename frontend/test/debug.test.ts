@@ -159,8 +159,9 @@ describe("chartGroups / alignedData", () => {
     expect(d[1]).toEqual([null, 1, 1, 2, 2]);
     expect(d[2]).toEqual([null, null, 9, 9, 9]);
     const gap = alignedData(blk, g, 0, 100, [40]);
-    expect(gap[0]).toEqual([0, 10, 30, 40, 60, 100]);
-    expect(gap[1]).toEqual([null, 1, 1, null, 2, 2]);
+    // the held value reaches the gap (a point just before it), then the line breaks
+    expect(gap[0]).toEqual([0, 10, 30, 39.999, 40, 60, 100]);
+    expect(gap[1]).toEqual([null, 1, 1, 1, null, 2, 2]);
   });
   it("maps NaN rows to null", () => {
     const blk = block([port("p/b#A", { t: [0], v: [NaN] })]);
