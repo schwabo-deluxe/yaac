@@ -5,7 +5,11 @@ Must not import homeassistant.
 ``{tilt}`` %, ``{elev}``, ``{elev_min}``, ``{az}``, ``{az_from}``, ``{az_to}``, ``{sun}``,
 ``{sun_min}``, ``{t_max}``, ``{t_max_min}``, ``{t_room}``, ``{t_room_min}``, ``{lit}``,
 ``{sunlit_min}``, ``{pos}`` (frost position), ``{profile}`` (name of the active profile),
-``{why}``. The ``texts`` param of the block overrides single keys."""
+``{why}``. The ``texts`` param of the block overrides single keys.
+
+The waiting reasons (``why_low``, ``why_away``, ``why_dull``, ``why_cool``, ``why_glass``) name only the
+limit, not the measured value: a value in the text would make a new state of ``why`` for every
+degree of sun elevation (recorder, debug recording). The values are on the inputs."""
 
 from __future__ import annotations
 
@@ -67,13 +71,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "why_shade": "Shading, slats {tilt} %",
         "why_heat": "Heat mode, slats {tilt} %",
         "why_wait_on": "Shading starts in {min} min",
-        "why_low": "Sun too low: {elev}° < {elev_min}°",
-        "why_away": "Sun not on the facade: azimuth {az}° outside {az_from}–{az_to}°",
-        "why_dull": "Too little sun: {sun} < {sun_min} W/m²",
-        "why_cool": (
-            "Not warm enough: max {t_max} < {t_max_min} °C, room {t_room} < {t_room_min} °C"
-        ),
-        "why_glass": "Glass hardly in the sun: {lit} % < {sunlit_min} %",
+        "why_low": "Sun too low (below {elev_min}°)",
+        "why_away": "Sun not on the facade (azimuth outside {az_from}–{az_to}°)",
+        "why_dull": "Too little sun (below {sun_min} W/m²)",
+        "why_cool": ("Not warm enough (max below {t_max_min} °C, room below {t_room_min} °C)"),
+        "why_glass": "Glass hardly in the sun (below {sunlit_min} %)",
     },
     "de": {
         "title": "Jalousien",
@@ -140,13 +142,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "why_shade": "Beschattung, Lamellen {tilt} %",
         "why_heat": "Hitzemodus, Lamellen {tilt} %",
         "why_wait_on": "Beschattung beginnt in {min} min",
-        "why_low": "Sonne zu tief: {elev}° < {elev_min}°",
-        "why_away": "Sonne nicht auf der Fassade: Azimut {az}° außerhalb {az_from}–{az_to}°",
-        "why_dull": "Zu wenig Sonne: {sun} < {sun_min} W/m²",
-        "why_cool": (
-            "Nicht warm genug: max. {t_max} < {t_max_min} °C, Raum {t_room} < {t_room_min} °C"
-        ),
-        "why_glass": "Scheibe kaum in der Sonne: {lit} % < {sunlit_min} %",
+        "why_low": "Sonne zu tief (unter {elev_min}°)",
+        "why_away": "Sonne nicht auf der Fassade (Azimut außerhalb {az_from}–{az_to}°)",
+        "why_dull": "Zu wenig Sonne (unter {sun_min} W/m²)",
+        "why_cool": ("Nicht warm genug (max. unter {t_max_min} °C, Raum unter {t_room_min} °C)"),
+        "why_glass": "Scheibe kaum in der Sonne (unter {sunlit_min} %)",
     },
 }
 LANGS = tuple(TEXTS)
