@@ -6,7 +6,7 @@ import { setLang } from "../src/i18n";
 import { DE } from "../src/i18n-de";
 import {
   adapterHeading, debugTicks, groupTitle, panRange, rangeClass, zoomAround, addToSubject, alignedData, allTracks, briFieldOf, chartGroups, effectiveValues, isConstantTrack, markerStyle, parseSubject, reconcileVisible, removeFromSubject, trackIndex, trackName, trackRaw, isStructural, colourBands, colourCss, DEBUG_LABELS, decodeColour, defaultVisible, eventMarkers, exportName, gapTimes,
-  constantEntries, foldDuplicates, sameSignal, stateTables, handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectChoices, subjectKey, valuesAt,
+  constantEntries, foldDuplicates, sameSignal, stateTables, handBands, laneSegments, mergeDelta, nightBands, portTree, stateAt, subjectKey, buildPickTree, filterPickTree, foldPick, pickKey, pickRows, selectedPath, valuesAt,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type PortTrace,
 } from "../src/model/debug";
 
@@ -282,17 +282,95 @@ describe("subject picker and export", () => {
     entities: { "light.ceiling": [{ plan: "p1", block: "lamp", type: "LAMP", dir: "out" }], "sensor.temp": [{ plan: "p1", block: "x", type: "IN_REAL", dir: "in" }] },
     recorded_only: [{ plan: "gone", block: "z", type: "OR", title: "Old" }],
   };
-  it("groups by plan, then deleted plans, then entities", () => {
-    const g = subjectChoices(idx, "");
-    expect(g.map((x) => x.group)).toEqual(["Living", "gone (deleted)", "Entity"]);
-    expect(g[0].items[1].label).toBe("and1");
-    expect(g[2].items.map((i) => i.label)).toEqual(["light.ceiling", "sensor.temp"]);
+  const blk = (block: string, title: string, sheet: string | null, entity: string | null = null, type = "AND") => ({ block, type, title, sheet, entity, adapter: null, status: null });
+  const big: DebugIndex = {
+    plans: [
+      { plan: "k", name: "Küche", running: true, blocks: [blk("a", "Regler", "Heizung", null, "PID"), blk("b", "Fenster", "Heizung"), blk("c", "Lampe", "Licht", "light.kueche_lampe", "LAMP"), blk("d", "Rest", null)] },
+      { plan: "w", name: "Wohnzimmer", running: true, blocks: [blk("x", "Jalousie", "Alles", null, "BLINDS"), blk("y", "Heizung", "Alles")] },
+    ],
+    entities: { "light.kueche_lampe": [], "sensor.temp": [] },
+    recorded_only: [{ plan: "k", block: "old", type: "OR", title: "Alt" }, { plan: "gone", block: "z", type: "OR", title: "Weg" }],
+  };
+  const tree = buildPickTree(big);
+  const ids = (ns: ReturnType<typeof buildPickTree>): string[] => ns.flatMap((n) => [n.id, ...ids(n.children)]);
+  it("builds plan > sheet > block, skips the sheet level of a single-sheet plan, keeps sheet order", () => {
+    expect(tree.map((n) => n.id)).toEqual(["plan:k", "plan:w", "plan:gone", "group:entities"]);
+    const k = tree[0];
+    expect(k.children.map((c) => c.label)).toEqual(["Heizung", "Licht", "(no sheet)", "Deleted blocks"]);
+    expect(k.children[0].children.map((c) => c.id)).toEqual(["block:k/a", "block:k/b"]);
+    expect(k.count).toBe(5);
+    expect(tree[1].children.map((c) => c.kind)).toEqual(["block", "block"]);
+    expect(tree[2].label).toBe("gone (deleted)");
+    expect(tree[3].children.map((c) => c.label)).toEqual(["light.kueche_lampe", "sensor.temp"]);
   });
-  it("filters by title, type, entity and plan", () => {
-    expect(subjectChoices(idx, "ceil").flatMap((g) => g.items.map((i) => i.key))).toEqual(["block:p1/lamp", "entity:light.ceiling"]);
-    expect(subjectChoices(idx, "AND")[0].items).toHaveLength(1);
-    expect(subjectChoices(idx, "old")[0].group).toBe("gone (deleted)");
-    expect(subjectChoices(idx, "nothing")).toEqual([]);
+  it("folds umlauts: küche = kueche = kuche, case-insensitive", () => {
+    expect(foldPick("Küche")).toBe(foldPick("KUECHE"));
+    expect(foldPick("Küche")).toBe(foldPick("kuche"));
+    for (const q of ["küche", "kueche", "KUCHE"]) expect(filterPickTree(tree, q).nodes.map((n) => n.id)).toContain("plan:k");
+  });
+  it("without text nothing is open and the tree is whole", () => {
+    const f = filterPickTree(tree, "  ");
+    expect(f.nodes).toBe(tree);
+    expect(f.open.size).toBe(0);
+  });
+  it("a name match (plan, sheet) stays whole and collapsed, even when blocks below match as well", () => {
+    const f = filterPickTree(tree, "kuche");
+    const k = f.nodes.find((n) => n.id === "plan:k")!;
+    expect(k).toBe(tree[0]);
+    expect(f.open.has("plan:k")).toBe(false);
+    expect(f.nodes.map((n) => n.id)).toEqual(["plan:k", "group:entities"]);
+    expect(f.open.has("group:entities")).toBe(true);
+    expect(f.nodes[1].children.map((c) => c.id)).toEqual(["entity:light.kueche_lampe"]);
+    const h = filterPickTree(tree, "heizung");
+    expect(h.nodes.map((n) => n.id)).toEqual(["plan:k", "plan:w"]);
+    const sheet = h.nodes[0].children[0];
+    expect(sheet.id).toBe("sheet:k/Heizung");
+    expect(sheet.children).toHaveLength(2);
+    expect(h.open.has("plan:k")).toBe(true);
+    expect(h.open.has("sheet:k/Heizung")).toBe(false);
+    expect(h.nodes[1].children.map((c) => c.id)).toEqual(["block:w/y"]);
+  });
+  it("matching blocks expand their path and show only the matches (title, type, id, entity)", () => {
+    const f = filterPickTree(tree, "lamp");
+    expect(ids(f.nodes)).toEqual(["plan:k", "sheet:k/Licht", "block:k/c", "group:entities", "entity:light.kueche_lampe"]);
+    expect([...f.open].sort()).toEqual(["group:entities", "plan:k", "sheet:k/Licht"]);
+    expect(f.nodes[0].count).toBe(1);
+    expect(ids(filterPickTree(tree, "blinds").nodes)).toEqual(["plan:w", "block:w/x"]);
+    expect(ids(filterPickTree(tree, "b").nodes)).toContain("block:k/b");
+    expect(filterPickTree(tree, "nothing").nodes).toEqual([]);
+  });
+  it("selected path is open by default", () => {
+    expect([...selectedPath(tree, { kind: "block", plan: "k", block: "c" })].sort()).toEqual(["plan:k", "sheet:k/Licht"]);
+    expect([...selectedPath(tree, { kind: "entity", entity: "sensor.temp" })]).toEqual(["group:entities"]);
+    expect([...selectedPath(tree, { kind: "blocks", items: [{ plan: "k", block: "a" }, { plan: "w", block: "x" }] })].sort()).toEqual(["plan:k", "plan:w", "sheet:k/Heizung"]);
+    expect(selectedPath(tree, null).size).toBe(0);
+  });
+  it("rows list open groups only, with level and parent; leaves are capped per group", () => {
+    expect(pickRows(tree, () => false).map((r) => r.id)).toEqual(["plan:k", "plan:w", "plan:gone", "group:entities"]);
+    const rows = pickRows(tree, (id) => id === "plan:k" || id === "sheet:k/Licht");
+    expect(rows.map((r) => [r.id, r.level, r.open])).toEqual([
+      ["plan:k", 1, true], ["sheet:k/Heizung", 2, false], ["sheet:k/Licht", 2, true], ["block:k/c", 3, null], ["sheet:k/", 2, false], ["gone:k", 2, false],
+      ["plan:w", 1, false], ["plan:gone", 1, false], ["group:entities", 1, false],
+    ]);
+    expect(rows[3].parent).toBe("sheet:k/Licht");
+    const capped = pickRows(tree, () => true, 1);
+    const ent = capped.filter((r) => r.parent === "group:entities");
+    expect(ent.map((r) => r.more ?? r.id)).toEqual(["entity:light.kueche_lampe", 1]);
+  });
+  it("keyboard: up/down, right/left, Enter", () => {
+    const open = new Set(["plan:k"]);
+    const rows = () => pickRows(tree, (id) => open.has(id));
+    expect(pickKey(rows(), null, "ArrowDown").active).toBe("plan:k");
+    expect(pickKey(rows(), "plan:k", "ArrowDown").active).toBe("sheet:k/Heizung");
+    expect(pickKey(rows(), "plan:k", "ArrowUp").active).toBe("plan:k");
+    expect(pickKey(rows(), "sheet:k/Heizung", "ArrowRight")).toEqual({ active: "sheet:k/Heizung", toggle: { id: "sheet:k/Heizung", open: true } });
+    expect(pickKey(rows(), "plan:k", "ArrowRight").active).toBe("sheet:k/Heizung");
+    expect(pickKey(rows(), "plan:k", "ArrowLeft").toggle).toEqual({ id: "plan:k", open: false });
+    expect(pickKey(rows(), "sheet:k/Licht", "ArrowLeft").active).toBe("plan:k");
+    expect(pickKey(rows(), "plan:w", "Enter").toggle).toEqual({ id: "plan:w", open: true });
+    open.add("plan:w");
+    expect(pickKey(rows(), "block:w/x", "Enter").pick).toEqual({ kind: "block", plan: "w", block: "x" });
+    expect(pickKey(rows(), "block:w/x", "ArrowRight").toggle).toBeUndefined();
   });
   it("adds and removes blocks of a blocks subject, max 6, dedup, single block collapses", () => {
     const one = { kind: "block", plan: "p", block: "a" } as const;

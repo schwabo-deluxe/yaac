@@ -201,8 +201,18 @@ export function buildWorld(ref: number): BlockDef[] {
 export function buildIndex(world: BlockDef[]): DebugIndex {
   const entities: DebugIndex["entities"] = {};
   for (const b of world) if (b.entity) (entities[b.entity] ??= []).push({ plan: PLAN, block: b.id, type: b.type, dir: b.type.startsWith("IN_") ? "in" : "out" });
+  entities["climate.kueche_heizung"] = [{ plan: "kueche", block: "pid_k", type: "PID", dir: "out" }];
+  entities["sensor.kueche_temp"] = [{ plan: "kueche", block: "in_k", type: "IN_REAL", dir: "in" }];
   return {
-    plans: [{ plan: PLAN, name: "Demo plan", running: true, blocks: world.map((b) => ({ block: b.id, type: b.type, title: b.title, sheet: null, entity: b.entity ?? null, adapter: b.adapter ?? null, status: "ok" as const })) }],
+    plans: [
+      { plan: PLAN, name: "Demo plan", running: true, blocks: world.map((b) => ({ block: b.id, type: b.type, title: b.title, sheet: null, entity: b.entity ?? null, adapter: b.adapter ?? null, status: "ok" as const })) },
+      { plan: "kueche", name: "Küche", running: true, blocks: [
+        ["Heizung", "pid_k", "PID", "Küche Regler", "climate.kueche_heizung"], ["Heizung", "in_k", "IN_REAL", "Küche Temperatur", "sensor.kueche_temp"],
+        ["Heizung", "win_k", "OR", "Fenster offen", null], ["Licht", "lamp_k", "LAMP", "Arbeitslicht", "light.kueche_arbeitslicht"],
+        ["Licht", "motion_k", "IN_BOOL", "Bewegung", "binary_sensor.kueche_bewegung"], ["Licht", "scene_k", "LIGHT_SCENE_MGR", "Szenen", null],
+        ["Jalousie", "blinds_k", "BLINDS", "Küche Jalousie", "cover.kueche"], ["Jalousie", "sun_k", "AND", "Sonne auf Fassade", null],
+      ].map(([sheet, block, type, title, entity]) => ({ block: block!, type: type!, title: title!, sheet, entity, adapter: null, status: null })) },
+    ],
     entities,
     recorded_only: [{ plan: "old_plan", block: "x", type: "AND", title: "Removed block" }],
   };

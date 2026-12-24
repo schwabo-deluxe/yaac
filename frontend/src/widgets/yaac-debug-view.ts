@@ -10,7 +10,7 @@ import type { YaacApi } from "../api/api";
 import { lang, t } from "../i18n";
 import { icon } from "../icons";
 import {
-  adapterHeading, addToSubject, allTracks, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, subjectChoices,
+  adapterHeading, addToSubject, allTracks, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, buildPickTree, filterPickTree, subjectKey, pickKey, pickRows, selectedPath,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject, type SubjectItem,
 } from "../model/debug";
 import type { HandState, LampState } from "../model/debug-adapters";
@@ -23,7 +23,6 @@ import "./yaac-debug-timeline";
 
 const KEY = "yaac-debug-subject";
 const RANGE_KEY = "yaac-debug-range";
-const MAX_ITEMS = 300;
 const NO_KEYS = new Set<string>();
 
 function saved(): Subject | null {
@@ -43,6 +42,9 @@ export class YaacDebugView extends LitElement {
   @state() private cursor: number | null = null;
   @state() private filter = "";
   @state() private pick = false;
+  /** Rows opened / closed by hand; wins over the defaults until the search text changes or the picker closes. */
+  @state() private manualOpen = new Map<string, boolean>();
+  @state() private activeRow: string | null = null;
   @state() private live = false;
   @state() private error = "";
   @state() private visibleBy = new Map<string, Set<string>>();
@@ -74,9 +76,21 @@ export class YaacDebugView extends LitElement {
     .picker input:focus { border-color: var(--yaac-accent); }
     .list { position: absolute; z-index: 20; left: 0; right: 0; top: 36px; max-height: min(60vh, 420px); overflow: auto; border-radius: 8px;
       border: 1px solid var(--yaac-border); background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow); }
-    .list .grp { padding: 6px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--yaac-muted); }
-    .list button.item { display: flex; width: 100%; gap: 8px; height: auto; padding: 4px 10px; border-radius: 0; justify-content: flex-start; text-align: left; }
-    .list .detail { color: var(--yaac-muted); font-size: 11px; }
+    .list .row { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px 2px calc(6px + (var(--lvl) - 1) * 16px); cursor: pointer;
+      box-sizing: border-box; color: var(--yaac-text); font-size: 12.5px; }
+    .list .row:hover, .list .row.active { background: var(--yaac-surface-hover); }
+    .list .row.active { outline: 1px solid var(--yaac-accent); outline-offset: -1px; }
+    .list .row.sel { color: var(--yaac-accent); }
+    .list .row.grp { font-weight: 600; }
+    .list .row.sheet { font-weight: 500; }
+    .list .tw { flex: 0 0 20px; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px;
+      border: 1px solid var(--yaac-border); color: var(--yaac-muted); font-size: 14px; line-height: 1; }
+    .list .tw.none { border-color: transparent; }
+    .list .lab { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list .detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--yaac-muted); font-size: 11px; }
+    .list .cnt { margin-left: auto; flex: 0 0 auto; color: var(--yaac-muted); font-size: 11px; }
+    .list .more { padding: 4px 10px; color: var(--yaac-muted); font-size: 11px; }
+    .list .empty { padding: 8px 10px; color: var(--yaac-muted); font-size: 12px; }
     button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 30px;
       padding: 0 10px; border-radius: 8px; cursor: pointer; color: var(--yaac-muted); font: 500 12.5px var(--yaac-font, system-ui, sans-serif); }
     button:hover:not(:disabled) { background: var(--yaac-surface-hover); color: var(--yaac-text); }
@@ -125,6 +139,8 @@ export class YaacDebugView extends LitElement {
       .body.single .main, .body.single .side { overflow: visible; }
       .bar { padding: 6px 8px; }
       .picker { max-width: none; flex-basis: 100%; }
+      .list .row { min-height: 36px; }
+      .list .tw { flex-basis: 24px; width: 24px; height: 24px; }
     }
   `;
 
@@ -173,6 +189,8 @@ export class YaacDebugView extends LitElement {
     this.subject = s;
     this.pick = false;
     this.filter = "";
+    this.manualOpen = new Map();
+    this.activeRow = null;
     if (!keep) {
       this.cursor = null;
       this.visibleBy = new Map();
@@ -300,30 +318,94 @@ export class YaacDebugView extends LitElement {
     return b ? `${b.plan_name || b.plan} · ${b.title || b.block}` : `${s.plan} · ${s.block}`;
   }
 
+  private pickState() {
+    const full = this.index ? buildPickTree(this.index) : [];
+    const { nodes, open } = filterPickTree(full, this.filter);
+    const path = this.filter.trim() ? new Set<string>() : selectedPath(full, this.subject);
+    const isOpen = (id: string) => this.manualOpen.get(id) ?? (open.has(id) || path.has(id));
+    return { nodes, rows: pickRows(nodes, isOpen), selected: this.filter.trim() ? new Set<string>() : path };
+  }
+
+  private setFilter(v: string): void {
+    this.filter = v;
+    this.manualOpen = new Map();
+    this.activeRow = null;
+  }
+
+  private closePicker(): void {
+    this.pick = false;
+    this.manualOpen = new Map();
+    this.activeRow = null;
+  }
+
+  /** Opens / closes a group; the clicked row keeps its place in the scrolled list. */
+  private async toggleRow(id: string, open: boolean): Promise<void> {
+    const list = this.renderRoot.querySelector<HTMLElement>(".list");
+    const rowTop = () => Array.from(list?.querySelectorAll<HTMLElement>("[data-id]") ?? []).find((e) => e.dataset.id === id)?.getBoundingClientRect().top;
+    const before = rowTop();
+    this.manualOpen = new Map(this.manualOpen).set(id, open);
+    await this.updateComplete;
+    const after = rowTop();
+    if (list && before !== undefined && after !== undefined) list.scrollTop += after - before;
+  }
+
+  private onPickKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") return this.closePicker();
+    if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(e.key)) return;
+    if (!this.pick) {
+      if (e.key === "ArrowDown") this.pick = true;
+      return;
+    }
+    const rows = this.pickState().rows;
+    if (this.activeRow === null && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")) return;
+    const r = pickKey(rows, this.activeRow, e.key);
+    e.preventDefault();
+    this.activeRow = r.active;
+    if (r.toggle) void this.toggleRow(r.toggle.id, r.toggle.open);
+    if (r.pick) this.setSubject(r.pick);
+    if (r.active)
+      void this.updateComplete.then(() => Array.from(this.renderRoot.querySelectorAll<HTMLElement>(".list [data-id]")).find((x) => x.dataset.id === r.active)?.scrollIntoView({ block: "nearest" }));
+  }
+
   private renderPicker() {
-    const groups = this.pick && this.index ? subjectChoices(this.index, this.filter) : [];
-    let n = 0;
+    const st = this.pick && this.index ? this.pickState() : null;
     return html`<div class="picker">
-      <input type="search" .value=${this.pick ? this.filter : this.label(this.subject)} placeholder=${t("Search block or entity")}
+      <input type="search" role="combobox" aria-expanded=${this.pick ? "true" : "false"} aria-controls="picktree" aria-autocomplete="list"
+        aria-activedescendant=${this.activeRow ? `pk-${this.activeRow}` : ""}
+        .value=${this.pick ? this.filter : this.label(this.subject)} placeholder=${t("Search block or entity")}
         @focus=${(e: Event) => {
           this.pick = true;
           (e.target as HTMLInputElement).select();
         }}
-        @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
-        @blur=${() => setTimeout(() => (this.pick = false), 150)}
-        @keydown=${(e: KeyboardEvent) => e.key === "Escape" && (this.pick = false)} />
-      ${this.pick
-        ? html`<div class="list">${groups.map((g) =>
-            n >= MAX_ITEMS
-              ? ""
-              : html`<div class="grp">${g.group}</div>${g.items.slice(0, Math.max(0, MAX_ITEMS - n)).map((i) => {
-                  n++;
-                  return html`<button class="item" @pointerdown=${(e: Event) => e.preventDefault()} @click=${() => this.setSubject(i.subject)}>
-                    <span>${i.label}</span><span class="detail">${i.detail}</span></button>`;
-                })}`,
-          )}</div>`
+        @input=${(e: Event) => this.setFilter((e.target as HTMLInputElement).value)}
+        @blur=${() => setTimeout(() => this.closePicker(), 150)}
+        @keydown=${(e: KeyboardEvent) => this.onPickKey(e)} />
+      ${st
+        ? html`<div class="list" id="picktree" role="tree" aria-label=${t("Search block or entity")}>${st.rows.length
+            ? st.rows.map((r) => {
+                if (r.more) return html`<div class="more" role="none" style="padding-left:${6 + (r.level - 1) * 16 + 26}px">${t("… {n} more, narrow the search", { n: r.more })}</div>`;
+                const n = r.node;
+                const group = r.open !== null;
+                const full = n.detail ? `${n.label} · ${n.detail}` : n.label;
+                return html`<div class="row ${n.kind === "plan" || n.kind === "group" ? "grp" : n.kind === "sheet" ? "sheet" : ""} ${this.activeRow === r.id ? "active" : ""} ${st.selected.has(r.id) || (!group && this.subjectHas(n.id)) ? "sel" : ""}"
+                  role="treeitem" id="pk-${r.id}" data-id=${r.id} aria-level=${r.level} aria-expanded=${group ? String(r.open) : nothing}
+                  style="--lvl:${r.level}" title=${full}
+                  @pointerdown=${(e: Event) => e.preventDefault()}
+                  @click=${() => (group ? void this.toggleRow(r.id, !r.open) : n.subject && this.setSubject(n.subject))}>
+                  <span class="tw ${group ? "" : "none"}" aria-hidden="true">${group ? (r.open ? "\u2212" : "+") : ""}</span>
+                  <span class="lab">${n.label}</span>
+                  ${group ? html`<span class="cnt">${n.count}</span>` : html`<span class="detail">${n.detail}</span>`}
+                </div>`;
+              })
+            : html`<div class="empty">${t("No match")}</div>`}</div>`
         : nothing}
     </div>`;
+  }
+
+  private subjectHas(id: string): boolean {
+    const s = this.subject;
+    if (!s) return false;
+    return s.kind === "blocks" ? s.items.some((i) => `block:${i.plan}/${i.block}` === id) : subjectKey(s) === id;
   }
 
   private addBlock(add: SubjectItem): void {

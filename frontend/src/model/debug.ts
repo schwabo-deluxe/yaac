@@ -1146,13 +1146,6 @@ export function nightBands(sun: DebugPayload["sun"], start: number, end: number)
 
 /* ------------------------------------------------------------------ picker */
 
-export interface SubjectChoice {
-  key: string;
-  label: string;
-  detail: string;
-  subject: Subject;
-}
-
 export const subjectKey = (s: Subject): string =>
   s.kind === "block" ? `block:${s.plan}/${s.block}` : s.kind === "entity" ? `entity:${s.entity}` : `blocks:${s.items.map((i) => `${i.plan}/${i.block}`).join(",")}`;
 
@@ -1185,43 +1178,169 @@ export function removeFromSubject(s: Subject, rm: SubjectItem): Subject | null {
   return items.length === 1 ? { kind: "block", ...items[0] } : { kind: "blocks", items };
 }
 
-/** Picker entries grouped by plan (and one group of entities), filtered by a search text. */
-export function subjectChoices(idx: DebugIndex, filter: string): { group: string; items: SubjectChoice[] }[] {
-  const q = filter.trim().toLowerCase();
-  const hit = (...parts: (string | null | undefined)[]) => !q || parts.some((s) => s && s.toLowerCase().includes(q));
-  const groups: { group: string; items: SubjectChoice[] }[] = [];
+/* ------------------------------------------------------------ picker tree */
+
+/** One node of the picker tree: plan > sheet > block, plus groups (entities, deleted blocks). */
+export interface PickNode {
+  id: string;
+  kind: "plan" | "sheet" | "group" | "block" | "entity";
+  label: string;
+  detail: string;
+  /** Folded own names of a group node (plan name and id, sheet name, group title) or the searchable text of a leaf. */
+  names: string[];
+  subject?: Subject;
+  children: PickNode[];
+  /** Number of blocks / entities below (1 for a leaf). */
+  count: number;
+}
+
+/** Lower case, umlauts folded (ü = ue = u), other diacritics and ``ß`` dropped, so "küche" = "kueche" = "kuche". */
+export function foldPick(s: string): string {
+  return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u");
+}
+
+const group = (id: string, kind: PickNode["kind"], label: string, children: PickNode[], extra: string[] = []): PickNode =>
+  ({ id, kind, label, detail: "", names: [label, ...extra].map(foldPick), children, count: children.reduce((n, c) => n + c.count, 0) });
+
+const leaf = (subject: Subject, label: string, detail: string, hay: (string | null | undefined)[]): PickNode =>
+  ({ id: subjectKey(subject), kind: subject.kind === "entity" ? "entity" : "block", label, detail, names: hay.filter(Boolean).map((x) => foldPick(x!)), subject, children: [], count: 1 });
+
+/** The whole tree of the index: plans (with sheets when a plan has more than one), then deleted plans, then the entity group. */
+export function buildPickTree(idx: DebugIndex): PickNode[] {
+  const out: PickNode[] = [];
   const known = new Set(idx.plans.map((p) => p.plan));
-  for (const p of idx.plans) {
-    const items = p.blocks
-      .filter((b) => hit(p.name, b.title, b.type, b.block, b.entity, p.plan))
-      .map((b) => {
-        const subject: Subject = { kind: "block", plan: p.plan, block: b.block };
-        return { key: subjectKey(subject), label: b.title || b.block, detail: [b.type, b.entity].filter(Boolean).join(" · "), subject };
-      });
-    if (items.length) groups.push({ group: p.name || p.plan, items });
-  }
-  const old = new Map<string, SubjectChoice[]>();
+  const old = new Map<string, PickNode[]>();
   for (const r of idx.recorded_only) {
-    if (!hit(r.plan, r.title, r.type, r.block)) continue;
     const subject: Subject = { kind: "block", plan: r.plan, block: r.block };
-    const g = known.has(r.plan) ? r.plan : `${r.plan} ${t("(deleted)")}`;
-    if (!old.has(g)) old.set(g, []);
-    old.get(g)!.push({ key: subjectKey(subject), label: r.title || r.block, detail: r.type, subject });
+    if (!old.has(r.plan)) old.set(r.plan, []);
+    old.get(r.plan)!.push(leaf(subject, r.title || r.block, r.type, [r.title, r.type, r.block]));
   }
-  for (const [group, items] of old) {
-    const ex = groups.find((x) => x.group === group);
-    if (ex) ex.items.push(...items);
-    else groups.push({ group, items });
+  for (const p of idx.plans) {
+    const name = p.name || p.plan;
+    const blocks = p.blocks.map((b) => leaf({ kind: "block", plan: p.plan, block: b.block }, b.title || b.block, [b.type, b.entity].filter(Boolean).join(" · "), [b.title, b.type, b.block, b.entity]));
+    const sheets: string[] = [];
+    for (const b of p.blocks) if (b.sheet && !sheets.includes(b.sheet)) sheets.push(b.sheet);
+    let kids: PickNode[];
+    if (sheets.length < 2) kids = blocks;
+    else {
+      const bySheet = new Map<string, PickNode[]>();
+      let none: PickNode[] = [];
+      p.blocks.forEach((b, i) => {
+        if (!b.sheet) return none.push(blocks[i]);
+        if (!bySheet.has(b.sheet)) bySheet.set(b.sheet, []);
+        bySheet.get(b.sheet)!.push(blocks[i]);
+      });
+      kids = sheets.map((sh) => group(`sheet:${p.plan}/${sh}`, "sheet", sh, bySheet.get(sh)!));
+      if (none.length) kids.push(group(`sheet:${p.plan}/`, "sheet", t("(no sheet)"), none));
+    }
+    const gone = old.get(p.plan);
+    if (gone) kids = [...kids, group(`gone:${p.plan}`, "group", t("Deleted blocks"), gone)];
+    out.push(group(`plan:${p.plan}`, "plan", name, kids, [p.plan]));
   }
+  for (const [plan, items] of old) if (!known.has(plan)) out.push(group(`plan:${plan}`, "plan", `${plan} ${t("(deleted)")}`, items, [plan]));
   const ents = Object.entries(idx.entities)
-    .filter(([e]) => hit(e))
-    .map(([entity, users]) => {
-      const subject: Subject = { kind: "entity", entity };
-      return { key: subjectKey(subject), label: entity, detail: users.map((u) => u.type).join(", "), subject };
-    })
-    .sort((a, c) => a.label.localeCompare(c.label));
-  if (ents.length) groups.push({ group: t("Entity"), items: ents });
-  return groups;
+    .sort(([a], [c]) => a.localeCompare(c))
+    .map(([entity, users]) => leaf({ kind: "entity", entity }, entity, users.map((u) => u.type).join(", "), [entity]));
+  if (ents.length) out.push(group("group:entities", "group", t("Entities"), ents));
+  return out;
+}
+
+/**
+ * Applies a search text. A group whose own name matches stays whole and collapsed (also when blocks below match too); a group with
+ * matching blocks below is cut down to them and listed in ``open`` (to be shown expanded). No text: tree unchanged, nothing open.
+ */
+export function filterPickTree(tree: PickNode[], query: string): { nodes: PickNode[]; open: Set<string> } {
+  const q = foldPick(query.trim());
+  const open = new Set<string>();
+  if (!q) return { nodes: tree, open };
+  const rec = (n: PickNode): PickNode | null => {
+    if (!n.children.length && n.kind !== "plan" && n.kind !== "sheet" && n.kind !== "group") return n.names.some((x) => x.includes(q)) ? n : null;
+    if (n.names.some((x) => x.includes(q))) return n;
+    const kids = n.children.map(rec).filter((x): x is PickNode => !!x);
+    if (!kids.length) return null;
+    open.add(n.id);
+    return { ...n, children: kids, count: kids.reduce((c, k) => c + k.count, 0) };
+  };
+  return { nodes: tree.map(rec).filter((x): x is PickNode => !!x), open };
+}
+
+/** Ids of the groups on the path to the selected blocks / entity: expanded by default without a search text. */
+export function selectedPath(tree: PickNode[], subject: Subject | null): Set<string> {
+  const keys = new Set<string>();
+  if (subject?.kind === "blocks") for (const i of subject.items) keys.add(subjectKey({ kind: "block", plan: i.plan, block: i.block }));
+  else if (subject) keys.add(subjectKey(subject));
+  const path = new Set<string>();
+  const rec = (n: PickNode): boolean => {
+    if (!n.children.length && (n.kind === "block" || n.kind === "entity")) return keys.has(n.id);
+    let hit = false;
+    for (const c of n.children) if (rec(c)) hit = true;
+    if (hit) path.add(n.id);
+    return hit;
+  };
+  tree.forEach(rec);
+  return path;
+}
+
+export interface PickRow {
+  id: string;
+  node: PickNode;
+  level: number;
+  /** ``null`` for a leaf. */
+  open: boolean | null;
+  parent: string | null;
+  /** Set on the "n more" note row: number of leaves not listed. */
+  more?: number;
+}
+
+/** Rows to render: expanded groups list their children; a group lists at most ``cap`` blocks / entities, then a note row. */
+export function pickRows(nodes: PickNode[], isOpen: (id: string) => boolean, cap = 200): PickRow[] {
+  const rows: PickRow[] = [];
+  const walk = (list: PickNode[], level: number, parent: string | null) => {
+    let leaves = 0;
+    let skipped = 0;
+    for (const n of list) {
+      const isLeaf = n.kind === "block" || n.kind === "entity";
+      if (isLeaf && ++leaves > cap) {
+        skipped++;
+        continue;
+      }
+      const open = isLeaf ? null : isOpen(n.id);
+      rows.push({ id: n.id, node: n, level, open, parent });
+      if (open) walk(n.children, level + 1, n.id);
+    }
+    if (skipped) rows.push({ id: `more:${parent ?? ""}`, node: { id: "", kind: "group", label: "", detail: "", names: [], children: [], count: 0 }, level, open: null, parent, more: skipped });
+  };
+  walk(nodes, 1, null);
+  return rows;
+}
+
+export interface PickKeyResult {
+  active: string | null;
+  toggle?: { id: string; open: boolean };
+  pick?: Subject;
+}
+
+/** Keyboard on the tree: up/down move, right expands (or goes to the first child), left collapses (or goes to the parent), Enter toggles / picks. */
+export function pickKey(rows: PickRow[], active: string | null, key: string): PickKeyResult {
+  const real = rows.filter((r) => !r.more);
+  const i = real.findIndex((r) => r.id === active);
+  const cur = i >= 0 ? real[i] : null;
+  if (key === "ArrowDown") return { active: real[Math.min(real.length - 1, i + 1)]?.id ?? null };
+  if (key === "ArrowUp") return { active: real[Math.max(0, i < 0 ? 0 : i - 1)]?.id ?? null };
+  if (key === "Home") return { active: real[0]?.id ?? null };
+  if (key === "End") return { active: real[real.length - 1]?.id ?? null };
+  if (!cur) return { active };
+  if (key === "ArrowRight") {
+    if (cur.open === false) return { active, toggle: { id: cur.id, open: true } };
+    if (cur.open && real[i + 1]?.parent === cur.id) return { active: real[i + 1].id };
+  } else if (key === "ArrowLeft") {
+    if (cur.open) return { active, toggle: { id: cur.id, open: false } };
+    if (cur.parent) return { active: cur.parent };
+  } else if (key === "Enter") {
+    if (cur.open !== null) return { active, toggle: { id: cur.id, open: !cur.open } };
+    if (cur.node.subject) return { active, pick: cur.node.subject };
+  }
+  return { active };
 }
 
 const safe = (s: string) => s.replace(/[^\w.-]+/g, "_");
