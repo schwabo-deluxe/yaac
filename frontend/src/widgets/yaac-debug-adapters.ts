@@ -4,9 +4,10 @@ import { css, html, LitElement } from "lit";
 import { property } from "lit/decorators.js";
 import { lang, t } from "../i18n";
 import {
-  blindRows, claimRows, handSummary, levelCss, levelText, mgrSummary,
-  type BlindsState, type HandState, type LampState, type MgrState,
+  blindRows, claimRows, handSummary, levelCss, levelText, mgrSummary, ownerLabel, ownerText,
+  type BlindsState, type HandState, type LampState, type MgrState, type Sources,
 } from "../model/debug-adapters";
+import { durationText } from "../model/debug-values";
 
 const shared = css`
   :host { display: block; font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -25,27 +26,28 @@ const shared = css`
 `;
 
 const when = (s: number | null) => (s === null ? "–" : new Date(s * 1000).toLocaleTimeString(lang(), { hour: "2-digit", minute: "2-digit" }));
-const yesNo = (b: boolean | undefined) => (b ? "●" : "○");
+const yesNo = (b: boolean | undefined) => t(b ? "on" : "off");
 
 export class YaacDebugLamp extends LitElement {
   @property({ attribute: false }) data: LampState | null = null;
+  @property({ attribute: false }) sources?: Sources;
   static styles = shared;
   render() {
     const d = this.data;
     if (!d) return html`<div class="muted">${t("No data recorded yet")}</div>`;
-    const rows = claimRows(d);
+    const rows = claimRows(d, this.sources);
     return html`
       <div class="kv">
-        <span><span class="k">${t("Owner")}</span>${d.owner ?? t("Not driven")}</span>
+        <span><span class="k">${t("Controlled by")}</span><span title=${d.owner ?? ""}>${d.owner ? ownerLabel(d.owner, this.sources) : t("Not driven")}</span></span>
         <span><span class="k">${t("Hand pause")}</span>${yesNo(d.hand)}</span>
         <span><span class="k">${t("Locked")}</span>${yesNo(d.lock)}</span>
         <span><span class="k">${t("Fading")}</span>${yesNo(d.fading)}</span>
       </div>
-      ${d.why_text ?? d.why ? html`<div class="kv"><span><span class="k">${t("Why")}</span>${d.why_text ?? d.why}</span></div>` : ""}
-      <h4>${t("Claims")} · ${rows.length === 0 ? t("No claims") : rows.length === 1 ? t("1 claim") : t("{n} claims", { n: rows.length })}</h4>
+      ${d.why_text ?? d.why ? html`<div class="kv"><span><span class="k">${t("Why")}</span>${ownerText(String(d.why_text ?? d.why), this.sources)}</span></div>` : ""}
+      <h4>${t("Requests")} · ${rows.length === 0 ? t("No requests") : rows.length === 1 ? t("1 request") : t("{n} requests", { n: rows.length })}</h4>
       ${rows.length
         ? html`<table>
-            <tr><th>${t("Source")}</th><th>${t("Scene")}</th><th>${t("Kind")}</th><th>${t("Priority")}</th><th>${t("Level")}</th><th>${t("State")}</th><th>${t("Why")}</th></tr>
+            <tr><th>${t("Source")}</th><th>${t("Scene")}</th><th>${t("Trigger")}</th><th>${t("Priority")}</th><th>${t("Result")}</th><th>${t("State")}</th><th>${t("Why")}</th></tr>
             ${rows.map(
               (r) => html`<tr class=${r.state}>
                 <td>${r.source}</td><td>${r.scene}</td><td>${r.kindLabel}</td><td>${r.prio}</td>
@@ -63,6 +65,7 @@ export class YaacDebugLamp extends LitElement {
 export class YaacDebugSceneMgr extends LitElement {
   @property({ attribute: false }) data: MgrState | null = null;
   @property({ attribute: false }) lamp: LampState | null = null;
+  @property({ attribute: false }) lampSources?: Sources;
   static styles = shared;
   render() {
     if (!this.data) return html`<div class="muted">${t("No data recorded yet")}</div>`;
@@ -72,11 +75,11 @@ export class YaacDebugSceneMgr extends LitElement {
         <span><span class="k">${t("Active scene")}</span>${s.sceneName}${s.kindLabel ? html` <span class="muted">(${s.kindLabel})</span>` : ""}</span>
         <span><span class="k">${t("Manual scene")}</span>${s.manual ?? t("None")}</span>
         <span><span class="k">${t("Automation on")}</span>${yesNo(s.auto)}</span>
-        <span><span class="k">${t("Present")}</span>${yesNo(s.present)}</span>
+        <span><span class="k">${t("Present")}</span>${s.presWired ? yesNo(s.present) : html`<span class="muted">${t("Presence input not wired")}</span>`}</span>
       </div>
       ${s.why ? html`<div class="kv"><span><span class="k">${t("Why")}</span>${s.why}</span></div>` : ""}
       ${s.lamp
-        ? html`<div class="kv"><span><span class="k">${t("Owner")}</span>${s.lamp.owner}</span>
+        ? html`<div class="kv"><span><span class="k">${t("Controlled by")}</span>${ownerLabel(s.lamp.owner, this.lampSources)}</span>
             <span>${s.lamp.css ? html`<span class="sw" style="background:${s.lamp.css}"></span>` : ""}${s.lamp.levelText}</span></div>`
         : ""}
       <div class="kv"><span><span class="k">${t("Learned levels")}</span>${s.learned}</span></div>
@@ -102,12 +105,12 @@ export class YaacDebugBlinds extends LitElement {
     const rows = blindRows(this.data);
     return html`
       ${this.data.profile ? html`<div class="kv"><span><span class="k">${t("Profile")}</span>${this.data.profile}</span></div>` : ""}
-      <h4>${t("Covers")}</h4>
+      <h4>${t("Blinds")}</h4>
       <table>
-        <tr><th></th><th>${t("Position")}</th><th>${t("Tilt")}</th><th>${t("Layer")}</th><th>${t("Why")}</th></tr>
+        <tr><th></th><th>${t("Position")}</th><th>${t("Tilt")}</th><th>${t("Decided by")}</th><th>${t("Why")}</th></tr>
         ${rows.map(
           (r) => html`<tr><td>${r.cover}</td><td>${r.pos ?? "–"}${r.pos === null ? "" : " %"}</td><td>${r.tilt ?? "–"}${r.tilt === null ? "" : " %"}</td>
-            <td>${r.layerLabel}${r.flags.map((f) => html` <span class="chip">${f}</span>`)}</td><td class="reasons">${r.why}</td></tr>`,
+            <td>${r.layerLabel}${r.flags.map((f) => html` <span class="chip" title=${t("Also active")}>+ ${f}</span>`)}</td><td class="reasons">${r.why}</td></tr>`,
         )}
       </table>`;
   }
@@ -124,7 +127,7 @@ export class YaacDebugHand extends LitElement {
       <span>${s.phaseLabel}</span>
       ${s.phase === "deviating" && s.since !== null ? html`<span>${t("Deviating since {time}", { time: when(s.since) })}</span>` : ""}
       ${s.phase === "paused" && s.until !== null
-        ? html`<span>${t("Paused until {time}", { time: when(s.until) })}</span><span><span class="k">${t("Remaining")}</span>${s.remainMin} min</span>`
+        ? html`<span>${t("Paused until {time}", { time: when(s.until) })}</span><span><span class="k">${t("Remaining")}</span>${s.remainMin === null ? "–" : durationText(s.remainMin * 60)}</span>`
         : ""}
     </div>`;
   }

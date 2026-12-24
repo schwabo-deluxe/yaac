@@ -1,0 +1,133 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { setLang } from "../src/i18n";
+import { DE } from "../src/i18n-de";
+import { axisText, clockText, durationText, fmtNum, formatTrackValue, isFlagTrack, isTimeTrack, scaleOf, unitOf, withUnit } from "../src/model/debug-values";
+import { ownerLabel, ownerText } from "../src/model/debug-adapters";
+import { chartGroups, groupTitle, portLabel, statusNote, trackLeaf, type BlockTrace, type PortTrace } from "../src/model/debug";
+import { constText } from "../src/widgets/yaac-debug-ports";
+
+afterEach(() => setLang("en"));
+
+const port = (key: string, over: Partial<PortTrace> = {}): PortTrace =>
+  ({ key, port: key.split("#")[1] ?? key, path: null, dir: "out", type: "REAL", enc: "num", t: [], v: [], ...over }) as PortTrace;
+const block = (ports: PortTrace[], status: string[] = ["ok"]): BlockTrace =>
+  ({
+    plan: "p", plan_name: "P", block: "b", type: "T", title: "B", sheet: null, running: true, ports,
+    status: { t: status.map((_, i) => i * 10), v: status }, errors: { t: [], v: [] },
+    neighbours: { in: [], out: [], links: [], refs: [] }, adapter: null,
+  }) as BlockTrace;
+
+describe("formatTrackValue", () => {
+  it("shows a missing value as a dash everywhere", () => {
+    for (const v of [null, undefined, Number.NaN, ""]) expect(formatTrackValue({}, v)).toBe("–");
+    expect(formatTrackValue({ fmt: "ts" }, 0)).toBe("–");
+  });
+  it("shows booleans and flags as on / off in both languages", () => {
+    expect(formatTrackValue({ type: "BOOL" }, true)).toBe("on");
+    expect(formatTrackValue({ type: "BOOL" }, 0)).toBe("off");
+    expect(formatTrackValue({ type: "REAL", fmt: "bool" }, 1)).toBe("on");
+    setLang("de");
+    expect(formatTrackValue({ fmt: "bool" }, 0)).toBe("aus");
+    expect(formatTrackValue({ type: "BOOL" }, true)).toBe("an");
+    expect(isFlagTrack({ fmt: "bool" })).toBe(true);
+  });
+  it("uses the number format of the UI language", () => {
+    expect(fmtNum(7.65)).toBe("7.65");
+    setLang("de");
+    expect(fmtNum(7.65)).toBe("7,65");
+    expect(formatTrackValue({ unit: "°C" }, 7.65)).toBe("7,65 °C");
+    expect(formatTrackValue({ unit: "%" }, 13)).toBe("13 %");
+  });
+  it("translates known code values only for tracks that carry the labels", () => {
+    const p = { enc: "text", vmap: { hand: "Hand pause", auto: "Automatic" } };
+    expect(formatTrackValue(p, "hand")).toBe("Hand pause");
+    expect(formatTrackValue(p, "free text with hand inside")).toBe("free text with hand inside");
+    expect(formatTrackValue({ enc: "text" }, "hand")).toBe("hand");
+    expect(formatTrackValue({ vmap: { "1": "Heat" } }, 1)).toBe("Heat");
+  });
+  it("shows a share as percent, a Unix time as date and time, hours of the day as hh:mm", () => {
+    expect(formatTrackValue({ fmt: "frac" }, 0.45)).toBe("45 %");
+    expect(unitOf({ fmt: "frac" })).toBe("%");
+    expect(scaleOf({ fmt: "frac" })).toBe(100);
+    const ts = new Date(2020, 0, 5, 14, 32).getTime() / 1000;
+    expect(formatTrackValue({ fmt: "ts" }, ts)).toMatch(/14:32$/);
+    expect(isTimeTrack({ fmt: "ts" })).toBe(true);
+    expect(clockText(16.4667)).toBe("16:28");
+    expect(clockText(24)).toBe("00:00");
+    expect(formatTrackValue({ fmt: "clock" }, 8.2)).toBe("08:12");
+    expect(axisText(8.2, "clock", "")).toBe("08:12");
+  });
+  it("shows an unwired input (-1) as not set", () => {
+    expect(formatTrackValue({ fmt: "unwired" }, -1)).toBe("not set");
+    expect(formatTrackValue({ fmt: "unwired" }, 40)).toBe("40");
+  });
+  it("shows durations readable", () => {
+    expect(durationText(45)).toBe("45 s");
+    expect(durationText(1200)).toBe("20 min");
+    expect(durationText(5400)).toBe("1 h 30 min");
+    expect(durationText(2 * 86400 + 3 * 3600)).toBe("2 d 3 h");
+    expect(formatTrackValue({ fmt: "dur_min" }, 90)).toBe("1 h 30 min");
+    expect(formatTrackValue({ fmt: "dur_h" }, 2)).toBe("2 h");
+    expect(withUnit(600, "s")).toBe("10 min");
+    expect(withUnit(-46, "°")).toBe("-46°");
+  });
+});
+
+describe("owners", () => {
+  const sources = { "p/lamp": { title: "Evening", scenes: { "1": "Warm" } } };
+  it("replaces an owner id by the block title and the scene name", () => {
+    expect(ownerLabel("p/lamp:1", sources)).toContain("Evening");
+    expect(ownerLabel("p/lamp:1", sources)).toContain("Warm");
+    expect(ownerLabel("p/other", sources)).toBe("p/other");
+  });
+  it("replaces owner ids inside a longer text and leaves the rest alone", () => {
+    expect(ownerText("p/lamp:1 (priority 10)", sources)).toContain("Evening");
+    expect(ownerText("p/lamp:1 (priority 10)", sources)).toContain("(priority 10)");
+    expect(ownerText("no owner here", sources)).toBe("no owner here");
+    expect(formatTrackValue({ enc: "text", sources }, "p/lamp:1")).toContain("Evening");
+  });
+});
+
+describe("names", () => {
+  it("uses the backend port name, else the raw name (older payloads without names still render)", () => {
+    expect(portLabel(port("p/b#POS_L", { name: "Position left" }))).toBe("Position left");
+    expect(portLabel(port("p/b#POS_L"))).toBe("POS_L");
+    expect(portLabel(port("p/b#BRI"))).toBe("BRI (brightness output)");
+    expect(trackLeaf(port("p/b#STATUS.lit_rechts", { path: "lit_rechts", lname: "Sunlit share", lunit: "rechts" }))).toBe("Sunlit share (rechts)");
+    expect(trackLeaf(port("p/b#STATUS.zzz", { path: "zzz" }))).toBe("zzz");
+  });
+  it("titles a chart by what it shows and never cuts it by a port prefix", () => {
+    const b = block([
+      port("p/b#T", { name: "Temperature", unit: "°C", t: [0, 1], v: [1, 2] }),
+      port("p/b#H", { name: "Humidity", unit: "°C", t: [0, 1], v: [1, 2] }),
+    ]);
+    const g = chartGroups(b, new Set(b.ports.map((p) => p.key)));
+    expect(groupTitle(g.charts[0], b.ports, "chart")).toBe("Temperature / Humidity (°C)");
+    expect(groupTitle(null, [], "lanes")).toBe("States over time");
+  });
+});
+
+describe("statusNote", () => {
+  it("names the ports without a value and gives no invented reason", () => {
+    const b = block([port("p/b#A", { dir: "in", name: "Valve gain", t: [0], v: [null] }), port("p/b#B", { dir: "in", name: "Room", t: [0], v: [21] })], ["invalid"]);
+    expect(statusNote(b, 5)).toEqual({ state: "invalid", reason: "", missing: ["Valve gain"] });
+  });
+  it("takes the reason from the block's own WHY text", () => {
+    const b = block([port("p/b#WHY", { enc: "text", type: "TEXT", t: [0], v: ["No sensor"] })], ["invalid"]);
+    expect(statusNote(b, 5).reason).toBe("No sensor");
+  });
+});
+
+describe("constants and German texts", () => {
+  it("shows an empty constant as not set and a value in display form", () => {
+    expect(constText(port("p/b#X", { const: null }))).toBe("not set");
+    expect(constText(port("p/b#X", { const: "" }))).toBe("not set");
+    expect(constText(port("p/b#X", { type: "BOOL", const: true }))).toBe("on");
+    setLang("de");
+    expect(constText(port("p/b#X", { const: null }))).toBe("nicht gesetzt");
+  });
+  it("has a German text for every new label", () => {
+    for (const k of ["States over time", "Comes from", "Goes to", "Belongs to", "Invalid: a value is missing", "Presence input not wired", "Also active", "Hand pause", "Decided by", "Controlled by", "Requests", "not set", "on", "off"])
+      expect(DE[k], k).toBeTruthy();
+  });
+});

@@ -3,7 +3,15 @@ import { defineOnce } from "../define";
 import { css, html, LitElement } from "lit";
 import { property } from "lit/decorators.js";
 import { t } from "../i18n";
+import { DOMAIN_TEXT, REF_DIR_TEXT } from "../model/debug-neighbour-texts";
+import { fmtNum } from "../model/debug-values";
 import type { BlockRef, BlockTrace, Subject } from "../model/debug";
+
+/** A fixed value at an input as shown (on / off, number, "not set"). */
+function constNeighbour(c: unknown): string {
+  if (c === null || c === undefined || c === "") return t("not set");
+  return typeof c === "boolean" ? t(c ? "on" : "off") : typeof c === "object" ? JSON.stringify(c) : typeof c === "number" ? fmtNum(c) : String(c);
+}
 
 export class YaacDebugNeighbours extends LitElement {
   @property({ attribute: false }) block?: BlockTrace;
@@ -39,7 +47,7 @@ export class YaacDebugNeighbours extends LitElement {
   }
 
   private chip(r: BlockRef, via: string) {
-    return this.chipOf(r.plan, r.block, r.title, html`${r.title || r.block} <span class="port">${via}${r.port ? ` ${r.port}` : ""}</span>`, `${r.type} · ${r.plan}/${r.block}`);
+    return this.chipOf(r.plan, r.block, r.title, html`${r.title || r.block} <span class="port">${via}${r.port ? ` ${r.pname ?? r.port}` : ""}</span>`, `${r.type} · ${r.plan}/${r.block}${r.port ? ` · ${r.port}` : ""}`);
   }
 
   render() {
@@ -47,22 +55,22 @@ export class YaacDebugNeighbours extends LitElement {
     if (!n) return "";
     const up = n.in.filter((i) => i.from);
     const consts = n.in.filter((i) => !i.from && i.const !== undefined);
-    const down = n.out.flatMap((o) => o.to.map((to) => ({ port: o.port, to })));
+    const down = n.out.flatMap((o) => o.to.map((to) => ({ port: o.port, pname: o.pname, to })));
     return html`
       ${up.length || consts.length
-        ? html`<h4>${t("Upstream")}</h4><div class="chips">
-            ${up.map((i) => this.chip(i.from!, `${i.port} ←`))}
-            ${consts.map((i) => html`<span class="const">${i.port}: ${t("Constant: {value}", { value: String(i.const) })}</span>`)}</div>`
+        ? html`<h4>${t("Comes from")}</h4><div class="chips">
+            ${up.map((i) => this.chip(i.from!, `${i.pname ?? i.port} ←`))}
+            ${consts.map((i) => html`<span class="const" title=${i.port}>${i.pname ?? i.port}: ${constNeighbour(i.const)}</span>`)}</div>`
         : ""}
-      ${down.length ? html`<h4>${t("Downstream")}</h4><div class="chips">${down.map((d) => this.chip(d.to, `${d.port} →`))}</div>` : ""}
+      ${down.length ? html`<h4>${t("Goes to")}</h4><div class="chips">${down.map((d) => this.chip(d.to, `${d.pname ?? d.port} →`))}</div>` : ""}
       ${n.links.length
-        ? html`<h4>${t("Linked")}</h4><div class="chips">${n.links.map(
-            (l) => this.chipOf(l.plan, l.block, l.title, html`${l.title || l.block} <span class="tag">${l.domain}</span>`),
+        ? html`<h4>${t("Belongs to")}</h4><div class="chips">${n.links.map(
+            (l) => this.chipOf(l.plan, l.block, l.title, html`${l.title || l.block} <span class="tag">${DOMAIN_TEXT[l.domain] ? t(DOMAIN_TEXT[l.domain]) : l.domain}</span>`),
           )}</div>`
         : ""}
       ${n.refs.length
         ? html`<h4>${t("References")}</h4><div class="chips">${n.refs.map(
-            (r) => this.chipOf(r.plan, r.block, r.name, html`${r.name} <span class="tag">${r.dir}</span>`),
+            (r) => this.chipOf(r.plan, r.block, r.name, html`${r.name} <span class="tag">${t(REF_DIR_TEXT[r.dir] ?? r.dir)}</span>`),
           )}</div>`
         : ""}`;
   }

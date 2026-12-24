@@ -485,17 +485,18 @@ describe("titles, ticks, zoom", () => {
     expect(rangeClass(b.ports[0])).toBe("col");
     const g = chartGroups(b, new Set(b.ports.map((p) => p.key)));
     expect(g.charts.map((c) => c.id)).toEqual(["u::col", "u::pct", "u::cnt"]);
-    expect(g.charts.map((c) => groupTitle(c, b.ports, "chart", "lamp"))).toEqual(["Colour channels (RGB / HS)", "Brightness %", "Status numbers (priority, claims)"]);
-    expect(groupTitle(g.charts[2], b.ports, "chart", null)).toBe("Inputs / Outputs");
-    expect(groupTitle(g.charts[0], b.ports, "chart", null)).toBe("Outputs");
-    expect(groupTitle(null, [], "lanes")).toBe("States (lanes)");
+    expect(g.charts.map((c) => groupTitle(c, b.ports, "chart", "lamp"))).toEqual(["Colour channels (RGB / HS)", "BRI (brightness output)", "PRIO / I"]);
+    // a chart is titled by what it shows, never by "Inputs" / "Outputs"
+    expect(groupTitle(g.charts[2], b.ports, "chart", null)).toBe("PRIO / I");
+    expect(groupTitle(g.charts[0], b.ports, "chart", null)).toBe("R");
+    expect(groupTitle(null, [], "lanes")).toBe("States over time");
   });
   it("titles adapter groups and units", () => {
     const b = block([port("p/b#T", { unit: "°C", t: [0], v: [1] }), port("p/b#H", { dir: "hidden", unit: "°C", t: [0], v: [1] })], [
       port("p/b#~cmd", { meta: meta("line", "bri", "Set") }), port("p/b#~act", { meta: meta("line", "bri", "Read back") })]);
     const g = chartGroups(b, new Set(allTracks(b).map((p) => p.key)));
     const tr = allTracks(b);
-    expect(groupTitle(g.charts[0], tr, "chart")).toBe("Outputs (°C)");
+    expect(groupTitle(g.charts[0], tr, "chart")).toBe("T / H (°C)");
     expect(groupTitle(g.charts[1], tr, "chart")).toBe("Brightness: set vs. read back (%)");
     setLang("de");
     expect(groupTitle(g.charts[1], tr, "chart")).toBe("Helligkeit: gesetzt vs. Rückmeldung (%)");
@@ -540,7 +541,7 @@ describe("trackName / empty series / colour chart", () => {
     expect(trackName(d("STATUS", "prio"))).toBe("STATUS · Priority");
     expect(trackName(d("STATUS", "base.hs.0"))).toBe("STATUS · Base · Hue");
     expect(trackName(d("OUT", "hs_color.#len"))).toBe("OUT · hs_color (number of values)");
-    expect(trackName(d("STATUS", "claims.#len"))).toBe("STATUS · Claims (number of values)");
+    expect(trackName(d("STATUS", "claims.#len"))).toBe("STATUS · Requests (number of values)");
     expect(trackName(d("BRI", null))).toBe("BRI (brightness output)");
     expect(trackName(d("PV", null))).toBe("PV");
     expect(trackName(d("OUT", "foo.bar"))).toBe("OUT · foo.bar");
@@ -549,8 +550,8 @@ describe("trackName / empty series / colour chart", () => {
     setLang("de");
     expect(trackName(d("OUT", "hs_color.0"))).toBe("OUT · Farbton");
     expect(trackName(d("STATUS", "base.hs.1"))).toBe("STATUS · Basis · Sättigung");
-    expect(trackName(d("STATUS", "claims.#len"))).toBe("STATUS · Ansprüche (Anzahl Werte)");
-    expect(trackName(port("p/b#~cmd_bri", { meta: meta("line", "bri", "Set") }))).toBe("Gesetzt");
+    expect(trackName(d("STATUS", "claims.#len"))).toBe("STATUS · Anforderungen (Anzahl Werte)");
+    expect(trackName(port("p/b#~cmd_bri", { meta: meta("line", "bri", "Set") }))).toBe("Helligkeit gesetzt");
   });
   it("hides empty, constant and structural tracks at first", () => {
     const b = block([
@@ -565,14 +566,14 @@ describe("trackName / empty series / colour chart", () => {
     ]);
     const g = chartGroups(b, new Set(b.ports.map((p) => p.key)));
     expect(g.charts.map((c) => c.id)).toEqual(["u::col", "u::pct"]);
-    expect(g.charts[0].series.map((s) => [s.label, s.scale])).toEqual([["OUT · Red", undefined], ["OUT · Hue", "y2"], ["OUT · Saturation", "y2"]]);
+    expect(g.charts[0].series.map((s) => [s.label, s.scale])).toEqual([["Red", undefined], ["Hue", "y2"], ["Saturation", "y2"]]);
     expect(g.charts[0].series[1].raw).toBe("OUT.hs_color.0");
     const only = chartGroups(b, new Set(["p/b#OUT.hs_color.0"]));
     expect(only.charts[0].series[0].scale).toBeUndefined();
   });
   it("valuesAt carries the raw name", () => {
     const b = block([d("OUT", "hs_color.0", { t: [0], v: [30] })]);
-    expect(valuesAt(b, new Set([b.ports[0].key]), 5, [])[0]).toMatchObject({ label: "OUT · Hue", raw: "OUT.hs_color.0" });
+    expect(valuesAt(b, new Set([b.ports[0].key]), 5, [])[0]).toMatchObject({ label: "Hue", raw: "OUT.hs_color.0" });
   });
 });
 
@@ -647,7 +648,7 @@ describe("constant and duplicate tracks", () => {
     const tabs = stateTables(b, vis);
     expect(tabs.map((x) => x.id)).toEqual(["u:links", "u:rechts", "fields", "outputs", "details", "inputs"]);
     expect(tabs.map((x) => x.title)).toEqual(["links", "rechts", "Block states", "Outputs", "Status details", "Inputs"]);
-    expect(tabs[0].rows.map((r) => r.label)).toEqual(["Hand"]);
+    expect(tabs[0].rows.map((r) => r.label)).toEqual(["Hand pause"]);
     expect(tabs[4].rows.map((r) => r.label)).toEqual(["Dark", "Hand pause (links)", "Reason (rechts)"]); // no "status ·" prefix, known names translated
     expect(tabs[4].rows[2].raw).toBe("status.why_rechts");
   });
@@ -658,7 +659,7 @@ describe("constant and duplicate tracks", () => {
     );
     const vis = new Set(["p/b#~links.hand"]);
     const row = stateTables(b, vis)[0].rows[0];
-    expect(row.label).toBe("Hand (links, rechts)");
+    expect(row.label).toBe("Hand pause (links, rechts)");
     expect(row.stands.map((x) => x.raw)).toEqual(["rechts.hand", "hand", "status.hand_links"]);
     // a duplicate shown by hand is its own row and no longer stands for the first one
     const both = stateTables(b, new Set(["p/b#~links.hand", "p/b#hand"]));
@@ -727,7 +728,7 @@ describe("chart series that stand for others, constant set members, structural l
     expect([v.label, v.raw]).toEqual(["Position (links, rechts)", "links.pos = rechts.pos"]);
     expect(groupTitle(chartGroups(b, vis).charts[0], allTracks(b), "chart", "blinds")).toContain("Position (links, rechts)");
     // shown separately: each keeps its own name
-    expect(chartGroups(b, new Set(allTracks(b).map((x) => x.key))).charts[0].series.map((x) => x.label)).toEqual(["links Position", "rechts Position"]);
+    expect(chartGroups(b, new Set(allTracks(b).map((x) => x.key))).charts[0].series.map((x) => x.label)).toEqual(["Position (links)", "Position (rechts)"]);
   });
   it("a constant colour part stays visible next to a changing part of the same leaf", () => {
     const leaf = (n: number, v: number[]) => port(`p/b#OUT.rgb_color.${n}`, { port: "OUT", path: `rgb_color.${n}`, t: [0, 50, 90], v });

@@ -10,7 +10,7 @@ import type { YaacApi } from "../api/api";
 import { lang, t } from "../i18n";
 import { icon } from "../icons";
 import {
-  adapterHeading, addToSubject, allTracks, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, STATUS_TEXT, buildPickTree, filterPickTree, subjectKey, pickKey, pickRows, selectedPath,
+  adapterHeading, addToSubject, allTracks, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, statusNote, STATUS_TEXT, buildPickTree, filterPickTree, subjectKey, pickKey, pickRows, selectedPath,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject, type SubjectItem,
 } from "../model/debug";
 import type { HandState, LampState } from "../model/debug-adapters";
@@ -418,6 +418,17 @@ export class YaacDebugView extends LitElement {
     if (this.subject) this.setSubject(removeFromSubject(this.subject, rm), true);
   }
 
+  /** What the recording says about the status chip: the reason the block gives, else which ports have no value (nothing is guessed). */
+  private statusTip(b: BlockTrace, p: DebugPayload): string {
+    const note = statusNote(b, this.cursor ?? p.now);
+    if (note.state === "error") return String(b.errors.v[b.errors.v.length - 1] ?? "");
+    if (note.state !== "invalid") return "";
+    const lines = [t("Invalid: a value is missing")];
+    if (note.reason) lines.push(note.reason);
+    else if (note.missing.length) lines.push(t("No value: {names}", { names: note.missing.join(", ") }));
+    return lines.join("\n");
+  }
+
   private renderBlock(b: BlockTrace, p: DebugPayload) {
     const k = `${b.plan}/${b.block}`;
     const visible = this.visibleBy.get(k) ?? defaultVisible(b);
@@ -427,7 +438,7 @@ export class YaacDebugView extends LitElement {
       <header>
         <h3>${b.title || b.block}</h3>
         <span class="sub">${b.type} · ${b.plan_name || b.plan}${b.sheet ? ` · ${b.sheet}` : ""}</span>
-        ${status ? html`<span class="st ${status}">${t(STATUS_TEXT[status] ?? status)}</span>` : nothing}
+        ${status ? html`<span class="st ${status}" title=${this.statusTip(b, p)}>${t(STATUS_TEXT[status] ?? status)}</span>` : nothing}
         ${this.subject?.kind === "blocks"
           ? html`<button class="rm" title=${t("Remove from view")} @click=${() => this.removeBlock({ plan: b.plan, block: b.block })}>${icon("close", 14)}</button>`
           : nothing}
@@ -454,11 +465,11 @@ export class YaacDebugView extends LitElement {
   private renderAdapter(b: BlockTrace, p: DebugPayload) {
     const a = b.adapter!;
     const st = stateAt(a.state as { t: number[]; v: Record<string, unknown>[] }, this.cursor, a.current);
-    if (a.kind === "lamp") return html`<yaac-debug-lamp .data=${st as LampState | null}></yaac-debug-lamp>`;
+    if (a.kind === "lamp") return html`<yaac-debug-lamp .data=${st as LampState | null} .sources=${a.sources}></yaac-debug-lamp>`;
     if (a.kind === "scene_mgr") {
       const lb = p.blocks.find((x) => x.adapter?.kind === "lamp");
       const lamp = lb?.adapter ? (stateAt(lb.adapter.state as { t: number[]; v: Record<string, unknown>[] }, this.cursor, lb.adapter.current) as LampState | null) : null;
-      return html`<yaac-debug-scenemgr .data=${st} .lamp=${lamp}></yaac-debug-scenemgr>`;
+      return html`<yaac-debug-scenemgr .data=${st} .lamp=${lamp} .lampSources=${lb?.adapter?.sources}></yaac-debug-scenemgr>`;
     }
     if (a.kind === "blinds") return html`<yaac-debug-blinds .data=${st}></yaac-debug-blinds>`;
     if (a.kind === "hand_override") return html`<yaac-debug-hand .data=${st as HandState | null} .now=${this.cursor ?? p.now}></yaac-debug-hand>`;

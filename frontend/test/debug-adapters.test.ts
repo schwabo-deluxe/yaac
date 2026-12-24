@@ -19,20 +19,20 @@ describe("claimRows", () => {
   it("puts the winner first, then priority descending", () => {
     const rows = claimRows(state);
     expect(rows.map((r) => r.scene || r.source)).toEqual(["Hi", "Central", "Rel", "Mid", "Low"]);
-    expect(rows[0]).toMatchObject({ state: "win", stateLabel: "Wins", kindLabel: "Automatic scene", levelText: "80 % · 2700 K" });
+    expect(rows[0]).toMatchObject({ state: "win", stateLabel: "In control", kindLabel: "Automatic scene", levelText: "80 % · 2700 K" });
     expect(rows[0].css).toMatch(/^#/);
   });
   it("labels reasons, release rows and central claims", () => {
     const rows = claimRows(state);
     const mid = rows.find((r) => r.scene === "Mid")!;
-    expect(mid.reasons).toEqual(["Hand pause: automatic claims wait until the room is empty", "Yielding manual scene (priority below 20)"]);
+    expect(mid.reasons).toEqual(["Hand pause: automatic requests wait until the room is empty", "Yielding manual scene (priority below 20)"]);
     expect(rows.find((r) => r.scene === "Rel")!.levelText).toBe("–");
     expect(rows.find((r) => r.kind === "central")!.source).toBe("Central");
   });
   it("translates", () => {
     setLang("de");
     const r = claimRows({ claims: [claim({ state: "win", reasons: ["lock"] })] })[0];
-    expect(r.stateLabel).toBe("Gewinnt");
+    expect(r.stateLabel).toBe("Steuert");
     expect(r.reasons).toEqual(["Zentrale Sperre"]);
   });
   it("handles no state", () => {
@@ -74,7 +74,7 @@ describe("mgrSummary", () => {
 describe("blindRows / handSummary", () => {
   it("lists the covers with layer and active flags", () => {
     const rows = blindRows({ covers: { a: { pos: 40, tilt: 50, layer: "shade", flags: { shade: true, wind: false, privacy_hand: true, tilted: true } }, b: {} } });
-    expect(rows[0]).toMatchObject({ cover: "a", pos: 40, tilt: 50, layerLabel: "Shade", flags: ["Shade", "Privacy (by hand)"] });
+    expect(rows[0]).toMatchObject({ cover: "a", pos: 40, tilt: 50, layerLabel: "Shade", flags: ["Privacy (by hand)"] });
     expect(rows[1]).toMatchObject({ cover: "b", pos: null, layerLabel: "–", flags: [] });
     setLang("de");
     expect(blindRows({ covers: { a: { layer: "protect" } } })[0].layerLabel).toBe("Schutz");

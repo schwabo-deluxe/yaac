@@ -7,12 +7,12 @@ export type AdapterKind = (typeof ADAPTER_KINDS)[number];
 
 /** English texts, translated with ``t`` when shown (all in ``DEBUG_LABELS``). */
 export const REASON_TEXT: Record<string, string> = {
-  hand_pause: "Hand pause: automatic claims wait until the room is empty",
+  hand_pause: "Hand pause: automatic requests wait until the room is empty",
   hand_kept: "Active at the hand change: waits for a new level",
   hand_open: "Passes the pause (the hand change overrode a yielding scene)",
   follow: "Time curve follows the hand change",
   yielded: "Yielding manual scene (priority below 20)",
-  override: "Overrides manual changes: ends the hand pause and ranks above older claims",
+  override: "Overrides manual changes: ends the hand pause and ranks above older requests",
   room_empty: "Room empty: ends the hand pause, writes nothing",
   lock: "Central lock",
   disabled: "Switched off (EN)",
@@ -22,9 +22,9 @@ export const REASON_TEXT: Record<string, string> = {
   older: "Same priority, older",
 };
 export const CLAIM_STATE_TEXT: Record<string, string> = {
-  win: "Wins",
-  lost: "Loses",
-  suppressed: "Suppressed",
+  win: "In control",
+  lost: "Outranked",
+  suppressed: "Waiting",
   release: "Release only",
   overridden: "Overridden",
 };
@@ -35,13 +35,13 @@ export const KIND_TEXT: Record<string, string> = {
   central: "Central",
 };
 export const LAYER_TEXT: Record<string, string> = {
-  hand: "Hand",
+  hand: "Hand pause",
   protect: "Protection",
   privacy_hand: "Privacy (by hand)",
   privacy: "Privacy",
   cinema: "Cinema",
   shade: "Shade",
-  lit: "Light on (lit)",
+  lit: "Sun on the glass",
   auto: "Automatic",
 };
 export const FLAG_TEXT: Record<string, string> = {
@@ -53,8 +53,8 @@ export const FLAG_TEXT: Record<string, string> = {
   rain: "Rain",
   frost: "Frost",
   ice: "Ice",
-  hand: "Hand",
-  lit: "Light on (lit)",
+  hand: "Hand pause",
+  lit: "Sun on the glass",
 };
 export const PHASE_TEXT: Record<string, string> = {
   auto: "Automatic",
@@ -120,6 +120,25 @@ export interface LampState {
   base?: Level | null;
   claims?: Claim[];
 }
+export type Sources = Record<string, { title: string; scenes?: Record<string, string> }>;
+
+/** The owner of a lamp (``plan/block:scene``) by the title of the block that claims it (and the name of its scene); the id when it cannot be resolved. */
+export function ownerLabel(owner: string | null | undefined, sources?: Sources): string {
+  if (!owner) return "";
+  const cut = owner.lastIndexOf(":");
+  const src = cut > 0 ? owner.slice(0, cut) : owner;
+  const info = sources?.[src];
+  if (!info) return owner;
+  const scene = cut > 0 ? info.scenes?.[owner.slice(cut + 1)] : undefined;
+  return scene ? (info.title ? `${info.title}: ${scene}` : scene) : info.title || owner;
+}
+
+/** A text that may contain owners (``plan/block:scene``, also inside a longer reason): each by its title. */
+export function ownerText(text: string, sources?: Sources): string {
+  if (!sources) return text;
+  return text.replace(/[\w.-]+\/[\w.-]+(?::[\w.-]+)?/g, (m) => ownerLabel(m, sources));
+}
+
 export interface ClaimRow {
   key: string;
   source: string;
@@ -137,15 +156,15 @@ export interface ClaimRow {
 const ORDER: Record<string, number> = { win: 0 };
 
 /** Claim table rows: the winner first, then by priority (high to low). */
-export function claimRows(state: LampState | null | undefined): ClaimRow[] {
+export function claimRows(state: LampState | null | undefined, sources?: Sources): ClaimRow[] {
   const claims = state?.claims ?? [];
   return claims
     .map((c, i) => ({ c, i }))
     .sort((a, b) => (ORDER[a.c.state] ?? 1) - (ORDER[b.c.state] ?? 1) || b.c.prio - a.c.prio || a.i - b.i)
     .map(({ c, i }) => ({
       key: `${c.src}|${c.scene ?? ""}|${i}`,
-      source: c.kind === "central" ? t("Central") : (c.source ?? c.src),
-      scene: c.scene === null || c.scene === undefined ? "" : String(c.scene),
+      source: c.kind === "central" ? t("Central") : (sources?.[c.src]?.title ?? c.source ?? c.src),
+      scene: c.scene === null || c.scene === undefined ? "" : (sources?.[c.src]?.scenes?.[String(c.scene)] ?? (sources?.[c.src] ? "" : String(c.scene))),
       kind: c.kind,
       kindLabel: tr(KIND_TEXT, c.kind),
       prio: c.prio,
@@ -169,6 +188,8 @@ export interface MgrState {
   learned?: Record<string, Record<string, Level>> | null;
   time_adapt?: Record<string, Record<string, { scale: number; col?: unknown; learned?: boolean }>> | null;
   scenes?: Record<string, { name: string; kind: string; prio: number }>;
+  /** False when neither the presence nor the motion input is wired: "present" is no measurement then. */
+  pres_wired?: boolean;
 }
 export interface MgrSummary {
   sceneName: string;
@@ -176,6 +197,8 @@ export interface MgrSummary {
   manual: string | null;
   auto: boolean;
   present: boolean;
+  /** The presence input is wired (else "present" is not shown as a measurement). */
+  presWired: boolean;
   why: string;
   learned: number;
   learnedRows: { scene: string; lamp: string; levelText: string; css: string | null }[];
@@ -214,6 +237,7 @@ export function mgrSummary(state: MgrState | null | undefined, lamp: LampState |
     manual: s.manual === null || s.manual === undefined || s.manual === "" ? null : (s.scenes?.[String(s.manual)]?.name ?? String(s.manual)),
     auto: !!s.auto,
     present: !!s.present,
+    presWired: s.pres_wired !== false,
     why: s.why_text ?? s.why ?? "",
     learned: learnedRows.length,
     learnedRows,
@@ -253,7 +277,7 @@ export function blindRows(state: BlindsState | null | undefined): BlindRow[] {
     tilt: c.tilt ?? null,
     layer: c.layer ?? "",
     layerLabel: c.layer ? tr(LAYER_TEXT, c.layer) : "–",
-    flags: Object.entries(c.flags ?? {}).filter(([k, on]) => on && k in FLAG_TEXT).map(([k]) => t(FLAG_TEXT[k])),
+    flags: Object.entries(c.flags ?? {}).filter(([k, on]) => on && k in FLAG_TEXT && k !== c.layer).map(([k]) => t(FLAG_TEXT[k])),
     why: c.why_text ?? c.why ?? "",
   }));
 }

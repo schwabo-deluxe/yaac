@@ -13,10 +13,10 @@ import type { Options } from "uplot";
 import { lang, t } from "../i18n";
 import {
   alignedData, allTracks, briFieldOf, chartGroups, debugTicks, groupTitle, panRange, zoomAround, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
-  trackLabel, trackRaw, STATUS_TEXT, valuesAt, constantEntries, stateTables, isConstantTrack, constantValue, laneText, type BlockTrace, type ChartGroup, type ConstEntry, type DebugPayload, type EventMarker, type PortTrace, type StateTable,
+  trackLabel, trackRaw, fieldName, statusNote, STATUS_TEXT, valuesAt, constantEntries, stateTables, isConstantTrack, constantValue, laneText, type BlockTrace, type ChartGroup, type ConstEntry, type DebugPayload, type EventMarker, type PortTrace, type StateTable,
 } from "../model/debug";
 import { CONST_TABLE, loadOpen, setOpen, tableIsOpen, type OpenMap } from "../model/debug-tables";
-import { formatLive } from "../model/live";
+import { axisText, formatTrackValue } from "../model/debug-values";
 import { loadUplot, PALETTE } from "./uplot-lazy";
 
 const LEFT = 120;
@@ -52,7 +52,7 @@ export class YaacDebugTimeline extends LitElement {
   /** Time cursor (seconds) or ``null``. */
   @property({ attribute: false }) cursor: number | null = null;
   @state() private loaded = false;
-  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number; keys: string[]; stands?: { label: string; raw: string }[]; row?: { label: string; units: string[]; raw: string } } | null = null;
+  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number; keys: string[]; stands?: { label: string; raw: string }[]; row?: { label: string; units: string[]; raw: string }; status?: { word: string; reason: string; missing: string[] } } | null = null;
   /** Collapsed / expanded state of the tables (remembered in localStorage). */
   @state() private open: OpenMap = loadOpen();
   /** Zoomed time range (seconds) shared by all timelines, or ``null`` for the whole window. */
@@ -106,6 +106,14 @@ export class YaacDebugTimeline extends LitElement {
     .ce:hover { color: var(--yaac-text); }
     .ce:focus-visible { outline: 2px solid var(--yaac-accent); }
     canvas.cur { position: absolute; left: 0; top: 0; pointer-events: none; cursor: default; }
+    .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 2px 4px 0 ${LEFT}px; font-size: 11px; color: var(--yaac-muted); }
+    .legend .gl { color: var(--yaac-text); }
+    .legend .sh { display: inline-block; width: 12px; height: 9px; margin-right: 3px; border-radius: 2px; vertical-align: -1px; }
+    .legend .sh.night { background: rgba(120,130,160,0.35); }
+    .legend .sh.hand { background: rgba(242,142,43,0.4); }
+    .legend .sh.ok { background: #59a14f; }
+    .legend .sh.inv { background: #f28e2b; margin-left: 6px; }
+    .legend .sh.err { background: #e15759; margin-left: 6px; }
     .hint { padding: 2px 4px 0 ${LEFT}px; font-size: 11px; color: var(--yaac-muted); display: flex; gap: 8px; }
     .hint button { all: unset; cursor: pointer; color: var(--yaac-accent); }
     .tip { position: absolute; z-index: 5; padding: 6px 8px; font: 11px var(--yaac-font, system-ui, sans-serif); border-radius: 6px; pointer-events: none;
@@ -279,7 +287,7 @@ export class YaacDebugTimeline extends LitElement {
   private memoStatus?: { lang: string; rows: Row[] };
   /** The status and event rows (one array per language, so the canvas memo can recognise them). */
   private statusRows(): Row[] {
-    if (this.memoStatus?.lang !== lang()) this.memoStatus = { lang: lang(), rows: [{ kind: "status", key: "status", label: t("Status") }, { kind: "events", key: "events", label: "◆" }] };
+    if (this.memoStatus?.lang !== lang()) this.memoStatus = { lang: lang(), rows: [{ kind: "status", key: "status", label: t("Status") }, { kind: "events", key: "events", label: `◆ ${t("Events")}` }] };
     return this.memoStatus.rows;
   }
 
@@ -426,7 +434,7 @@ export class YaacDebugTimeline extends LitElement {
       scales: { x: { time: true, range: () => this.view() }, y: { range }, ...(y2 ? { y2: { range } } : {}) },
       axes: [
         { ...axis, values: (u, ticks) => debugTicks(ticks, (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0), lang()) },
-        { ...axis, size: LEFT, scale: "y" },
+        { ...axis, size: LEFT, scale: "y", values: (_u, ticks) => ticks.map((v) => (v === null ? "" : axisText(v, g.fmt, g.unit))) },
         ...(y2 ? [{ ...axis, size: RIGHT, scale: "y2", side: 1, grid: { show: false } }] : []),
       ],
       series: [
@@ -672,11 +680,16 @@ export class YaacDebugTimeline extends LitElement {
         if (label && x1 - x0 > 28) {
           ctx.fillStyle = "#fff";
           ctx.textAlign = "left";
-          ctx.fillText(clip(label, Math.floor((x1 - x0 - 6) / 6)), x0 + 3, y + ROW / 2);
+          ctx.fillText(clipPx(ctx, label, x1 - x0 - 6), x0 + 3, y + ROW / 2);
         }
       };
       if (r.kind === "status") {
-        for (const s of laneSegments(b.status.t, b.status.v, v0, v1, gaps)) if (s.value) box(s.t0, s.t1, STATUS_COLOUR[s.value] ?? muted, t(STATUS_TEXT[s.value] ?? s.value));
+        for (const s of laneSegments(b.status.t, b.status.v, v0, v1, gaps)) {
+          if (!s.value) continue;
+          const note = s.value === "ok" ? null : statusNote(b, s.t0);
+          const word = t(STATUS_TEXT[s.value] ?? s.value);
+          box(s.t0, s.t1, STATUS_COLOUR[s.value] ?? muted, note?.reason ? `${word}: ${note.reason}` : word);
+        }
       } else if (r.kind === "colour") {
         const tr = this.track(r.key);
         const bri = tr ? briFieldOf(b, tr) : null;
@@ -687,8 +700,8 @@ export class YaacDebugTimeline extends LitElement {
           const colour = this.colourOf(r.key);
           for (const s of laneSegments(tr.t, effectiveValues(tr) as (string | number | null)[], v0, v1, gaps)) {
             if (s.value === null || s.value === "") continue;
-            if (typeof s.value === "string") box(s.t0, s.t1, PALETTE[hash(s.value) % PALETTE.length], s.value);
-            else if (s.value) box(s.t0, s.t1, colour);
+            if (typeof s.value === "string") box(s.t0, s.t1, PALETTE[hash(s.value) % PALETTE.length], laneText(tr, s.value));
+            else if (s.value) box(s.t0, s.t1, colour, tr.type !== "BOOL" && (tr.fmt || tr.vmap || tr.enc === "text") ? laneText(tr, s.value) : undefined);
             else {
               const [x0, x1] = clipX(s.t0, s.t1);
               ctx.fillStyle = muted;
@@ -724,7 +737,9 @@ export class YaacDebugTimeline extends LitElement {
   /** ``keys``: the tracks of the chart (or the one row) under the pointer; the tooltip shows only these. */
   private showTip(clientX: number, clientY: number, tm: number, keys: string[], row?: Row): void {
     const r = this.getBoundingClientRect();
-    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm, keys, ...(row && row.kind !== "status" && row.kind !== "events" ? { row: { label: row.label, units: row.units ?? [], raw: row.raw ?? row.key } } : {}) };
+    const note = row?.kind === "status" && this.block ? statusNote(this.block, tm) : null;
+    const status = note?.state ? { word: t(STATUS_TEXT[note.state] ?? note.state), reason: note.reason, missing: note.missing } : undefined;
+    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm, keys, ...(row && row.kind !== "status" && row.kind !== "events" ? { row: { label: row.label, units: row.units ?? [], raw: row.raw ?? row.key } } : {}), ...(status ? { status } : {}) };
   }
 
   private rowsPointer(e: PointerEvent): void {
@@ -768,9 +783,11 @@ export class YaacDebugTimeline extends LitElement {
         const sep = prev !== "" && prev !== v.group;
         prev = v.group;
         const row = v.kind !== "num" && a.row ? a.row : null; // a state row speaks with the name of the row; the technical names are in its title
-        return html`<div class="tr ${sep ? "tg" : ""}"><span class="k">${v.kind === "num" ? html`<span class="sw" style="background:${this.colourOf(v.key)}"></span>` : ""}${row ? row.label : v.label}${!row && v.raw !== v.label ? html` <span class="raw">${v.raw}</span>` : ""}</span>
+        return html`<div class="tr ${sep ? "tg" : ""}"><span class="k">${v.kind === "num" ? html`<span class="sw" style="background:${this.colourOf(v.key)}"></span>` : ""}${row ? row.label : v.label}</span>
           <span class="v">${v.kind === "colour" ? html`<span class="sw" style="background:${v.css ?? "transparent"}"></span>` : ""}${v.text}</span></div>`;
       })}
+      ${a.status ? html`<div class="tr"><span class="k">${t("Status")}</span><span class="v">${a.status.word}</span></div>
+        ${a.status.reason ? html`<div class="tr"><span class="k">${a.status.reason}</span></div>` : a.status.missing.length ? html`<div class="tr"><span class="k">${t("No value: {names}", { names: a.status.missing.join(", ") })}</span></div>` : ""}` : ""}
       ${a.row?.units.length ? html`<div class="tr tg"><span class="k">${t("Applies to {units}", { units: new Intl.ListFormat(lang(), { type: "conjunction" }).format(a.row.units) })}</span></div>` : ""}
       ${events.map((m) => html`<div class="tr ev ${vals.length ? "tg" : ""}"><span style=${m.colour ? `color:${m.colour}` : ""}>${m.glyph}</span> ${m.label}${m.detail ? ` (${m.detail})` : ""}</div>`)}
     </div>`;
@@ -790,7 +807,6 @@ export class YaacDebugTimeline extends LitElement {
               (s) => html`<span title=${s.raw ?? s.key}><span class="sw" style="background:${this.colourOf(s.key)}"></span>${s.label}
                 <span class="val">${this.valueAt(s.key)}</span></span>`,
             )}
-            ${c.unit ? html`<span class="unit">${c.unit}</span>` : ""}
           </div>
           <div data-plot=${c.id}></div>
         </div>`,
@@ -807,8 +823,21 @@ export class YaacDebugTimeline extends LitElement {
         </div>`;
       })}
       ${tb.consts.length ? this.renderConsts(tb.consts) : ""}
+      ${this.legend()}
       <div class="hint">${matchMedia("(pointer: coarse)").matches ? t("Drag to zoom · Double-tap: whole range") : t("Drag to zoom · Shift+wheel zoom · Alt+drag pan · Double-click: whole range")}${this.zoom ? html`<button @click=${() => this.resetZoom()}>${t("Whole range")}</button>` : ""}</div>
       ${this.renderTip()}`;
+  }
+
+  /** What the marks of the status row and the shading mean. */
+  private legend() {
+    const b = this.block;
+    const hand = !!b?.adapter?.fields.some((f) => fieldName(f) === "hand");
+    return html`<div class="legend">
+      <span><span class="gl">◆</span> ${t("Event (point to it for details)")}</span>
+      <span><span class="sh night"></span> ${t("Night")}</span>
+      ${hand ? html`<span><span class="sh hand"></span> ${t("Hand pause")}</span>` : ""}
+      <span><span class="sh ok"></span> ${t("OK")} <span class="sh inv"></span> ${t("Invalid: a value is missing")} <span class="sh err"></span> ${t("Error")}</span>
+    </div>`;
   }
 
   private renderCanvas(tid: string) {
@@ -860,12 +889,8 @@ export class YaacDebugTimeline extends LitElement {
     if (!tr) return "";
     const tm = this.cursor ?? (this.payload?.now ?? 0);
     const v = stepAt(tr.t, tr.v as unknown[], tm);
-    return v === undefined || v === null ? "–" : formatLive(v as number);
+    return formatTrackValue(tr, v);
   }
-}
-
-function clip(s: string, n: number): string {
-  return s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s;
 }
 
 function clipPx(ctx: CanvasRenderingContext2D, s: string, w: number): string {

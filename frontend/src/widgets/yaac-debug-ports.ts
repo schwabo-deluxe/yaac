@@ -4,10 +4,17 @@ import { css, html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
 import { t } from "../i18n";
 import { loadOpen, setOpen, type OpenMap } from "../model/debug-tables";
-import { effectiveValue, isConstantTrack, portTree, stepAt, trackIndex, trackLeaf, trackRaw, type BlockTrace, type PortTrace } from "../model/debug";
-import { formatLive } from "../model/live";
+import { effectiveValue, isConstantTrack, isStructural, portLabel, portTree, stepAt, trackIndex, trackLeaf, trackRaw, type BlockTrace, type PortTrace } from "../model/debug";
+import { DASH, formatTrackValue } from "../model/debug-values";
 
-const DIR_TITLE = { in: "Inputs", out: "Outputs", hidden: "Hidden inputs" } as const;
+const DIR_TITLE = { in: "Inputs", out: "Outputs", hidden: "Internal inputs" } as const;
+
+/** A fixed value as shown: on / off, number with unit, "not set" for none or an empty text. */
+export function constText(p: PortTrace): string {
+  const c = p.const;
+  if (c === null || c === undefined || c === "") return t("not set");
+  return typeof c === "object" ? JSON.stringify(c) : formatTrackValue(p, c);
+}
 
 export class YaacDebugPorts extends LitElement {
   @property({ attribute: false }) block?: BlockTrace;
@@ -16,15 +23,17 @@ export class YaacDebugPorts extends LitElement {
   @property({ type: Number }) now = 0;
   /** The "constant" group (tracks that never changed in the window) is expanded. */
   @state() private showConst = false;
+  /** "Show all" was used: the internal entries (hidden inputs, lengths and hashes of lists) are listed too. */
+  @state() private showAll = false;
   /** Open / closed state of the port groups (the inputs start closed on a phone). */
   @state() private open: OpenMap = loadOpen();
 
   static styles = css`
     :host { display: block; font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
     h4 { margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--yaac-muted); }
-    .port { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
-    .port .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .port .val { font-variant-numeric: tabular-nums; color: var(--yaac-muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .port { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; }
+    .port .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .port .val { font-variant-numeric: tabular-nums; color: var(--yaac-muted); max-width: 45%; overflow-wrap: anywhere; text-align: right; }
     .sub { padding-left: 18px; }
     .note { font-size: 10.5px; color: var(--yaac-warn); }
     .muted { color: var(--yaac-muted); }
@@ -48,29 +57,28 @@ export class YaacDebugPorts extends LitElement {
   }
 
   private valueText(p: PortTrace): string {
-    if (p.const !== undefined && !p.t.length) return t("Constant: {value}", { value: String(p.const) });
+    if (p.const !== undefined && !p.t.length) return constText(p);
     if (p.dir === "in" && !p.source && !p.t.length) return t("Not wired");
     const tm = this.cursor ?? this.now;
     const raw = stepAt(p.t, p.v as unknown[], tm || Infinity);
-    const v = effectiveValue(p, raw);
-    return v === undefined ? "–" : v === null ? "?" : p.enc === "text" ? String(v) : formatLive(v as number, p.type === "INT" ? "INT" : undefined);
+    return formatTrackValue(p, effectiveValue(p, raw));
   }
 
   private row(p: PortTrace, label: string) {
     return html`<div class="port">
       <input type="checkbox" .checked=${this.visible.has(p.key)} @change=${(e: Event) => this.toggle([p.key], (e.target as HTMLInputElement).checked)} />
-      <span class="name" title=${trackRaw(p)}>${label}${p.unit ? html` <span class="muted">${p.unit}</span>` : ""}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
+      <span class="name" title=${trackRaw(p)}>${label}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
       <span class="val">${this.valueText(p)}</span>
     </div>
     ${p.agg_t0 !== undefined ? html`<div class="note sub">${t("Aggregated (min/max per minute)")}</div>` : ""}
-    ${p.coarse ? html`<div class="note sub">${t("Recorded coarsely")}</div>` : ""}
+    ${p.coarse ? html`<div class="note sub">${t("Recorded coarsely (small changes are not kept)")}</div>` : ""}
     ${p.dropped ? html`<div class="note sub">${t("{n} values dropped (too fast)", { n: p.dropped })}</div>` : ""}`;
   }
 
   private entry(x: { port: string; keys: string[] }, byKey: Map<string, PortTrace>) {
     return x.keys.length === 1 && !byKey.get(x.keys[0])!.path
       ? this.row(byKey.get(x.keys[0])!, trackLeaf(byKey.get(x.keys[0])!))
-      : html`<div class="port"><span class="name">${x.port}</span></div>
+      : html`<div class="port"><span class="name" title=${x.port}>${portLabel(byKey.get(x.keys[0])!)}</span></div>
           <div class="sub">${x.keys.map((k) => this.row(byKey.get(k)!, trackLeaf(byKey.get(k)!)))}</div>`;
   }
 
@@ -79,7 +87,9 @@ export class YaacDebugPorts extends LitElement {
     if (!b) return "";
     const ix = trackIndex(b);
     const byKey = ix.byKey;
-    const tree = portTree(b);
+    const tree = portTree(b)
+      .map((x) => (this.showAll ? x : { ...x, keys: x.keys.filter((k) => !isStructural(byKey.get(k)!)) }))
+      .filter((x) => x.keys.length && (this.showAll || x.dir !== "hidden"));
     const isConst = (x: { keys: string[] }) => x.keys.every((k) => isConstantTrack(byKey.get(k)!));
     const constant = tree.filter(isConst);
     return html`<div>
@@ -91,10 +101,10 @@ export class YaacDebugPorts extends LitElement {
         return html`<button class="hd" aria-expanded=${open} @click=${() => (this.open = setOpen(id, !open))}>${open ? "▾" : "▸"} ${t(DIR_TITLE[dir])} <span class="n">${ports.length}</span></button>${open ? ports.map((x) => this.entry(x, byKey)) : ""}`;
       })}
       ${constant.length
-        ? html`<button class="grp" @click=${() => (this.showConst = !this.showConst)}>${this.showConst ? "▾" : "▸"} ${t("Constant ({n})", { n: constant.length })}</button>
+        ? html`<button class="grp" @click=${() => (this.showConst = !this.showConst)}>${this.showConst ? "▾" : "▸"} ${t("Without change ({n})", { n: constant.length })}</button>
           ${this.showConst ? constant.map((x) => this.entry(x, byKey)) : ""}`
         : ""}
-      <button @click=${() => this.toggle(ix.all.map((p) => p.key), true)}>${t("Show all ports")}</button>
+      <button @click=${() => { this.showAll = true; this.toggle(ix.all.map((p) => p.key), true); }}>${t("Show all inputs and outputs")}</button>
     </div>`;
   }
 }

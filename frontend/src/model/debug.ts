@@ -6,7 +6,8 @@ import { lang, t } from "../i18n";
 import { rgbToHex, lightColor } from "./color";
 import { ctColor, type Level } from "./scenes";
 import { ADAPTER_LABELS, levelCss } from "./debug-adapters";
-import { formatLive } from "./live";
+import { axisText, DASH, formatTrackValue, isFlagTrack, isTimeTrack, scaleOf, unitOf } from "./debug-values";
+import { NEIGHBOUR_TEXTS } from "./debug-neighbour-texts";
 import { timeTicks } from "./trend";
 
 export const RANGES_H = [1, 3, 6, 12, 24] as const;
@@ -29,6 +30,8 @@ export interface BlockRef {
   port?: string;
   title: string;
   type: string;
+  /** Full name of ``port`` in the UI language (backend; missing in older payloads). */
+  pname?: string;
 }
 export interface FieldMeta {
   kind: "line" | "lane" | "colour" | "marker";
@@ -55,11 +58,19 @@ export interface PortTrace {
   coarse?: boolean;
   dropped?: number;
   meta?: FieldMeta;
+  /** Backend display data (missing in older payloads and for user blocks): full name of the port, name of the leaf of a DATA port, the
+   * unit of a leaf that is named ``<leaf>_<unit>`` (``links``), a special format (``ts``, ``clock``, ``frac``, ``dur_*``), labels of the text codes. */
+  name?: string;
+  lname?: string;
+  lunit?: string;
+  fmt?: string;
+  vmap?: Record<string, string>;
+  sources?: Record<string, { title: string; scenes?: Record<string, string> }>;
 }
 export type DebugEvent = [number, string, Record<string, unknown> | null];
 export interface Neighbours {
-  in: { port: string; from: BlockRef | null; const?: unknown }[];
-  out: { port: string; to: BlockRef[] }[];
+  in: { port: string; pname?: string; from: BlockRef | null; const?: unknown }[];
+  out: { port: string; pname?: string; to: BlockRef[] }[];
   links: { plan: string; block: string; title: string; domain: string; dir: "source" | "target" }[];
   refs: { name: string; plan: string; block: string; dir: "pub" | "sub" }[];
 }
@@ -70,6 +81,8 @@ export interface AdapterTrace {
   state: { t: number[]; v: Record<string, unknown>[] };
   events: DebugEvent[];
   current: Record<string, unknown> | null;
+  /** Lamp: titles (and scene names) of the blocks that claim it, by ``plan/block``. */
+  sources?: Record<string, { title: string; scenes?: Record<string, string> }>;
 }
 export interface BlockTrace {
   plan: string;
@@ -349,7 +362,9 @@ export function gapTimes(p: DebugPayload, plan: string): number[] {
 export interface ChartGroup {
   id: string;
   unit: string;
-  series: { key: string; label: string; raw?: string; dashed?: boolean; agg_t0?: number; /** second (right) y axis */ scale?: "y2" }[];
+  /** Special number format of the axis and the values (``clock``: decimal hours as hh:mm, ``dur_*``: durations). */
+  fmt?: string;
+  series: { key: string; label: string; raw?: string; dashed?: boolean; agg_t0?: number; /** factor between the recorded and the drawn number (a share 0..1 is drawn as percent) */ mul?: number; /** second (right) y axis */ scale?: "y2" }[];
 }
 
 export function fieldName(p: PortTrace): string {
@@ -372,7 +387,7 @@ const COLOUR_PARTS: Record<string, string[]> = {
 const FLAT_NAMES: Record<string, string> = {
   brightness_pct: "Brightness", bri: "Brightness", brightness: "Brightness",
   color_temp_kelvin: "Colour temperature", ct: "Colour temperature", effect: "Effect", on: "On", mode: "Mode",
-  prio: "Priority", claims: "Claims", active: "Active claims", owned: "Owned", owner: "Owner", hand: "Hand pause", lock: "Locked", fading: "Fading",
+  prio: "Priority", claims: "Requests", active: "Requests in effect", owned: "Owned", owner: "Controlled by", hand: "Hand pause", lock: "Locked", fading: "Fading",
 };
 const PORT_NAMES: Record<string, string> = { BRI: "BRI (brightness output)", ON: "On", OWNER: "Owner", WHY: "Reason", HAND: "Hand pause", STATE: "State", ACT: "Read back" };
 /** Lower-case output / status names of the BLINDS block (and similar): known names get a translated label, the raw name stays in the tooltip. */
@@ -382,14 +397,27 @@ const BLOCK_NAMES: Record<string, string> = {
   down: "Lowered", open: "Is open", protect: "Protection", layer: "Layer", profile: "Profile", profile_end: "Profile ended", move: "Moving",
 };
 
-/** Translated adapter field label ("Set" is also a button text with another German word, so this one is special-cased). */
+/** Adapter field labels the backend sends in short form, said in full here (each says what it is: set value or read back, not just "Set"). */
+const FIELD_RENAMES: Record<string, string> = {
+  Set: "Brightness set",
+  "Read back": "Brightness read back",
+  "Colour (set)": "Colour set",
+  "Colour (read back)": "Colour read back",
+  Hand: "Hand pause",
+  Owner: "Controlled by",
+  Layer: "Decided by",
+  Presence: "Presence",
+};
+
+/** Translated adapter field label. */
 export function fieldLabel(label: string): string {
-  return label === "Set" && lang() === "de" ? "Gesetzt" : t(label);
+  return t(FIELD_RENAMES[label] ?? label);
 }
 
 /** A leaf that only holds the length of an array / object (``….#len``): structural, hidden by default. */
 export const isStructural = (p: PortTrace): boolean => !!p.path && /(^|\.)#(len|hash|size)$/.test(p.path);
 
+/** Fallback name of a leaf without a backend name (older payloads, user blocks): the generic parts, else the raw name. */
 function leafName(path: string): string {
   if (path === "#len") return t("(number of values)");
   if (path === "#rest") return t("(further values)");
@@ -402,10 +430,23 @@ function leafName(path: string): string {
   return FLAT_NAMES[path] ? t(FLAT_NAMES[path]) : path;
 }
 
+/** Name of the port of a track: the backend's full name, else the raw name (older payloads: the small built-in map for plain ports). */
+export function portLabel(p: PortTrace): string {
+  if (p.name) return p.name;
+  if (!p.path) return PORT_NAMES[p.port] ? t(PORT_NAMES[p.port]) : BLOCK_NAMES[p.port] ? t(BLOCK_NAMES[p.port]) : p.port;
+  return p.port;
+}
+
+/** Name of the leaf of a DATA port (the unit of a leaf such as ``pos_links`` in brackets). */
+function leafLabel(p: PortTrace): string {
+  const base = p.lname ?? leafName(p.path ?? "");
+  return p.lunit ? `${base} (${p.lunit})` : base;
+}
+
 /** The track name without its port prefix (``Hue``); adapter fields by their translated label. */
 export function trackLeaf(p: PortTrace): string {
   if (p.meta) return trackName(p);
-  return p.path ? leafName(p.path) : PORT_NAMES[p.port] ? t(PORT_NAMES[p.port]) : BLOCK_NAMES[p.port] ? t(BLOCK_NAMES[p.port]) : p.port;
+  return p.path ? leafLabel(p) : portLabel(p);
 }
 
 /** Raw technical name of a track (``OUT.hs_color.0``, adapter field name): the tooltip for experts. */
@@ -419,9 +460,9 @@ export function trackName(p: PortTrace): string {
     const name = fieldName(p);
     const dot = name.indexOf(".");
     const label = fieldLabel(p.meta.label);
-    return dot > 0 ? `${name.slice(0, dot)} ${label}` : label;
+    return dot > 0 ? `${label} (${name.slice(0, dot)})` : label;
   }
-  return p.path ? `${p.port} · ${leafName(p.path)}` : trackLeaf(p);
+  return p.path ? `${portLabel(p)} · ${leafLabel(p)}` : trackLeaf(p);
 }
 
 /** Display name of a track (see ``trackName``). */
@@ -473,7 +514,7 @@ export function effectiveValues(p: PortTrace): unknown[] {
   return p.neg && p.type === "BOOL" ? v.map((x) => effectiveValue(p, x)) : v;
 }
 
-const isLine = (p: PortTrace) => (p.meta ? p.meta.kind === "line" : p.enc === "num" && p.type !== "BOOL");
+const isLine = (p: PortTrace) => (p.meta ? p.meta.kind === "line" : p.enc === "num" && p.type !== "BOOL" && !isTimeTrack(p) && !isFlagTrack(p));
 const isColour = (p: PortTrace) => p.meta?.kind === "colour";
 const isLane = (p: PortTrace) => (p.meta ? p.meta.kind === "lane" : !isLine(p));
 
@@ -492,25 +533,21 @@ export function rangeClass(p: PortTrace): "cnt" | "pct" | "col" | "big" {
 }
 
 /**
- * Heading of a chart group or of the lanes section. ``tracks`` are the tracks of the group, ``adapter`` the adapter kind of the block
- * (lamp blocks name their unit-less ranges by meaning, other blocks by the track role).
+ * Heading of a chart group or of the lanes section: what the chart shows (its series, with the unit), never just "Inputs" / "Outputs".
+ * ``tracks`` are the tracks of the block, ``adapter`` the adapter kind (lamp blocks name their unit-less ranges by meaning).
  */
 export function groupTitle(group: ChartGroup | null, tracks: PortTrace[], kind: "chart" | "lanes", adapter: string | null = null): string {
-  if (kind === "lanes") return t("States (lanes)");
+  if (kind === "lanes") return t("States over time");
   if (!group) return "";
-  const unit = group.unit ? ` (${group.unit})` : "";
-  if (group.id.startsWith("g:")) {
-    if (group.id === "g:bri" && group.series.length > 1) return t("Brightness: set vs. read back (%)");
-    const labels = [...new Set(group.series.map((s) => s.label))];
-    return `${labels.length > 2 ? `${labels.slice(0, 2).join(" / ")} …` : labels.join(" / ")}${unit}`;
-  }
+  const unit = group.fmt === "clock" ? ` (${t("time of day")})` : group.unit ? ` (${group.unit})` : "";
+  if (group.id === "g:bri" && group.series.length > 1) return t("Brightness: set vs. read back (%)");
   const cls = group.id.startsWith("u::") ? group.id.slice(3) : "";
-  if (adapter === "lamp" && cls) {
-    return t(cls === "cnt" ? "Status numbers (priority, claims)" : cls === "pct" ? "Brightness %" : cls === "col" ? "Colour channels (RGB / HS)" : "Values");
-  }
-  const dirs = new Set(tracks.filter((p) => group.series.some((s) => s.key === p.key)).map((p) => p.dir));
-  const role = dirs.has("hidden") && dirs.size === 1 ? t("Internal state") : dirs.has("in") && dirs.has("out") ? `${t("Inputs")} / ${t("Outputs")}` : dirs.has("in") ? t("Inputs") : dirs.has("out") ? t("Outputs") : t("Internal state");
-  return `${role}${unit}`;
+  if (adapter === "lamp" && cls === "col") return t("Colour channels (RGB / HS)");
+  // the names without the port prefix; different ports with the same name count once
+  const names = [...new Set(group.series.map((s) => (s.label.includes(" · ") ? s.label.slice(s.label.indexOf(" · ") + 3) : s.label)))];
+  const list = names.length > 3 ? t("{a}, {b} and {n} more", { a: names[0], b: names[1], n: names.length - 2 }) : names.join(" / ");
+  void tracks;
+  return list ? `${list}${unit}` : t("Values");
 }
 
 /** Time axis labels: seconds (HH:MM:SS) when the ticks are closer than a minute, else like ``timeTicks``. */
@@ -563,14 +600,23 @@ export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: Char
     if (!visible.has(p.key)) continue;
     if (isColour(p)) colours.push(p.key);
     else if (isLine(p)) {
-      const id = p.meta ? `g:${p.meta.group}` : p.unit ? `u:${p.unit}` : `u::${rangeClass(p)}`;
+      const unit = unitOf(p);
+      const special = p.fmt === "clock" || (p.fmt ?? "").startsWith("dur_") ? p.fmt : undefined;
+      const id = p.meta ? `g:${p.meta.group}` : special ? `f:${special}` : unit ? `u:${unit}` : `u::${rangeClass(p)}`;
       let g = charts.get(id);
-      if (!g) charts.set(id, (g = { id, unit: p.meta?.unit ?? p.unit ?? "", series: [] }));
+      if (!g) charts.set(id, (g = { id, unit: special === "clock" ? "" : unit, ...(special ? { fmt: special } : {}), series: [] }));
       const fold = foldIndex(b).byKey.get(p.key);
       const rl = fold ? rowLabel(b, p, fold, visible) : null;
       const standsFor = rl?.stands.length ? rl : null;
-      g.series.push({ key: p.key, label: standsFor?.merged ? standsFor.label : trackLabel(p), raw: standsFor ? `${trackRaw(p)} = ${standsFor.stands.map((m) => m.raw).join(", ")}` : trackRaw(p), ...(p.meta?.dashed || /^act|^read/.test(fieldName(p)) && p.meta ? { dashed: true } : {}), ...(p.agg_t0 !== undefined ? { agg_t0: p.agg_t0 } : {}) });
+      g.series.push({ key: p.key, label: standsFor?.merged ? standsFor.label : trackLabel(p), raw: standsFor ? `${trackRaw(p)} = ${standsFor.stands.map((m) => m.raw).join(", ")}` : trackRaw(p), ...(p.meta?.dashed || /^act|^read/.test(fieldName(p)) && p.meta ? { dashed: true } : {}), ...(p.agg_t0 !== undefined ? { agg_t0: p.agg_t0 } : {}), ...(scaleOf(p) !== 1 ? { mul: scaleOf(p) } : {}) });
     } else if (isLane(p)) lanes.push(p.key);
+  }
+  // a series is named without its port when that stays unique in the chart (``Status · Position`` -> ``Position``)
+  for (const g of charts.values()) {
+    const bare = g.series.map((s) => (s.label.includes(" · ") ? s.label.slice(s.label.indexOf(" · ") + 3) : s.label));
+    g.series.forEach((s, i) => {
+      if (bare[i] !== s.label && bare.filter((x) => x === bare[i]).length === 1) s.label = bare[i];
+    });
   }
   // colour chart: RGB (0..255) on the left axis, hue / saturation (0..360 / %) on the right one
   const col = charts.get("u::col");
@@ -595,11 +641,12 @@ export function alignedData(b: BlockTrace, g: ChartGroup, start: number, end: nu
     let k = -1;
     const t = p?.t ?? [];
     const v = (p?.v ?? []) as (number | null)[];
+    const mul = g.series[data.length - 1].mul ?? 1;
     for (const x of xs) {
       while (k + 1 < t.length && t[k + 1] <= x) k++;
       let val: number | null = k >= 0 ? v[k] : null;
       if (val !== null && gaps.some((gt) => gt > t[k] && gt <= x)) val = null;
-      col.push(val === undefined || Number.isNaN(val) ? null : val);
+      col.push(val === undefined || val === null || Number.isNaN(val) ? null : val * mul);
     }
     data.push(col);
   }
@@ -625,12 +672,11 @@ export function colourText(c: DebugColour): string {
 
 /** Text of one lane / colour value (``on`` / ``off``, text, number, colour; ``–`` without a value). */
 export function laneText(p: PortTrace, v: unknown): string {
-  if (typeof v === "string") {
-    const c = p.meta?.kind === "colour" ? decodeColour(v) : null;
-    return c ? colourText(c) : v === "" ? "–" : v;
+  if (typeof v === "string" && p.meta?.kind === "colour") {
+    const c = decodeColour(v);
+    if (c) return colourText(c);
   }
-  if (typeof v === "number" && !Number.isNaN(v)) return p.type === "BOOL" || (p.meta?.kind === "lane" && (v === 0 || v === 1)) ? t(v ? "on" : "off") : `${formatLive(v)}${p.unit ? ` ${p.unit}` : ""}`;
-  return "–";
+  return formatTrackValue(p, v);
 }
 
 /** Every visible value at time ``tm`` (step hold: last row at or before ``tm``; ``–`` before the first row and after a gap). ``keys``: only these tracks. */
@@ -652,13 +698,13 @@ export function valuesAt(b: BlockTrace, visible: Set<string>, tm: number, gaps: 
     return vals[k];
   };
   const out: HoverValue[] = [];
-  const dash = "–";
+  const dash = DASH;
   for (const c of g.charts) {
     for (const s of c.series) {
       const p = tracks.get(s.key);
       const v = p ? at(p) : null;
       const num = typeof v === "number" && !Number.isNaN(v);
-      out.push({ key: s.key, label: s.label, raw: s.raw ?? s.key, group: c.id, kind: "num", text: num ? `${formatLive(v as number)}${c.unit ? ` ${c.unit}` : ""}` : dash, css: null });
+      out.push({ key: s.key, label: s.label, raw: s.raw ?? s.key, group: c.id, kind: "num", text: num && p ? formatTrackValue(p, v) : dash, css: null });
     }
   }
   for (const k of g.colours) {
@@ -904,8 +950,9 @@ export interface StateTable {
 /** Translated name of a track without its unit (``Hand pause`` for ``hand_links`` and ``links.hand``). */
 function baseLabel(p: PortTrace, units: string[]): string {
   if (p.meta) return fieldLabel(p.meta.label);
+  if (p.lname) return p.lname; // the backend names the leaf without its unit (``lunit``)
   const { base, unit } = splitUnit(p, units);
-  if (!p.path) return BLOCK_NAMES[base] ? t(BLOCK_NAMES[base]) : PORT_NAMES[base] ? t(PORT_NAMES[base]) : base;
+  if (!p.path) return p.name ?? (BLOCK_NAMES[base] ? t(BLOCK_NAMES[base]) : PORT_NAMES[base] ? t(PORT_NAMES[base]) : base);
   return leafName(unit && p.path.endsWith(`_${unit}`) ? p.path.slice(0, -unit.length - 1) : p.path);
 }
 
@@ -914,12 +961,14 @@ export function rowLabel(b: BlockTrace, p: PortTrace, fold: TrackFold | undefine
   const units = adapterUnits(b);
   const name = baseLabel(p, units);
   const stands = fold ? [fold.rep, ...fold.others].filter((m) => m !== p && !shown.has(m.key)) : [];
+  // a leaf the backend named in full (``lname`` without ``lunit``) carries its side already
+  const unitOf = (m: PortTrace) => (m.lname && !m.lunit ? null : splitUnit(m, units).unit);
   const us: string[] = [];
   for (const m of [p, ...stands]) {
-    const u = splitUnit(m, units).unit;
+    const u = unitOf(m);
     if (u && !us.includes(u)) us.push(u);
   }
-  const own = splitUnit(p, units).unit;
+  const own = unitOf(p);
   const label = us.length > 1 ? `${name} (${us.join(", ")})` : own && !p.meta ? `${name} (${own})` : name;
   return { label, merged: us.length > 1, units: us.length > 1 ? us : [], stands: stands.map((m) => ({ label: trackName(m), raw: trackRaw(m) })) };
 }
@@ -1116,6 +1165,42 @@ export function eventMarkers(p: DebugPayload, b: BlockTrace, start: number, end:
   for (const [tm, kind, data] of p.events) add(tm, kind, data);
   for (const [tm, kind, data] of b.adapter?.events ?? []) add(tm, kind, data);
   return out.sort((a, c) => a.t - c.t);
+}
+
+export interface StatusNote {
+  state: string | null;
+  /** The reason text the block itself gives (``WHY`` / ``INFO``), empty when it gives none. */
+  reason: string;
+  /** Ports without a value at that time (what makes a block invalid: an input or an output with no value), by display name. */
+  missing: string[];
+}
+
+/** What the recording says about the block status at ``tm``: the reason the block states itself, else which ports have no value. Nothing is guessed. */
+export function statusNote(b: BlockTrace, tm: number): StatusNote {
+  const state = (stepAt(b.status.t, b.status.v, tm) as string | undefined) ?? null;
+  let reason = "";
+  for (const name of ["WHY", "INFO"]) {
+    const p = b.ports.find((x) => x.dir === "out" && x.port === name && !x.path && x.enc === "text");
+    const v = p ? stepAt(p.t, p.v as unknown[], tm) : undefined;
+    if (typeof v === "string" && v) {
+      reason = v;
+      break;
+    }
+  }
+  const missing: string[] = [];
+  if (state === "invalid") {
+    const seen = new Set<string>();
+    for (const p of b.ports) {
+      if (p.path || p.dir === "hidden" || seen.has(`${p.dir}|${p.port}`)) continue;
+      const v = stepAt(p.t, p.v as unknown[], tm);
+      const none = p.t.length ? v === null || v === undefined || (typeof v === "number" && Number.isNaN(v)) : p.dir === "in" && (p.const === null || p.const === undefined) && !p.source;
+      if (none) {
+        seen.add(`${p.dir}|${p.port}`);
+        missing.push(portLabel(p));
+      }
+    }
+  }
+  return { state, reason, missing };
 }
 
 /** Intervals where the hand lane (hand pause) is on. */
@@ -1356,17 +1441,17 @@ export function exportName(s: Subject, now: Date): string {
 /** Labels of adapter fields the backend sends (English), plus the generic texts of the view; looked up dynamically. */
 const FIELD_LABELS = [
   "Brightness", "Set", "Read back", "Colour (set)", "Colour (read back)", "Owner", "Hand pause", "Locked", "Fading",
-  "Presence", "Motion", "Automation on", "Present", "House mode", "Lux", "Scene", "Position", "Tilt", "Layer", "Protection", "Privacy",
-  "Cinema", "Shade", "Wind", "Rain", "Frost", "Ice", "Light on (lit)", "Hand", "Profile", "Automatic value", "Actual value", "Deviation",
+  "Presence", "Motion", "Automation on", "Present", "House mode", "Lux", "Scene", "Position", "Tilt", "Decided by", "Protection", "Privacy",
+  "Cinema", "Shade", "Wind", "Rain", "Frost", "Ice", "Sun on the glass", "Hand", "Profile", "Automatic value", "Actual value", "Deviation",
   "Frozen", "Sunset", "Day / night", "Not driven", "Unavailable", "Central", "Sun",
-  "States (lanes)", "Brightness: set vs. read back (%)", "Status numbers (priority, claims)", "Brightness %", "Colour channels (RGB / HS)", "Values",
+  "States over time", "Brightness: set vs. read back (%)", "Colour channels (RGB / HS)", "Values", "{a}, {b} and {n} more",
   "Reason", "Dark", "Lowered", "Is open", "Slats tilted", "Sunlit share", "Ask to resume auto", "Profile ended", "Moving", "Privacy by hand", "(further values)",
-  "Block states", "Status details", "on", "off", "{n} without change (last {h} h)", "Pin this row", "Remove this row", "Collapse", "Expand", "Applies to {units}", "State", "Drag to zoom · Double-tap: whole range",
+  "Block states", "Status details", "on", "off", "not set", "Events", "Event (point to it for details)", "Night", "OK", "Invalid: a value is missing", "Error", "No value: {names}", "Presence input not wired", "Also active", "time of day", "Brightness set", "Brightness read back", "Colour set", "Colour read back", "Controlled by", "Requests", "Internal inputs", "Without change ({n})", "{n} without change (last {h} h)", "Pin this row", "Remove this row", "Collapse", "Expand", "Applies to {units}", "State", "Drag to zoom · Double-tap: whole range",
   "Hue", "Saturation", "Red", "Green", "Blue", "White", "Cold white", "Warm white", "Colour temperature", "Effect", "x", "y", "On", "Mode",
-  "Priority", "Claims", "Active claims", "Owned", "Base · {name}", "{name} (number of values)", "(number of values)", "BRI (brightness output)",
+  "Priority", "Owned", "Requests in effect", "Base · {name}", "{name} (number of values)", "(number of values)", "BRI (brightness output)",
   "Internal state", "Inputs", "Outputs", "Current state · now", "State at end of range",
 ];
 
 export const DEBUG_LABELS: string[] = [
-  ...new Set([...Object.values(STATUS_TEXT), ...Object.values(EVENT_TEXT), ...Object.values(ORIGIN_TEXT), ...FIELD_LABELS, ...ADAPTER_LABELS]),
+  ...new Set([...NEIGHBOUR_TEXTS, ...Object.values(STATUS_TEXT), ...Object.values(EVENT_TEXT), ...Object.values(ORIGIN_TEXT), ...FIELD_LABELS, ...ADAPTER_LABELS]),
 ];
