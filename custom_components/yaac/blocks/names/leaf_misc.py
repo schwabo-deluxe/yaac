@@ -24,7 +24,7 @@ LEAVES: dict[str, dict[str, tuple[str, ...]]] = {
         "STATUS.fitting": ("Fit running", "Anpassung läuft"),
         "STATUS.tau": ("Room time constant", "Zeitkonstante Raum", "h"),
         "STATUS.tau_floor": ("Floor time constant", "Zeitkonstante Boden", "h"),
-        "STATUS.rmse": ("Fit error", "Anpassungsfehler", "K"),
+        "STATUS.rmse": ("Room model error", "Fehler des Raummodells", "K"),
         "STATUS.last_fit": ("Last fit", "Letzte Anpassung", "ts"),
         "STATUS.next_fit": ("Next fit", "Nächste Anpassung", "ts"),
         "STATUS.failed": ("Last fit failed", "Letzte Anpassung fehlgeschlagen"),

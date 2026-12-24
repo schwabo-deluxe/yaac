@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { loadOpen, setOpen, type OpenMap } from "../model/debug-tables";
 import { effectiveValue, isConstantTrack, isStructural, portLabel, portTree, stepAt, trackIndex, trackLeaf, trackRaw, type BlockTrace, type PortTrace } from "../model/debug";
 import { DASH, formatTrackValue } from "../model/debug-values";
+import { glossaryFor } from "../model/debug-glossary";
 
 const DIR_TITLE = { in: "Inputs", out: "Outputs", hidden: "Internal inputs" } as const;
 
@@ -27,6 +28,8 @@ export class YaacDebugPorts extends LitElement {
   @state() private showAll = false;
   /** Open / closed state of the port groups (the inputs start closed on a phone). */
   @state() private open: OpenMap = loadOpen();
+  /** Port whose explanation is shown below its row (a tap on the label: there is no hover on touch). */
+  @state() private helpKey: string | null = null;
 
   static styles = css`
     :host { display: block; font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -35,6 +38,8 @@ export class YaacDebugPorts extends LitElement {
     .port .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .port .val { font-variant-numeric: tabular-nums; color: var(--yaac-muted); max-width: 45%; overflow-wrap: anywhere; text-align: right; }
     .sub { padding-left: 18px; }
+    .name.hasHelp { cursor: help; }
+    .help { margin: 0 0 4px 24px; padding: 4px 8px; border-radius: 6px; background: var(--yaac-surface-2); color: var(--yaac-muted); font-size: 11px; white-space: pre-line; }
     .note { font-size: 10.5px; color: var(--yaac-warn); }
     .muted { color: var(--yaac-muted); }
     .neg { display: inline-block; padding: 0 4px; border-radius: 6px; font-size: 10.5px; line-height: 15px; background: var(--yaac-surface-2); color: var(--yaac-accent); }
@@ -71,12 +76,19 @@ export class YaacDebugPorts extends LitElement {
     return typeof v === "string" ? v : "";
   }
 
+  /** What the label stands for: the port description and the explanation of terms in it. */
+  private help(p: PortTrace, label: string): string {
+    return [p.desc, ...glossaryFor(label, trackRaw(p))].filter(Boolean).join("\n");
+  }
+
   private row(p: PortTrace, label: string) {
+    const help = this.help(p, label);
     return html`<div class="port">
       <input type="checkbox" .checked=${this.visible.has(p.key)} @change=${(e: Event) => this.toggle([p.key], (e.target as HTMLInputElement).checked)} />
-      <span class="name" title=${trackRaw(p)}>${label}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
+      <span class="name ${help ? "hasHelp" : ""}" title=${[trackRaw(p), help].filter(Boolean).join("\n")} @click=${() => (this.helpKey = this.helpKey === p.key ? null : p.key)}>${label}${p.neg ? html` <span class="neg" title=${t("Negated: shows the value after the inversion")}>¬</span>` : ""}</span>
       <span class="val" title=${this.rawText(p)}>${this.valueText(p)}</span>
     </div>
+    ${this.helpKey === p.key && help ? html`<div class="help">${help}</div>` : ""}
     ${p.agg_t0 !== undefined ? html`<div class="note sub">${t("Aggregated (min/max per minute)")}</div>` : ""}
     ${p.coarse ? html`<div class="note sub">${t("Recorded coarsely (small changes are not kept)")}</div>` : ""}
     ${p.dropped ? html`<div class="note sub">${t("{n} values dropped (too fast)", { n: p.dropped })}</div>` : ""}`;

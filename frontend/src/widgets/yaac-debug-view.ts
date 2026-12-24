@@ -7,14 +7,15 @@ import { defineOnce } from "../define";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import type { YaacApi } from "../api/api";
-import { lang, t } from "../i18n";
+import { lang, localizeCatalog, t } from "../i18n";
 import { icon } from "../icons";
 import {
-  adapterHeading, addToSubject, allTracks, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, statusNote, STATUS_TEXT, buildPickTree, filterPickTree, subjectKey, pickKey, pickRows, selectedPath,
+  adapterHeading, addToSubject, statusLines, allTracks, defaultVisible, exportName, mergeDelta, parseSubject, RANGES_H, reconcileVisible, removeFromSubject, stateAt, statusNote, STATUS_TEXT, buildPickTree, filterPickTree, subjectKey, pickKey, pickRows, selectedPath,
   type BlockTrace, type DebugDelta, type DebugIndex, type DebugPayload, type Subject, type SubjectItem,
 } from "../model/debug";
 import type { HandState, LampState } from "../model/debug-adapters";
 import { applyManual, loadManual, saveManual } from "../model/debug-tables";
+import { centreOffset, collapseHeader, cursorInRange, stripFade, subjectLabel } from "../model/debug-header";
 import { mergeSegments } from "../model/debug-segments";
 import "./yaac-debug-adapters";
 import "./yaac-debug-neighbours";
@@ -50,6 +51,20 @@ export class YaacDebugView extends LitElement {
   @state() private visibleBy = new Map<string, Set<string>>();
   /** Shared zoom of all timelines (seconds), ``null`` = whole window. */
   @state() private zoom: [number, number] | null = null;
+  /** Phone layout: title row, menu and the header that collapses while scrolling down. */
+  @state() private phone = matchMedia("(max-width: 800px)").matches;
+  @state() private compact = false;
+  @state() private menu = false;
+  /** Readable block type names (catalog) by raw type. */
+  @state() private typeNames: Record<string, string> = {};
+  /** Block (``plan/block``) whose status reason is open. */
+  @state() private statusOpen: string | null = null;
+  @state() private fade = { l: false, r: false };
+  private blurTimer = 0;
+  private lastY = 0;
+  private lastToggle = 0;
+  private scrolledRange = 0;
+  private mq = matchMedia("(max-width: 800px)");
   private knownBy = new Map<string, Set<string>>();
   /** Tracks the user switched on or off by hand: they keep that choice, the rest follows the defaults (also while live). */
   private manualBy = new Map<string, Set<string>>();
@@ -70,6 +85,20 @@ export class YaacDebugView extends LitElement {
       .titlerow .spacer { display: block; }
       .titlerow button { order: 0; }
     }
+    .bar { position: relative; }
+    .bar.phone { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; padding: 6px 8px; }
+    .bar.phone .top { display: flex; align-items: center; gap: 6px; min-height: 36px; max-height: 40px; overflow: hidden; transition: max-height 0.15s ease; }
+    .bar.phone.compact .top { max-height: 0; min-height: 0; }
+    .bar.phone .top h2 { margin: 0 4px 0 0; }
+    .bar.phone .picker { flex: none; max-width: none; }
+    .menu { position: absolute; z-index: 30; right: 8px; top: 44px; min-width: 190px; padding: 4px; border-radius: 10px; border: 1px solid var(--yaac-border);
+      background: var(--yaac-surface); box-shadow: 0 8px 24px var(--yaac-shadow); display: flex; flex-direction: column; }
+    .menu button { justify-content: flex-start; height: 40px; width: 100%; }
+    .rangewrap { position: relative; min-width: 0; max-width: 100%; }
+    .rangewrap::before, .rangewrap::after { content: ""; position: absolute; top: 0; bottom: 0; width: 22px; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 1; }
+    .rangewrap::before { left: 0; border-radius: 9px 0 0 9px; background: linear-gradient(to right, var(--yaac-surface-2), transparent); }
+    .rangewrap::after { right: 0; border-radius: 0 9px 9px 0; background: linear-gradient(to left, var(--yaac-surface-2), transparent); }
+    .rangewrap.fl::before, .rangewrap.fr::after { opacity: 1; }
     .picker { position: relative; flex: 1 1 220px; max-width: 420px; }
     .picker input { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--yaac-border);
       background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; outline: none; }
@@ -127,6 +156,13 @@ export class YaacDebugView extends LitElement {
     .st { padding: 0 8px; border-radius: 9px; font-size: 11px; background: var(--yaac-surface-2); }
     .st.error { color: var(--yaac-error); }
     .st.invalid { color: var(--yaac-warn); }
+    .st.soft { color: var(--yaac-muted); }
+    button.st { all: unset; box-sizing: border-box; cursor: pointer; padding: 0 8px; border-radius: 9px; font-size: 11px; background: var(--yaac-surface-2); }
+    button.st:focus-visible { outline: 2px solid var(--yaac-accent); }
+    button.st .chev { font-size: 9px; margin-left: 4px; }
+    .why { flex: 1 1 100%; margin: 2px 0 4px; padding: 6px 10px; border-radius: 8px; background: var(--yaac-surface-2); color: var(--yaac-text); font-size: 12px; white-space: pre-line; }
+    .list .row.more-all { color: var(--yaac-muted); font-weight: 400; }
+    @media (pointer: coarse) { .list .tw { flex-basis: 36px; width: 36px; height: 36px; } button.st { min-height: 28px; display: inline-flex; align-items: center; } }
     .grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; align-items: start; }
     .side { min-width: 0; border-left: 1px solid var(--yaac-border); padding-left: 12px; }
     .adapter { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--yaac-surface); border: 1px solid var(--yaac-border); }
@@ -140,13 +176,15 @@ export class YaacDebugView extends LitElement {
       .bar { padding: 6px 8px; }
       .picker { max-width: none; flex-basis: 100%; }
       .list .row { min-height: 36px; }
-      .list .tw { flex-basis: 24px; width: 24px; height: 24px; }
+      .ranges { max-width: none; }
     }
   `;
 
   connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener("visibilitychange", this.onVisible);
+    this.mq.addEventListener("change", this.onMq);
+    window.addEventListener("pointerdown", this.onOutside, true);
     void this.loadIndex();
     void this.subscribe();
   }
@@ -154,6 +192,9 @@ export class YaacDebugView extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener("visibilitychange", this.onVisible);
+    this.mq.removeEventListener("change", this.onMq);
+    window.removeEventListener("pointerdown", this.onOutside, true);
+    clearTimeout(this.blurTimer);
     this.stop();
   }
 
@@ -162,6 +203,46 @@ export class YaacDebugView extends LitElement {
       void this.loadIndex();
       void this.subscribe();
     }
+  }
+
+  private onMq = () => {
+    this.phone = this.mq.matches;
+    if (!this.phone) {
+      this.compact = false;
+      this.menu = false;
+    }
+  };
+
+  /** A tap outside the ⋮ menu closes it. */
+  private onOutside = (e: Event) => {
+    if (this.menu && !e.composedPath().some((n) => n instanceof HTMLElement && (n.classList.contains("menu") || n.classList.contains("morebtn")))) this.menu = false;
+  };
+
+  private onBodyScroll = (e: Event) => {
+    if (!this.phone) return;
+    const y = (e.currentTarget as HTMLElement).scrollTop;
+    const r = collapseHeader({ compact: this.compact, y: this.lastY, at: this.lastToggle }, y, performance.now());
+    this.lastY = r.y;
+    if (r.compact !== this.compact) {
+      this.compact = r.compact;
+      this.lastToggle = r.at;
+    }
+  };
+
+  protected updated(): void {
+    const box = this.renderRoot.querySelector<HTMLElement>(".ranges");
+    if (!box) return;
+    if (this.scrolledRange !== this.rangeH || !this.scrolledRange) {
+      const on = box.querySelector<HTMLElement>("button.on");
+      if (on) box.scrollLeft = centreOffset(on.offsetLeft, on.offsetWidth, box.clientWidth, box.scrollWidth);
+      this.scrolledRange = this.rangeH;
+    }
+    this.syncFade(box);
+  }
+
+  private syncFade(box: HTMLElement): void {
+    const f = stripFade(box.scrollLeft, box.clientWidth, box.scrollWidth);
+    if (f.l !== this.fade.l || f.r !== this.fade.r) this.fade = f;
   }
 
   private onVisible = () => {
@@ -181,6 +262,18 @@ export class YaacDebugView extends LitElement {
       this.index = (await this.api?.debugIndex()) ?? null;
     } catch (err) {
       this.error = String((err as Error).message ?? err);
+    }
+    void this.loadTypeNames();
+  }
+
+  /** Readable block type names for the search list (the raw type stays in the title). */
+  private async loadTypeNames(): Promise<void> {
+    try {
+      const cat = await this.api?.catalog();
+      if (!cat) return;
+      this.typeNames = Object.fromEntries(localizeCatalog(cat).map((c) => [c.type, c.title || c.type]));
+    } catch {
+      /* the raw types are shown */
     }
   }
 
@@ -280,6 +373,9 @@ export class YaacDebugView extends LitElement {
 
   private setRange(h: number): void {
     this.rangeH = h;
+    // a cursor outside the new range would label a state that is not on screen
+    const p = this.payload;
+    if (p && this.cursor !== null && this.cursor < p.end - h * 3600) this.cursor = null;
     localStorage.setItem(RANGE_KEY, String(h));
   }
 
@@ -311,15 +407,11 @@ export class YaacDebugView extends LitElement {
   }
 
   private label(s: Subject | null): string {
-    if (!s) return "";
-    if (s.kind === "entity") return s.entity;
-    if (s.kind === "blocks") return t("{n} blocks", { n: s.items.length });
-    const b = this.payload?.blocks.find((x) => x.plan === s.plan && x.block === s.block);
-    return b ? `${b.plan_name || b.plan} · ${b.title || b.block}` : `${s.plan} · ${s.block}`;
+    return subjectLabel(s, this.payload, this.index);
   }
 
   private pickState() {
-    const full = this.index ? buildPickTree(this.index) : [];
+    const full = this.index ? buildPickTree(this.index, this.typeNames) : [];
     const { nodes, open } = filterPickTree(full, this.filter);
     const path = this.filter.trim() ? new Set<string>() : selectedPath(full, this.subject);
     const isOpen = (id: string) => this.manualOpen.get(id) ?? (open.has(id) || path.has(id));
@@ -327,12 +419,15 @@ export class YaacDebugView extends LitElement {
   }
 
   private setFilter(v: string): void {
+    // typing opens the list even when the field kept its focus after a pick (no focus event then)
+    this.pick = true;
     this.filter = v;
     this.manualOpen = new Map();
     this.activeRow = null;
   }
 
   private closePicker(): void {
+    clearTimeout(this.blurTimer);
     this.pick = false;
     this.manualOpen = new Map();
     this.activeRow = null;
@@ -374,11 +469,22 @@ export class YaacDebugView extends LitElement {
         aria-activedescendant=${this.activeRow ? `pk-${this.activeRow}` : ""}
         .value=${this.pick ? this.filter : this.label(this.subject)} placeholder=${t("Search block or entity")}
         @focus=${(e: Event) => {
+          clearTimeout(this.blurTimer);
           this.pick = true;
           (e.target as HTMLInputElement).select();
         }}
-        @input=${(e: Event) => this.setFilter((e.target as HTMLInputElement).value)}
-        @blur=${() => setTimeout(() => this.closePicker(), 150)}
+        @click=${() => {
+          clearTimeout(this.blurTimer);
+          this.pick = true;
+        }}
+        @input=${(e: Event) => {
+          clearTimeout(this.blurTimer);
+          this.setFilter((e.target as HTMLInputElement).value);
+        }}
+        @blur=${() => {
+          clearTimeout(this.blurTimer);
+          this.blurTimer = window.setTimeout(() => this.closePicker(), 150);
+        }}
         @keydown=${(e: KeyboardEvent) => this.onPickKey(e)} />
       ${st
         ? html`<div class="list" id="picktree" role="tree" aria-label=${t("Search block or entity")}>${st.rows.length
@@ -386,8 +492,8 @@ export class YaacDebugView extends LitElement {
                 if (r.more) return html`<div class="more" role="none" style="padding-left:${6 + (r.level - 1) * 16 + 26}px">${t("… {n} more, narrow the search", { n: r.more })}</div>`;
                 const n = r.node;
                 const group = r.open !== null;
-                const full = n.detail ? `${n.label} · ${n.detail}` : n.label;
-                return html`<div class="row ${n.kind === "plan" || n.kind === "group" ? "grp" : n.kind === "sheet" ? "sheet" : ""} ${this.activeRow === r.id ? "active" : ""} ${st.selected.has(r.id) || (!group && this.subjectHas(n.id)) ? "sel" : ""}"
+                const full = n.detail ? `${n.label} · ${n.detail}${n.raw && !n.detail.includes(n.raw) ? ` (${n.raw})` : ""}` : n.label;
+                return html`<div class="row ${r.id.startsWith("all:") ? "more-all" : n.kind === "plan" || n.kind === "group" ? "grp" : n.kind === "sheet" ? "sheet" : ""} ${this.activeRow === r.id ? "active" : ""} ${st.selected.has(r.id) || (!group && this.subjectHas(n.id)) ? "sel" : ""}"
                   role="treeitem" id="pk-${r.id}" data-id=${r.id} aria-level=${r.level} aria-expanded=${group ? String(r.open) : nothing}
                   style="--lvl:${r.level}" title=${full}
                   @pointerdown=${(e: Event) => e.preventDefault()}
@@ -418,15 +524,20 @@ export class YaacDebugView extends LitElement {
     if (this.subject) this.setSubject(removeFromSubject(this.subject, rm), true);
   }
 
-  /** What the recording says about the status chip: the reason the block gives, else which ports have no value (nothing is guessed). */
+  /** Why the block is invalid or in error: the same text the status lane gives (the reason it states, else the ports without a value). */
   private statusTip(b: BlockTrace, p: DebugPayload): string {
     const note = statusNote(b, this.cursor ?? p.now);
-    if (note.state === "error") return String(b.errors.v[b.errors.v.length - 1] ?? "");
-    if (note.state !== "invalid") return "";
-    const lines = [t("Invalid: a value is missing")];
-    if (note.reason) lines.push(note.reason);
-    else if (note.missing.length) lines.push(t("No value: {names}", { names: note.missing.join(", ") }));
-    return lines.join("\n");
+    return statusLines(note, String(b.errors.v[b.errors.v.length - 1] ?? "")).join("\n");
+  }
+
+  /** The status badge: a button that opens the reason below the header (a title tooltip does not exist on touch). */
+  private renderStatus(b: BlockTrace, p: DebugPayload, k: string, status: string) {
+    const word = t(STATUS_TEXT[status] ?? status);
+    if (status === "ok") return html`<span class="st ok">${word}</span>`;
+    const soft = status === "invalid" && statusNote(b, this.cursor ?? p.now).soft;
+    const open = this.statusOpen === k;
+    return html`<button class="st ${status} ${soft ? "soft" : ""}" aria-expanded=${open} title=${this.statusTip(b, p)}
+      @click=${() => (this.statusOpen = open ? null : k)}>${word}<span class="chev">${open ? "▴" : "▾"}</span></button>`;
   }
 
   private renderBlock(b: BlockTrace, p: DebugPayload) {
@@ -438,10 +549,11 @@ export class YaacDebugView extends LitElement {
       <header>
         <h3>${b.title || b.block}</h3>
         <span class="sub">${b.type} · ${b.plan_name || b.plan}${b.sheet ? ` · ${b.sheet}` : ""}</span>
-        ${status ? html`<span class="st ${status}" title=${this.statusTip(b, p)}>${t(STATUS_TEXT[status] ?? status)}</span>` : nothing}
+        ${status ? this.renderStatus(b, p, k, status) : nothing}
         ${this.subject?.kind === "blocks"
           ? html`<button class="rm" title=${t("Remove from view")} @click=${() => this.removeBlock({ plan: b.plan, block: b.block })}>${icon("close", 14)}</button>`
           : nothing}
+        ${this.statusOpen === k && status && status !== "ok" ? html`<div class="why" role="status">${this.statusTip(b, p) || t(STATUS_TEXT[status] ?? status)}</div>` : nothing}
       </header>
       <div class="grid" @yaac-debug-visible=${(e: CustomEvent<{ visible: Set<string>; changed?: string[] }>) => {
           this.visibleBy = new Map(this.visibleBy).set(k, e.detail.visible);
@@ -476,23 +588,59 @@ export class YaacDebugView extends LitElement {
     return html`<yaac-debug-json .data=${st}></yaac-debug-json>`;
   }
 
+  private renderRanges() {
+    return html`<div class="rangewrap ${this.fade.l ? "fl" : ""} ${this.fade.r ? "fr" : ""}">
+      <div class="ranges" @scroll=${(e: Event) => this.syncFade(e.currentTarget as HTMLElement)}>${RANGES_H.map((h) => html`<button class=${h === this.rangeH ? "on" : ""} aria-pressed=${h === this.rangeH ? "true" : "false"} @click=${() => this.setRange(h)}>${t("Last {n} h", { n: h })}</button>`)}</div>
+    </div>`;
+  }
+
+  private renderLive() {
+    return html`<span class="live ${this.live ? "on" : ""}" title=${this.live ? t("Receiving live updates") : t("Not live: pick a block or entity to start receiving updates")} style="display:inline-flex;align-items:center;gap:5px"><span class="dot"></span>${t("Live")}</span>`;
+  }
+
+  /** The cursor time as a chip that clears the cursor; space stays reserved while there is none, so nothing moves. */
+  private renderCursorChip() {
+    const p = this.payload;
+    const shown = this.cursor !== null && (!p || cursorInRange(this.cursor, p.end - this.rangeH * 3600, p.end));
+    return html`<button style=${shown ? "" : "visibility:hidden"} tabindex=${shown ? 0 : -1} aria-hidden=${shown ? "false" : "true"} title=${t("Clear the cursor: show the current state")}
+      @click=${() => (this.cursor = null)}>${t("At {time}", { time: new Date((this.cursor ?? 0) * 1000).toLocaleTimeString(lang(), { hourCycle: "h23" }) })} ✕</button>`;
+  }
+
+  private renderBar() {
+    const open = (e: CustomEvent<{ subject: Subject }>) => this.setSubject(e.detail.subject);
+    const close = html`<button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button>`;
+    if (this.phone)
+      return html`<div class="bar phone ${this.compact ? "compact" : ""}" @yaac-debug-open=${open}>
+        <div class="top"><h2>${t("Debug")}</h2>${this.renderLive()}<span class="spacer"></span>${this.renderCursorChip()}
+          <button class="morebtn" aria-haspopup="menu" aria-expanded=${this.menu} aria-label=${t("More")} title=${t("More")} ?disabled=${!this.subject} @click=${() => (this.menu = !this.menu)}>${icon("more", 18)}</button>${close}</div>
+        ${this.renderPicker()}
+        ${this.renderRanges()}
+        ${this.menu
+          ? html`<div class="menu" role="menu">
+              <button role="menuitem" @click=${() => { this.menu = false; void this.export(); }}>${icon("download", 16)}${t("Export JSON")}</button>
+              <button role="menuitem" @click=${() => { this.menu = false; void this.clear(); }}>${icon("trash", 16)}<span>${t("Clear recording")}</span></button>
+            </div>`
+          : nothing}
+      </div>`;
+    return html`<div class="bar" @yaac-debug-open=${open}>
+      <div class="titlerow"><h2>${t("Debug")}</h2><span class="spacer"></span>${close}</div>
+      ${this.renderPicker()}
+      ${this.renderRanges()}
+      ${this.renderLive()}
+      ${this.renderCursorChip()}
+      <span class="spacer"></span>
+      <button ?disabled=${!this.subject} @click=${() => void this.export()}>${icon("download", 16)}${t("Export JSON")}</button>
+      <button ?disabled=${!this.subject} @click=${() => void this.clear()}>${icon("trash", 16)}<span>${t("Clear recording")}</span></button>
+    </div>`;
+  }
+
   render() {
     const p = this.view();
     const hasRows = !!p?.blocks.some((b) => b.ports.some((x) => x.t.length) || b.adapter?.fields.some((x) => x.t.length));
     return html`
-      <div class="bar" @yaac-debug-open=${(e: CustomEvent<{ subject: Subject }>) => this.setSubject(e.detail.subject)}>
-        <div class="titlerow"><h2>${t("Debug")}</h2><span class="spacer"></span>
-          <button title=${t("Close")} @click=${() => this.dispatchEvent(new CustomEvent("yaac-debug-close", { bubbles: true, composed: true }))}>${icon("close", 16)}</button></div>
-        ${this.renderPicker()}
-        <div class="ranges">${RANGES_H.map((h) => html`<button class=${h === this.rangeH ? "on" : ""} @click=${() => this.setRange(h)}>${t("Last {n} h", { n: h })}</button>`)}</div>
-        <span class="live ${this.live ? "on" : ""}" title=${this.live ? t("Receiving live updates") : t("Not live: pick a block or entity to start receiving updates")} style="display:inline-flex;align-items:center;gap:5px"><span class="dot"></span>${t("Live")}</span>
-        <button style=${this.cursor === null ? "visibility:hidden" : ""} tabindex=${this.cursor === null ? -1 : 0} aria-hidden=${this.cursor === null ? "true" : "false"} @click=${() => (this.cursor = null)}>${t("At {time}", { time: new Date((this.cursor ?? 0) * 1000).toLocaleTimeString(lang()) })} · ${t("Now")}</button>
-        <span class="spacer"></span>
-        <button ?disabled=${!this.subject} @click=${() => void this.export()}>${icon("download", 16)}${t("Export JSON")}</button>
-        <button ?disabled=${!this.subject} @click=${() => void this.clear()}>${icon("trash", 16)}<span>${t("Clear recording")}</span></button>
-      </div>
+      ${this.renderBar()}
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
-      <div class="body ${this.subject?.kind === "block" ? "single" : ""}" @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
+      <div class="body ${this.subject?.kind === "block" ? "single" : ""}" @scroll=${this.onBodyScroll} @yaac-cursor=${(e: CustomEvent<{ t: number }>) => (this.cursor = e.detail.t)}
         @yaac-zoom=${(e: CustomEvent<{ range: [number, number] | null }>) => (this.zoom = e.detail.range)}
         @yaac-debug-add=${(e: CustomEvent<{ item: SubjectItem }>) => this.addBlock(e.detail.item)}>
         ${!this.subject

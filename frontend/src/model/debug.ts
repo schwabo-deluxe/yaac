@@ -6,8 +6,9 @@ import { lang, t } from "../i18n";
 import { rgbToHex, lightColor } from "./color";
 import { ctColor, type Level } from "./scenes";
 import { ADAPTER_LABELS, levelCss } from "./debug-adapters";
-import { axisText, DASH, formatTrackValue, isFlagTrack, isTimeTrack, scaleOf, unitOf } from "./debug-values";
+import { axisText, dateTimeText, DASH, durationText, formatTrackValue, isFlagTrack, isTimeTrack, scaleOf, unitOf } from "./debug-values";
 import { NEIGHBOUR_TEXTS } from "./debug-neighbour-texts";
+import { GLOSSARY_TEXTS } from "./debug-glossary";
 import { timeTicks } from "./trend";
 
 export const RANGES_H = [1, 3, 6, 12, 24] as const;
@@ -67,6 +68,10 @@ export interface PortTrace {
   lunit?: string;
   fmt?: string;
   vmap?: Record<string, string>;
+  /** One-line explanation of the port (the block description), shown as a tooltip of its row. */
+  desc?: string;
+  /** An output that is empty on purpose in most setups: the block is invalid without it, but that is not a fault. */
+  optional?: boolean;
   sources?: Record<string, { title: string; scenes?: Record<string, string> }>;
 }
 export type DebugEvent = [number, string, Record<string, unknown> | null];
@@ -593,6 +598,45 @@ export function panRange(view: [number, number] | null, win: [number, number], d
   return [lo, lo + span];
 }
 
+/**
+ * The shown range while two fingers spread (``scale`` > 1) or pinch (< 1): the time ``anchorT`` stays at the fraction ``anchorFrac``
+ * (0..1) of the plot, the span is ``startSpan / scale``. ``null`` = whole window.
+ */
+export function pinchRange(win: [number, number], anchorT: number, anchorFrac: number, startSpan: number, scale: number): [number, number] | null {
+  const full = win[1] - win[0];
+  const span = Math.min(full, Math.max(MIN_ZOOM_S, startSpan / Math.max(1e-6, scale)));
+  if (span >= full - 1e-6) return null;
+  const lo = Math.min(Math.max(anchorT - Math.min(1, Math.max(0, anchorFrac)) * span, win[0]), win[1] - span);
+  return [lo, lo + span];
+}
+
+/** Colours of on / off lanes: none of them is the green, orange or red of the status lane (OK / Invalid / Error). */
+export const LANE_PALETTE = ["#4e79a7", "#76b7b2", "#b07aa1", "#6a6fb5", "#7d8aa0", "#5b8fa8", "#a78bd0", "#8c8fb8"];
+
+export interface LaneSpan {
+  t0: number;
+  t1: number;
+  /** The segment reaches the end of the window (it is still going on, or its end is not known). */
+  ongoing: boolean;
+  /** The segment starts at the start of the window (its real start is older). */
+  clipped: boolean;
+}
+
+/** The stretch of equal value around ``tm`` of a lane (a plan restart ends it too); ``null`` before the first row or in a gap. */
+export function laneSpan(tt: number[], v: unknown[], tm: number, start: number, end: number, gaps: number[]): LaneSpan | null {
+  const seg = laneSegments(tt, v, start, end, gaps).find((s) => tm >= s.t0 && tm < s.t1);
+  if (!seg) return null;
+  return { t0: seg.t0, t1: seg.t1, ongoing: seg.t1 >= end - 1e-6, clipped: seg.t0 <= start + 1e-6 && tt[0] < start };
+}
+
+/** "since 12:41, until 14:36, 1 h 55 min" for a lane segment (English original, translated with ``t``). */
+export function spanText(sp: LaneSpan): string {
+  const hm = (x: number) => dateTimeText(x);
+  const from = sp.clipped ? t("the start of the range") : hm(sp.t0);
+  const dur = durationText(sp.t1 - sp.t0);
+  return sp.ongoing ? t("since {from}, still going, {dur}", { from, dur }) : t("since {from}, until {to}, {dur}", { from, to: hm(sp.t1), dur });
+}
+
 /** What to draw for the visible tracks: one chart per unit / adapter group, lanes for bool and text, colour bands. */
 export function chartGroups(b: BlockTrace, visible: Set<string>): { charts: ChartGroup[]; lanes: string[]; colours: string[] } {
   const charts = new Map<string, ChartGroup>();
@@ -990,6 +1034,8 @@ export interface StateRow {
   units: string[];
   /** Shown by hand (pinned): the row has a remove button. */
   pinned: boolean;
+  /** One-line explanation of the port, when the backend sent one. */
+  desc?: string;
 }
 export interface StateTable {
   id: string;
@@ -1044,7 +1090,7 @@ export function stateTables(b: BlockTrace, visible: Set<string>, pinned: Set<str
       const p = ix.get(k);
       if (!p) continue;
       const { label, stands, units } = rowLabel(b, p, fx.byKey.get(k), visible);
-      const row: StateRow = { key: k, kind, label, raw: trackRaw(p), stands, units, pinned: pinned.has(k) && isConstantTrack(p) };
+      const row: StateRow = { key: k, kind, label, raw: trackRaw(p), stands, units, pinned: pinned.has(k) && isConstantTrack(p), ...(p.desc ? { desc: p.desc } : {}) };
       if (p.meta) {
         const u = splitUnit(p, adapterUnits(b)).unit;
         if (u) add(`u:${u}`, u, row);
@@ -1069,6 +1115,7 @@ export interface ConstEntry {
   stands: { label: string; raw: string }[];
   /** A member is shown by hand: the entry is marked and a click removes the row again. */
   pinned: boolean;
+  desc?: string;
 }
 
 /**
@@ -1089,7 +1136,7 @@ export function constantEntries(b: BlockTrace, visible: Set<string>, pinned: Set
     const head = pin ?? f.rep;
     const { label, stands } = rowLabel(b, head, { rep: f.rep, others: f.others, units: f.units }, visible);
     const v = constantValue(head);
-    out.push({ key: head.key, label, raw: trackRaw(head), value: v === undefined ? "–" : laneText(head, v), stands, pinned: !!pin });
+    out.push({ key: head.key, label, raw: trackRaw(head), value: v === undefined ? "–" : laneText(head, v), stands, pinned: !!pin, ...(head.desc ? { desc: head.desc } : {}) });
   }
   return out;
 }
@@ -1223,6 +1270,10 @@ export interface StatusNote {
   reason: string;
   /** Ports without a value at that time (what makes a block invalid: an input or an output with no value), by display name. */
   missing: string[];
+  /** Optional outputs without a value (empty on purpose in most setups), by display name: not a fault. */
+  optional: string[];
+  /** Invalid only because of the ``optional`` outputs: normal operation, the lane is drawn neutral. */
+  soft: boolean;
 }
 
 /** What the recording says about the block status at ``tm``: the reason the block states itself, else which ports have no value. Nothing is guessed. */
@@ -1238,6 +1289,7 @@ export function statusNote(b: BlockTrace, tm: number): StatusNote {
     }
   }
   const missing: string[] = [];
+  const optional: string[] = [];
   if (state === "invalid") {
     const seen = new Set<string>();
     for (const p of b.ports) {
@@ -1246,11 +1298,21 @@ export function statusNote(b: BlockTrace, tm: number): StatusNote {
       const none = p.t.length ? v === null || v === undefined || (typeof v === "number" && Number.isNaN(v)) : p.dir === "in" && (p.const === null || p.const === undefined) && !p.source;
       if (none) {
         seen.add(`${p.dir}|${p.port}`);
-        missing.push(portLabel(p));
+        (p.optional ? optional : missing).push(portLabel(p));
       }
     }
   }
-  return { state, reason, missing };
+  return { state, reason, missing, optional, soft: state === "invalid" && !reason && !missing.length && optional.length > 0 };
+}
+
+/** The text that says why a block is invalid or in error: the same for the badge and the status lane (``errorText``: the last error of the block). */
+export function statusLines(note: StatusNote, errorText = ""): string[] {
+  if (note.state === "error") return errorText ? [errorText] : [];
+  if (note.state !== "invalid") return [];
+  if (note.reason) return [note.reason];
+  if (note.missing.length) return [t("No value: {names}", { names: note.missing.join(", ") })];
+  if (note.optional.length) return [t("Not a fault: only the optional output {names} has no value", { names: note.optional.join(", ") })];
+  return [];
 }
 
 /** Intervals where the hand lane (hand pause) is on. */
@@ -1324,6 +1386,8 @@ export interface PickNode {
   /** Folded own names of a group node (plan name and id, sheet name, group title) or the searchable text of a leaf. */
   names: string[];
   subject?: Subject;
+  /** Raw block type of a block leaf (the list shows the readable type name, the raw one goes into the title). */
+  raw?: string;
   children: PickNode[];
   /** Number of blocks / entities below (1 for a leaf). */
   count: number;
@@ -1337,22 +1401,23 @@ export function foldPick(s: string): string {
 const group = (id: string, kind: PickNode["kind"], label: string, children: PickNode[], extra: string[] = []): PickNode =>
   ({ id, kind, label, detail: "", names: [label, ...extra].map(foldPick), children, count: children.reduce((n, c) => n + c.count, 0) });
 
-const leaf = (subject: Subject, label: string, detail: string, hay: (string | null | undefined)[]): PickNode =>
-  ({ id: subjectKey(subject), kind: subject.kind === "entity" ? "entity" : "block", label, detail, names: hay.filter(Boolean).map((x) => foldPick(x!)), subject, children: [], count: 1 });
+const leaf = (subject: Subject, label: string, detail: string, hay: (string | null | undefined)[], raw?: string): PickNode =>
+  ({ id: subjectKey(subject), kind: subject.kind === "entity" ? "entity" : "block", label, detail, names: hay.filter(Boolean).map((x) => foldPick(x!)), subject, ...(raw ? { raw } : {}), children: [], count: 1 });
 
 /** The whole tree of the index: plans (with sheets when a plan has more than one), then deleted plans, then the entity group. */
-export function buildPickTree(idx: DebugIndex): PickNode[] {
+export function buildPickTree(idx: DebugIndex, typeNames: Record<string, string> = {}): PickNode[] {
   const out: PickNode[] = [];
+  const tn = (type: string) => typeNames[type] || type;
   const known = new Set(idx.plans.map((p) => p.plan));
   const old = new Map<string, PickNode[]>();
   for (const r of idx.recorded_only) {
     const subject: Subject = { kind: "block", plan: r.plan, block: r.block };
     if (!old.has(r.plan)) old.set(r.plan, []);
-    old.get(r.plan)!.push(leaf(subject, r.title || r.block, r.type, [r.title, r.type, r.block]));
+    old.get(r.plan)!.push(leaf(subject, r.title || r.block, tn(r.type), [r.title, r.type, tn(r.type), r.block], r.type));
   }
   for (const p of idx.plans) {
     const name = p.name || p.plan;
-    const blocks = p.blocks.map((b) => leaf({ kind: "block", plan: p.plan, block: b.block }, b.title || b.block, [b.type, b.entity].filter(Boolean).join(" · "), [b.title, b.type, b.block, b.entity]));
+    const blocks = p.blocks.map((b) => leaf({ kind: "block", plan: p.plan, block: b.block }, b.title || b.block, [tn(b.type), b.entity].filter(Boolean).join(" · "), [b.title, b.type, tn(b.type), b.block, b.entity], b.type));
     const sheets: string[] = [];
     for (const b of p.blocks) if (b.sheet && !sheets.includes(b.sheet)) sheets.push(b.sheet);
     let kids: PickNode[];
@@ -1380,23 +1445,42 @@ export function buildPickTree(idx: DebugIndex): PickNode[] {
   return out;
 }
 
+/** Most direct title hits of a group that are listed on their own (the rest of the group stays behind "Show all"). */
+export const MAX_TITLE_HITS = 5;
+
 /**
- * Applies a search text. A group whose own name matches stays whole and collapsed (also when blocks below match too); a group with
- * matching blocks below is cut down to them and listed in ``open`` (to be shown expanded). No text: tree unchanged, nothing open.
+ * Applies a search text. Real blocks first: a group with matching blocks below is cut down to them and listed in ``open`` (to be
+ * shown expanded). A group whose own name matches too is expanded only when it has 1 to ``MAX_TITLE_HITS`` direct blocks whose
+ * own title matches (its other blocks stay behind a collapsed "Show all n" node); otherwise it stays whole and collapsed. Nodes
+ * with a title hit are listed before nodes that match only by a name. No text: tree unchanged, nothing open.
  */
 export function filterPickTree(tree: PickNode[], query: string): { nodes: PickNode[]; open: Set<string> } {
   const q = foldPick(query.trim());
   const open = new Set<string>();
   if (!q) return { nodes: tree, open };
+  const isLeaf = (n: PickNode) => !n.children.length && n.kind !== "plan" && n.kind !== "sheet" && n.kind !== "group";
+  const titleHit = (n: PickNode) => foldPick(n.label).includes(q);
+  /** 0 = a real block (own title) is the hit, 1 = only a type / id / name match, 2 = the entity list. */
+  const deepHit = (n: PickNode): boolean => (isLeaf(n) ? titleHit(n) : n.children.some(deepHit));
+  const rank = (n: PickNode): number => (n.id === "group:entities" ? 2 : isLeaf(n) ? (titleHit(n) ? 0 : 1) : open.has(n.id) && deepHit(n) ? 0 : 1);
+  const order = (list: PickNode[]) => list.map((n, i) => [n, i] as const).sort((a, c) => rank(a[0]) - rank(c[0]) || a[1] - c[1]).map((x) => x[0]);
   const rec = (n: PickNode): PickNode | null => {
-    if (!n.children.length && n.kind !== "plan" && n.kind !== "sheet" && n.kind !== "group") return n.names.some((x) => x.includes(q)) ? n : null;
-    if (n.names.some((x) => x.includes(q))) return n;
+    if (isLeaf(n)) return n.names.some((x) => x.includes(q)) ? n : null;
+    if (n.names.some((x) => x.includes(q))) {
+      const hits = n.children.filter((c) => isLeaf(c) && titleHit(c));
+      if (!hits.length || hits.length > MAX_TITLE_HITS) return n;
+      const rest = n.children.filter((c) => !hits.includes(c));
+      open.add(n.id);
+      if (!rest.length) return { ...n, children: hits };
+      const all: PickNode = { id: `all:${n.id}`, kind: "group", label: t("Show all {n}", { n: rest.reduce((c, k) => c + k.count, 0) }), detail: "", names: [], children: rest, count: rest.reduce((c, k) => c + k.count, 0) };
+      return { ...n, children: [...hits, all] };
+    }
     const kids = n.children.map(rec).filter((x): x is PickNode => !!x);
     if (!kids.length) return null;
     open.add(n.id);
-    return { ...n, children: kids, count: kids.reduce((c, k) => c + k.count, 0) };
+    return { ...n, children: order(kids), count: kids.reduce((c, k) => c + k.count, 0) };
   };
-  return { nodes: tree.map(rec).filter((x): x is PickNode => !!x), open };
+  return { nodes: order(tree.map(rec).filter((x): x is PickNode => !!x)), open };
 }
 
 /** Ids of the groups on the path to the selected blocks / entity: expanded by default without a search text. */
@@ -1496,12 +1580,12 @@ const FIELD_LABELS = [
   "Frozen", "Sunset", "Day / night", "Not driven", "Unavailable", "Central", "Sun",
   "States over time", "Brightness: set vs. read back (%)", "Colour channels (RGB / HS)", "Values", "{a}, {b} and {n} more",
   "Reason", "Dark", "Lowered", "Is open", "Slats tilted", "Sunlit share", "Ask to resume auto", "Profile ended", "Moving", "Privacy by hand", "(further values)",
-  "Block states", "Status details", "on", "off", "not set", "Events", "Event (point to it for details)", "Night", "OK", "Invalid: a value is missing", "Error", "No value: {names}", "Presence input not wired", "Also active", "time of day", "Brightness set", "Brightness read back", "Colour set", "Colour read back", "Controlled by", "Requests", "Internal inputs", "Without change ({n})", "{n} without change (last {h} h)", "Pin this row", "Remove this row", "Collapse", "Expand", "Applies to {units}", "State", "Drag to zoom · Double-tap: whole range",
+  "Block states", "Status details", "on", "off", "not set", "Events", "Event (point to it for details)", "Night", "OK", "Invalid: a value is missing", "Error", "No value: {names}", "Presence input not wired", "Also active", "time of day", "Brightness set", "Brightness read back", "Colour set", "Colour read back", "Controlled by", "Requests", "Internal inputs", "Without change ({n})", "{n} without change (last {h} h)", "Pin this row", "Remove this row", "Not a fault: only the optional output {names} has no value", "since {from}, until {to}, {dur}", "since {from}, still going, {dur}", "the start of the range", "Show all {n}", "Collapse", "Expand", "Applies to {units}", "State", "Pinch with two fingers to zoom · Drag sideways to pan · Double-tap: whole range",
   "Hue", "Saturation", "Red", "Green", "Blue", "White", "Cold white", "Warm white", "Colour temperature", "Effect", "x", "y", "On", "Mode",
   "Priority", "Owned", "Requests in effect", "Base · {name}", "{name} (number of values)", "(number of values)", "BRI (brightness output)",
   "Internal state", "Inputs", "Outputs", "Current state · now", "State at end of range",
 ];
 
 export const DEBUG_LABELS: string[] = [
-  ...new Set([...NEIGHBOUR_TEXTS, ...Object.values(STATUS_TEXT), ...Object.values(EVENT_TEXT), ...Object.values(ORIGIN_TEXT), ...FIELD_LABELS, ...ADAPTER_LABELS]),
+  ...new Set([...NEIGHBOUR_TEXTS, ...GLOSSARY_TEXTS, ...Object.values(STATUS_TEXT), ...Object.values(EVENT_TEXT), ...Object.values(ORIGIN_TEXT), ...FIELD_LABELS, ...ADAPTER_LABELS]),
 ];

@@ -110,7 +110,7 @@ describe("names", () => {
 describe("statusNote", () => {
   it("names the ports without a value and gives no invented reason", () => {
     const b = block([port("p/b#A", { dir: "in", name: "Valve gain", t: [0], v: [null] }), port("p/b#B", { dir: "in", name: "Room", t: [0], v: [21] })], ["invalid"]);
-    expect(statusNote(b, 5)).toEqual({ state: "invalid", reason: "", missing: ["Valve gain"] });
+    expect(statusNote(b, 5)).toEqual({ state: "invalid", reason: "", missing: ["Valve gain"], optional: [], soft: false });
   });
   it("takes the reason from the block's own WHY text", () => {
     const b = block([port("p/b#WHY", { enc: "text", type: "TEXT", t: [0], v: ["No sensor"] })], ["invalid"]);

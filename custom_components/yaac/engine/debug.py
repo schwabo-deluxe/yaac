@@ -30,6 +30,10 @@ _ENTITY = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
 _NOT_ENTITY = frozenset({"service", "match", "attribute"})
 #: most event log entries in a payload
 LOG_LIMIT = 500
+#: outputs that are empty on purpose in most setups: the block is "invalid" without them, the view
+#: says so instead of presenting them as a missing value (THERMAL_ID: ``SP_STEP`` only has a value
+#: while a radiator step test forces a setpoint)
+OPTIONAL_OUT: dict[str, frozenset[str]] = {"THERMAL_ID": frozenset({"SP_STEP"})}
 
 
 def entity_ids(params: dict[str, Any]) -> list[str]:
@@ -372,6 +376,12 @@ def annotate_block(
         _annotate_track(tr, typ, plan, lang, type_of, units)
 
 
+def _optional_outputs(typ: str) -> frozenset[str]:
+    cls = get_block_class(typ)
+    ignored = cls.status_ignore if cls is not None else frozenset()
+    return OPTIONAL_OUT.get(typ, frozenset()) | ignored
+
+
 def _annotate_track(
     tr: dict[str, Any],
     typ: str,
@@ -392,6 +402,12 @@ def _annotate_track(
     name = leaf_names.display_port_name(typ, port, lang)
     if name:
         tr["name"] = name
+    if tr.get("dir") == "out" and not path and port in _optional_outputs(typ):
+        tr["optional"] = True
+    if lang and not path and not tr.get("meta"):
+        text = describe(typ, [port], lang)[2].get(port)
+        if text:
+            tr["desc"] = text
     if not tr.get("unit") and not path and tr.get("dir") == "in":
         cls = get_block_class(typ)
         unit = _unit(cls, {}, port) if cls is not None else None

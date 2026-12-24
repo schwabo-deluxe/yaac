@@ -7,7 +7,8 @@ import {
   blindRows, claimRows, handSummary, levelCss, levelText, mgrSummary, ownerLabel, ownerText,
   type BlindsState, type HandState, type LampState, type MgrState, type Sources,
 } from "../model/debug-adapters";
-import { durationText } from "../model/debug-values";
+import { glossaryFor } from "../model/debug-glossary";
+import { durationText, fmtNum } from "../model/debug-values";
 
 const shared = css`
   :host { display: block; font: 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -26,6 +27,9 @@ const shared = css`
 `;
 
 const when = (s: number | null) => (s === null ? "–" : new Date(s * 1000).toLocaleTimeString(lang(), { hour: "2-digit", minute: "2-digit" }));
+const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${fmtNum(v)} %`);
+/** Tooltip of a reason text: the explanation of the terms in it. */
+const tip = (text: string) => glossaryFor(text).join("\n");
 const yesNo = (b: boolean | undefined) => t(b ? "on" : "off");
 
 export class YaacDebugLamp extends LitElement {
@@ -36,6 +40,8 @@ export class YaacDebugLamp extends LitElement {
     const d = this.data;
     if (!d) return html`<div class="muted">${t("No data recorded yet")}</div>`;
     const rows = claimRows(d, this.sources);
+    const scene = rows.some((r) => r.scene !== "");
+    const why = rows.some((r) => r.reasons.length > 0);
     return html`
       <div class="kv">
         <span><span class="k">${t("Controlled by")}</span><span title=${d.owner ?? ""}>${d.owner ? ownerLabel(d.owner, this.sources) : t("Not driven")}</span></span>
@@ -47,12 +53,12 @@ export class YaacDebugLamp extends LitElement {
       <h4>${t("Requests")} · ${rows.length === 0 ? t("No requests") : rows.length === 1 ? t("1 request") : t("{n} requests", { n: rows.length })}</h4>
       ${rows.length
         ? html`<table>
-            <tr><th>${t("Source")}</th><th>${t("Scene")}</th><th>${t("Trigger")}</th><th>${t("Priority")}</th><th>${t("Result")}</th><th>${t("State")}</th><th>${t("Why")}</th></tr>
+            <tr><th>${t("Source")}</th>${scene ? html`<th>${t("Scene")}</th>` : ""}<th>${t("Trigger")}</th><th>${t("Priority")}</th><th>${t("Result")}</th><th>${t("State")}</th>${why ? html`<th>${t("Why")}</th>` : ""}</tr>
             ${rows.map(
               (r) => html`<tr class=${r.state}>
-                <td>${r.source}</td><td>${r.scene}</td><td>${r.kindLabel}</td><td>${r.prio}</td>
+                <td>${r.source}</td>${scene ? html`<td>${r.scene}</td>` : ""}<td>${r.kindLabel}</td><td>${r.prio}</td>
                 <td>${r.css ? html`<span class="sw" style="background:${r.css}"></span>` : ""}${r.levelText}</td>
-                <td>${r.stateLabel}</td><td class="reasons">${r.reasons.join("; ")}</td></tr>`,
+                <td>${r.stateLabel}</td>${why ? html`<td class="reasons" title=${tip(r.reasons.join("; "))}>${r.reasons.join("; ")}</td>` : ""}</tr>`,
             )}</table>`
         : ""}
       ${d.base !== undefined
@@ -103,14 +109,15 @@ export class YaacDebugBlinds extends LitElement {
   render() {
     if (!this.data) return html`<div class="muted">${t("No data recorded yet")}</div>`;
     const rows = blindRows(this.data);
+    const why = rows.some((r) => !!r.why);
     return html`
       ${this.data.profile ? html`<div class="kv"><span><span class="k">${t("Profile")}</span>${this.data.profile}</span></div>` : ""}
       <h4>${t("Blinds")}</h4>
       <table>
-        <tr><th></th><th>${t("Position")}</th><th>${t("Tilt")}</th><th>${t("Decided by")}</th><th>${t("Why")}</th></tr>
+        <tr><th></th><th>${t("Position")}</th><th>${t("Tilt")}</th><th>${t("Decided by")}</th>${why ? html`<th>${t("Why")}</th>` : ""}</tr>
         ${rows.map(
-          (r) => html`<tr><td>${r.cover}</td><td>${r.pos ?? "–"}${r.pos === null ? "" : " %"}</td><td>${r.tilt ?? "–"}${r.tilt === null ? "" : " %"}</td>
-            <td>${r.layerLabel}${r.flags.map((f) => html` <span class="chip" title=${t("Also active")}>+ ${f}</span>`)}</td><td class="reasons">${r.why}</td></tr>`,
+          (r) => html`<tr><td>${r.cover}</td><td>${pct(r.pos)}</td><td>${pct(r.tilt)}</td>
+            <td>${r.layerLabel}${r.flags.map((f) => html` <span class="chip" title=${t("Also active")}>+ ${f}</span>`)}</td>${why ? html`<td class="reasons" title=${tip(r.why)}>${r.why}</td>` : ""}</tr>`,
         )}
       </table>`;
   }

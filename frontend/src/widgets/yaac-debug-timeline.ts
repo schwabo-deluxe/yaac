@@ -13,10 +13,11 @@ import type { Options } from "uplot";
 import { lang, t } from "../i18n";
 import {
   alignedData, chartColourIndex, allTracks, briFieldOf, chartGroups, debugTicks, groupTitle, panRange, zoomAround, colourBands, effectiveValues, eventMarkers, gapTimes, handBands, laneSegments, nightBands, stepAt, trackIndex,
-  trackLabel, trackRaw, fieldName, statusNote, STATUS_TEXT, valuesAt, constantEntries, stateTables, isConstantTrack, constantValue, laneText, type BlockTrace, type ChartGroup, type ConstEntry, type DebugPayload, type EventMarker, type PortTrace, type StateTable,
+  trackLabel, trackRaw, fieldName, statusNote, statusLines, STATUS_TEXT, pinchRange, LANE_PALETTE, laneSpan, spanText, valuesAt, constantEntries, stateTables, isConstantTrack, constantValue, laneText, type BlockTrace, type ChartGroup, type ConstEntry, type DebugPayload, type EventMarker, type PortTrace, type StateTable,
 } from "../model/debug";
 import { CONST_TABLE, loadOpen, setOpen, tableIsOpen, type OpenMap } from "../model/debug-tables";
 import { axisText, axisTexts, formatTrackValue } from "../model/debug-values";
+import { glossaryFor } from "../model/debug-glossary";
 import { loadUplot, PALETTE } from "./uplot-lazy";
 
 const LEFT = 120;
@@ -34,6 +35,7 @@ interface Row {
   stands?: { label: string; raw: string }[];
   units?: string[];
   pinned?: boolean;
+  desc?: string;
 }
 /** Id of the always visible table with the status row and the event marks. */
 const STATUS_TABLE = "~status";
@@ -52,7 +54,7 @@ export class YaacDebugTimeline extends LitElement {
   /** Time cursor (seconds) or ``null``. */
   @property({ attribute: false }) cursor: number | null = null;
   @state() private loaded = false;
-  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number; keys: string[]; stands?: { label: string; raw: string }[]; row?: { label: string; units: string[]; raw: string }; status?: { word: string; reason: string; missing: string[] } } | null = null;
+  @state() private tipAt: { x: number; y: number; cx: number; cy: number; t: number; keys: string[]; stands?: { label: string; raw: string }[]; row?: { label: string; units: string[]; raw: string; desc?: string }; status?: { word: string; lines: string[]; soft: boolean }; span?: string; desc?: string } | null = null;
   /** Collapsed / expanded state of the tables (remembered in localStorage). */
   @state() private open: OpenMap = loadOpen();
   /** Zoomed time range (seconds) shared by all timelines, or ``null`` for the whole window. */
@@ -74,7 +76,8 @@ export class YaacDebugTimeline extends LitElement {
   private dataSig?: { b: BlockTrace; events: DebugPayload["events"]; start: number; end: number };
 
   static styles = css`
-    :host { display: block; position: relative; outline: none; overflow-x: clip; }
+    :host { display: block; position: relative; outline: none; overflow-x: clip; touch-action: pan-y; }
+    .u-over, canvas { touch-action: pan-y; }
     .title { padding: 4px 4px 0 4px; font: 600 12px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
     .chart { margin-bottom: 4px; }
     .head { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 2px 4px 2px ${LEFT}px; font: 11px var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); }
@@ -92,11 +95,11 @@ export class YaacDebugTimeline extends LitElement {
     .th.quiet { font-weight: 400; color: var(--yaac-muted); }
     @media (pointer: coarse) { .th { min-height: 36px; } .ce { min-height: 32px; } }
     .tbl { margin-bottom: 2px; }
-    .rowsbox button.rm { all: unset; box-sizing: border-box; position: absolute; left: 2px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+    .rowsbox button.rm { all: unset; box-sizing: border-box; position: absolute; right: 2px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
       border-radius: 10px; cursor: pointer; color: var(--yaac-muted); font: 14px/1 var(--yaac-font, system-ui, sans-serif); }
     .rowsbox button.rm:hover { background: var(--yaac-surface-hover); color: var(--yaac-text); }
     .rowsbox button.rm:focus-visible { outline: 2px solid var(--yaac-accent); }
-    @media (pointer: coarse) { .rowsbox button.rm { width: 36px; height: 36px; left: 0; margin-top: -8px; font-size: 20px; border-radius: 18px; } }
+    @media (pointer: coarse) { .rowsbox button.rm { width: 36px; height: 36px; right: 0; margin-top: -8px; font-size: 20px; border-radius: 18px; } }
     .ce.pin { background: color-mix(in srgb, var(--yaac-accent) 22%, var(--yaac-surface-2)); color: var(--yaac-text); }
     .ce .ck { color: var(--yaac-accent); }
     .clist { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 2px 4px 6px 20px; }
@@ -143,6 +146,7 @@ export class YaacDebugTimeline extends LitElement {
     this.addEventListener("pointerdown", this.onPanDown, true);
     this.addEventListener("mousedown", this.onMouseDown, true);
     this.addEventListener("keydown", this.onKey);
+    for (const ev of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) this.addEventListener(ev, this.onTouch as EventListener, true);
     window.addEventListener("pointerdown", this.onOutside, true);
   }
 
@@ -154,6 +158,100 @@ export class YaacDebugTimeline extends LitElement {
   };
 
   private panning: { x: number; view: [number, number] } | null = null;
+
+  /* ---- touch: two fingers zoom, one finger pans a zoomed range, a double tap shows everything ---- */
+
+  private touches = new Map<number, { x: number; y: number }>();
+  private pinch: { d0: number; t0: number; span0: number } | null = null;
+  private drag: { x0: number; y0: number; view: [number, number]; on: boolean } | null = null;
+  private lastTap = { at: 0, x: 0, y: 0 };
+  private tapFrom: { x: number; y: number; at: number } | null = null;
+  private zoomFrame = 0;
+  private pendingZoom: [number, number] | null | undefined;
+  /** A zoom gesture is running: the cursor and the tooltip leave the touch alone. */
+  private gesturing = false;
+
+  /** Is the event on a chart (also its axes) or a lane (not on the labels, buttons or the tooltip)? */
+  private onPlot(e: Event): boolean {
+    return e.composedPath().some((n) => n instanceof HTMLCanvasElement || (n instanceof HTMLElement && (n.classList.contains("u-over") || n.classList.contains("uplot"))));
+  }
+
+  private plotWidth(): number {
+    return Math.max(1, this.getBoundingClientRect().width - LEFT - RIGHT);
+  }
+
+  private queueZoom(range: [number, number] | null): void {
+    this.pendingZoom = range;
+    if (this.zoomFrame) return;
+    this.zoomFrame = requestAnimationFrame(() => {
+      this.zoomFrame = 0;
+      if (this.pendingZoom !== undefined) this.setZoom(this.pendingZoom);
+      this.pendingZoom = undefined;
+    });
+  }
+
+  private onTouch = (e: PointerEvent): void => {
+    if (e.pointerType !== "touch") return;
+    const id = e.pointerId;
+    if (e.type === "pointerdown") {
+      if (!this.onPlot(e)) return;
+      this.touches.set(id, { x: e.clientX, y: e.clientY });
+      if (this.touches.size === 1) {
+        this.drag = { x0: e.clientX, y0: e.clientY, view: [...this.view()] as [number, number], on: false };
+        this.tapFrom = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+      } else if (this.touches.size === 2) {
+        const [a, b] = [...this.touches.values()];
+        this.drag = null;
+        this.tapFrom = null;
+        this.gesturing = true;
+        this.tipAt = null;
+        const [v0, v1] = this.view();
+        this.pinch = { d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), t0: this.timeAt((a.x + b.x) / 2), span0: v1 - v0 };
+      }
+      return;
+    }
+    const cur = this.touches.get(id);
+    if (!cur) return;
+    if (e.type === "pointermove") {
+      cur.x = e.clientX;
+      cur.y = e.clientY;
+      if (this.pinch && this.touches.size >= 2) {
+        const [a, b] = [...this.touches.values()];
+        const r = this.getBoundingClientRect();
+        const frac = ((a.x + b.x) / 2 - r.left - LEFT) / this.plotWidth();
+        this.queueZoom(pinchRange(this.win(), this.pinch.t0, frac, this.pinch.span0, Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d0));
+        e.stopPropagation();
+      } else if (this.drag) {
+        const dx = e.clientX - this.drag.x0;
+        if (!this.drag.on && this.zoom && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - this.drag.y0)) {
+          this.drag.on = true;
+          this.gesturing = true;
+          this.tipAt = null;
+        }
+        if (this.drag.on) {
+          const span = this.drag.view[1] - this.drag.view[0];
+          this.queueZoom(panRange(this.drag.view, this.win(), (-dx / this.plotWidth()) * span));
+          e.stopPropagation();
+        }
+      }
+      return;
+    }
+    // pointerup / pointercancel
+    this.touches.delete(id);
+    if (e.type === "pointerup" && this.tapFrom && !this.gesturing && Math.hypot(e.clientX - this.tapFrom.x, e.clientY - this.tapFrom.y) < 12 && e.timeStamp - this.tapFrom.at < 400) {
+      const l = this.lastTap;
+      if (e.timeStamp - l.at < 400 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 40) {
+        this.lastTap = { at: 0, x: 0, y: 0 };
+        this.resetZoom();
+      } else this.lastTap = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+    }
+    this.tapFrom = null;
+    if (this.touches.size < 2) this.pinch = null;
+    if (!this.touches.size) {
+      this.drag = null;
+      setTimeout(() => (this.gesturing = false), 0);
+    } else if (this.touches.size === 1) this.drag = null;
+  };
 
   /** Time under a client x position (clamped to the plot area). */
   private timeAt(clientX: number): number {
@@ -233,6 +331,8 @@ export class YaacDebugTimeline extends LitElement {
     this.removeEventListener("pointerdown", this.onPanDown, true);
     this.removeEventListener("mousedown", this.onMouseDown, true);
     this.removeEventListener("keydown", this.onKey);
+    for (const ev of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) this.removeEventListener(ev, this.onTouch as EventListener, true);
+    cancelAnimationFrame(this.zoomFrame);
     window.removeEventListener("pointerdown", this.onOutside, true);
     for (const p of this.plots.values()) p.destroy();
     this.plots.clear();
@@ -252,6 +352,11 @@ export class YaacDebugTimeline extends LitElement {
     if (!b) return { charts: [], lanes: [], colours: [] };
     if (this.memoGroups?.b !== b || this.memoGroups.vis !== this.visible) this.memoGroups = { b, vis: this.visible, out: chartGroups(b, this.visible) };
     return this.memoGroups.out;
+  }
+  /** Colour of an on / off lane: never the green, orange or red of the status lane. */
+  private laneColour(key: string): string {
+    const i = this.block ? trackIndex(this.block).order.get(key) ?? 0 : 0;
+    return LANE_PALETTE[i % LANE_PALETTE.length];
   }
   private colourOf(key: string): string {
     const i = this.block ? trackIndex(this.block).order.get(key) ?? 0 : 0;
@@ -413,6 +518,7 @@ export class YaacDebugTimeline extends LitElement {
       this.curCanvas.set(g.id, cur);
       const over = u.over;
       const move = (e: PointerEvent) => {
+        if (this.gesturing || this.touches.size > 1) return;
         const r = over.getBoundingClientRect();
         const tx = u.posToVal(e.clientX - r.left, "x");
         if (e.pointerType === "touch") {
@@ -698,7 +804,7 @@ export class YaacDebugTimeline extends LitElement {
           if (!s.value) continue;
           const note = s.value === "ok" ? null : statusNote(b, s.t0);
           const word = t(STATUS_TEXT[s.value] ?? s.value);
-          box(s.t0, s.t1, STATUS_COLOUR[s.value] ?? muted, note?.reason ? `${word}: ${note.reason}` : word);
+          box(s.t0, s.t1, note?.soft ? "#8a8f98" : STATUS_COLOUR[s.value] ?? muted, note?.reason ? `${word}: ${note.reason}` : word);
         }
       } else if (r.kind === "colour") {
         const tr = this.track(r.key);
@@ -707,10 +813,10 @@ export class YaacDebugTimeline extends LitElement {
       } else if (r.kind === "lane") {
         const tr = this.track(r.key);
         if (tr) {
-          const colour = this.colourOf(r.key);
+          const colour = this.laneColour(r.key);
           for (const s of laneSegments(tr.t, effectiveValues(tr) as (string | number | null)[], v0, v1, gaps)) {
             if (s.value === null || s.value === "") continue;
-            if (typeof s.value === "string") box(s.t0, s.t1, PALETTE[hash(s.value) % PALETTE.length], laneText(tr, s.value));
+            if (typeof s.value === "string") box(s.t0, s.t1, LANE_PALETTE[hash(s.value) % LANE_PALETTE.length], laneText(tr, s.value));
             else if (s.value) box(s.t0, s.t1, colour, tr.type !== "BOOL" && (tr.fmt || tr.vmap || tr.enc === "text") ? laneText(tr, s.value) : undefined);
             else {
               const [x0, x1] = clipX(s.t0, s.t1);
@@ -744,22 +850,43 @@ export class YaacDebugTimeline extends LitElement {
     });
   }
 
+  /** The explanation of a row: the port description and the terms of its label (the tooltip of the row label). */
+  private rowHelp(row: Row): string {
+    return [row.desc, ...glossaryFor(row.label, row.raw)].filter(Boolean).join("\n");
+  }
+
   /** ``keys``: the tracks of the chart (or the one row) under the pointer; the tooltip shows only these. */
-  private showTip(clientX: number, clientY: number, tm: number, keys: string[], row?: Row): void {
+  private showTip(clientX: number, clientY: number, tm: number, keys: string[], row?: Row, labelOnly = false): void {
     const r = this.getBoundingClientRect();
-    const note = row?.kind === "status" && this.block ? statusNote(this.block, tm) : null;
-    const status = note?.state ? { word: t(STATUS_TEXT[note.state] ?? note.state), reason: note.reason, missing: note.missing } : undefined;
-    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm, keys, ...(row && row.kind !== "status" && row.kind !== "events" ? { row: { label: row.label, units: row.units ?? [], raw: row.raw ?? row.key } } : {}), ...(status ? { status } : {}) };
+    const b = this.block;
+    const note = row?.kind === "status" && b ? statusNote(b, tm) : null;
+    const status = note?.state
+      ? { word: t(STATUS_TEXT[note.state] ?? note.state), lines: statusLines(note, String(b?.errors.v[b.errors.v.length - 1] ?? "")), soft: note.soft }
+      : undefined;
+    let span: string | undefined;
+    const tr = row?.kind === "lane" ? this.track(row.key) : undefined;
+    if (tr && !labelOnly && this.payload) {
+      const sp = laneSpan(tr.t, effectiveValues(tr), tm, this.payload.start, this.payload.end, this.gaps());
+      if (sp) span = spanText(sp);
+    }
+    const detail = row && row.kind !== "status" && row.kind !== "events" ? { row: { label: row.label, units: row.units ?? [], raw: row.raw ?? row.key, desc: labelOnly ? this.rowHelp(row) : "" } } : {};
+    this.tipAt = { x: clientX - r.left, y: clientY - r.top, cx: clientX, cy: clientY, t: tm, keys: labelOnly ? [] : keys, ...detail, ...(status ? { status } : {}), ...(span ? { span } : {}), ...(labelOnly ? { desc: "label" } : {}) };
   }
 
   private rowsPointer(e: PointerEvent): void {
+    if (this.gesturing || this.touches.size > 1) return;
     const cv = e.currentTarget as HTMLCanvasElement;
     const r = cv.getBoundingClientRect();
     const [v0, v1] = this.view();
     const pw = Math.max(1, r.width - LEFT - RIGHT);
     const x = e.clientX - r.left;
     const row = this.rowsOf(cv.dataset.tid ?? "")[Math.floor((e.clientY - r.top - 2) / ROW)];
-    cv.title = x < LEFT && row ? [row.raw && row.raw !== row.label ? `${row.label} (${row.raw})` : row.label, ...(row.stands?.length ? [`= ${row.stands.map((m) => m.raw).join(", ")}`] : [])].join("\n") : "";
+    cv.title = x < LEFT && row ? [row.raw && row.raw !== row.label ? `${row.label} (${row.raw})` : row.label, ...(row.stands?.length ? [`= ${row.stands.map((m) => m.raw).join(", ")}`] : []), ...(this.rowHelp(row) ? [this.rowHelp(row)] : [])].join("\n") : "";
+    if (x < LEFT && row && e.pointerType === "touch" && e.type === "pointerdown" && row.kind !== "status" && row.kind !== "events") {
+      // a tap on the label explains the row (there is no hover on touch)
+      this.showTip(e.clientX, e.clientY, v0, [], row, true);
+      return;
+    }
     if (x < LEFT || x > r.width - RIGHT) {
       if (e.pointerType !== "touch") this.tipAt = null;
       return;
@@ -788,7 +915,7 @@ export class YaacDebugTimeline extends LitElement {
     const pos = `left:${a.x + 14}px;top:${Math.max(0, a.y - 10)}px`;
     let prev = "";
     return html`<div class="tip" style=${pos}>
-      <div class="tt">${this.fmtTime(a.t)}</div>
+      ${a.desc === "label" && a.row ? html`<div class="tt">${a.row.label}</div>${a.row.desc ? html`<div class="tr"><span class="k" style="white-space:pre-line">${a.row.desc}</span></div>` : html`<div class="tr"><span class="k">${a.row.raw}</span></div>`}` : html`<div class="tt">${this.fmtTime(a.t)}</div>`}
       ${vals.map((v) => {
         const sep = prev !== "" && prev !== v.group;
         prev = v.group;
@@ -796,8 +923,9 @@ export class YaacDebugTimeline extends LitElement {
         return html`<div class="tr ${sep ? "tg" : ""}"><span class="k">${v.kind === "num" ? html`<span class="sw" style="background:${this.colourOf(v.key)}"></span>` : ""}${row ? row.label : v.label}</span>
           <span class="v">${v.kind === "colour" ? html`<span class="sw" style="background:${v.css ?? "transparent"}"></span>` : ""}${v.text}</span></div>`;
       })}
+      ${a.span ? html`<div class="tr"><span class="k">${a.span}</span></div>` : ""}
       ${a.status ? html`<div class="tr"><span class="k">${t("Status")}</span><span class="v">${a.status.word}</span></div>
-        ${a.status.reason ? html`<div class="tr"><span class="k">${a.status.reason}</span></div>` : a.status.missing.length ? html`<div class="tr"><span class="k">${t("No value: {names}", { names: a.status.missing.join(", ") })}</span></div>` : ""}` : ""}
+        ${a.status.lines.map((l) => html`<div class="tr"><span class="k">${l}</span></div>`)}` : ""}
       ${a.row?.units.length ? html`<div class="tr tg"><span class="k">${t("Applies to {units}", { units: new Intl.ListFormat(lang(), { type: "conjunction" }).format(a.row.units) })}</span></div>` : ""}
       ${events.map((m) => html`<div class="tr ev ${vals.length ? "tg" : ""}"><span style=${m.colour ? `color:${m.colour}` : ""}>${m.glyph}</span> ${m.label}${m.detail ? ` (${m.detail})` : ""}</div>`)}
     </div>`;
@@ -834,7 +962,7 @@ export class YaacDebugTimeline extends LitElement {
       })}
       ${tb.consts.length ? this.renderConsts(tb.consts) : ""}
       ${this.legend()}
-      <div class="hint">${matchMedia("(pointer: coarse)").matches ? t("Drag to zoom · Double-tap: whole range") : t("Drag to zoom · Shift+wheel zoom · Alt+drag pan · Double-click: whole range")}${this.zoom ? html`<button @click=${() => this.resetZoom()}>${t("Whole range")}</button>` : ""}</div>
+      <div class="hint">${matchMedia("(pointer: coarse)").matches ? t("Pinch with two fingers to zoom · Drag sideways to pan · Double-tap: whole range") : t("Drag to zoom · Shift+wheel zoom · Alt+drag pan · Double-click: whole range")}${this.zoom ? html`<button @click=${() => this.resetZoom()}>${t("Whole range")}</button>` : ""}</div>
       ${this.renderTip()}`;
   }
 
@@ -881,6 +1009,7 @@ export class YaacDebugTimeline extends LitElement {
   private rowsUp(e: PointerEvent): void {
     const from = this.dragFrom;
     this.dragFrom = null;
+    if (e.pointerType === "touch") return;
     if (from === null || Math.abs(e.clientX - from) < 6) return;
     const r = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
     const [v0, v1] = this.view();

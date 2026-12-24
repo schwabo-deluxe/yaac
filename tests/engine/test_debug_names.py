@@ -144,3 +144,21 @@ def test_annotation_survives_a_copy_of_the_block() -> None:
     c = copy.deepcopy(b)
     assert c["ports"][0]["lname"] == "Sonnenanteil"
     assert json.loads(json.dumps(c))["ports"][0]["fmt"] == "frac"
+
+
+def test_outputs_that_are_empty_on_purpose_are_marked_optional() -> None:
+    tr = _track({}, "SP_STEP")
+    other = _track({}, "TAU")
+    _annotate_track(tr, "THERMAL_ID", "p", "en", None, [])
+    _annotate_track(other, "THERMAL_ID", "p", "en", None, [])
+    assert tr["optional"] is True
+    assert "optional" not in other
+
+
+def test_ports_carry_their_description_for_the_row_tooltip() -> None:
+    tr = _track({}, "STEP", dir="in")
+    plain = _track({}, "STATUS", "ok")
+    _annotate_track(tr, "THERMAL_ID", "p", "de", None, [])
+    _annotate_track(plain, "THERMAL_ID", "p", "de", None, [])
+    assert tr.get("desc")
+    assert "desc" not in plain

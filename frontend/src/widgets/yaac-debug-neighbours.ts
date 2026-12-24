@@ -29,6 +29,10 @@ export class YaacDebugNeighbours extends LitElement {
     .chip button:first-child { border-radius: 10px 0 0 10px; }
     .chip button.add { padding: 2px 6px; border-radius: 0 10px 10px 0; color: var(--yaac-accent); font-weight: 600; }
     .const { color: var(--yaac-muted); }
+    @media (pointer: coarse) {
+      button { min-height: 36px; min-width: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+      .chip button.add { padding: 2px 10px; }
+    }
   `;
 
   private open(plan: string, block: string): void {

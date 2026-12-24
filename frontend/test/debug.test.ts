@@ -323,13 +323,14 @@ describe("subject picker and export", () => {
     expect(f.open.has("group:entities")).toBe(true);
     expect(f.nodes[1].children.map((c) => c.id)).toEqual(["entity:light.kueche_lampe"]);
     const h = filterPickTree(tree, "heizung");
-    expect(h.nodes.map((n) => n.id)).toEqual(["plan:k", "plan:w"]);
-    const sheet = h.nodes[0].children[0];
+    // the plan with a block titled "Heizung" comes first, the plan that matches only by a sheet name after it
+    expect(h.nodes.map((n) => n.id)).toEqual(["plan:w", "plan:k"]);
+    const sheet = h.nodes[1].children[0];
     expect(sheet.id).toBe("sheet:k/Heizung");
     expect(sheet.children).toHaveLength(2);
     expect(h.open.has("plan:k")).toBe(true);
     expect(h.open.has("sheet:k/Heizung")).toBe(false);
-    expect(h.nodes[1].children.map((c) => c.id)).toEqual(["block:w/y"]);
+    expect(h.nodes[0].children.map((c) => c.id)).toEqual(["block:w/y"]);
   });
   it("matching blocks expand their path and show only the matches (title, type, id, entity)", () => {
     const f = filterPickTree(tree, "lamp");
@@ -550,7 +551,7 @@ describe("trackName / empty series / colour chart", () => {
     expect(isStructural(d("OUT", "hs_color.#len"))).toBe(true);
     setLang("de");
     expect(trackName(d("OUT", "hs_color.0"))).toBe("OUT · Farbton");
-    expect(trackName(d("STATUS", "base.hs.1"))).toBe("STATUS · Basis · Sättigung");
+    expect(trackName(d("STATUS", "base.hs.1"))).toBe("STATUS · Grundzustand · Sättigung");
     expect(trackName(d("STATUS", "claims.#len"))).toBe("STATUS · Anforderungen (Anzahl Werte)");
     expect(trackName(port("p/b#~cmd_bri", { meta: meta("line", "bri", "Set") }))).toBe("Helligkeit gesetzt");
   });

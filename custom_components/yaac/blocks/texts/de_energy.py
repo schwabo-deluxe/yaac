@@ -346,7 +346,7 @@ DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "T_OUT": "Außentemperatur (°C)",
             "SUN": "Einstrahlung (W/m²), optional: unverdrahtet = die Sonnenverstärkung wird nicht angepasst",
             "GAIN": "Interne Wärmegewinne in W (z. B. Leistung eines PCs von einer Steckdose), optional: unverdrahtet = nicht gemessen, es wird kein Gewinnterm angepasst",
-            "STEP": "Sprungtest des Ventils anfordern: steigende Flanke oder wahr beim Start (bleibt über Neustarts, bis ein Test lief; für den nächsten falsch und wieder wahr)",
+            "STEP": "Sprungtest anfordern (öffnet das Ventil für eine feste Zeit, misst wie schnell sich Raum und Boden erwärmen): steigende Flanke oder wahr beim Start (bleibt, bis ein Test lief)",
             "WINDOW": "Erlaubte Zeit für den Sprungtest (Kalender, Wochenprogramm; optional). Ersetzt step_start / step_window_h; fordert selbst keinen Test an (STEP / step_auto). Falsch bricht Wartende ab.",
             "EN": "Freigabe (Vorgabe an): aus pausiert Aufzeichnung und Anpassung und beendet einen laufenden Sprungtest",
             "TAU": "Raum-Zeitkonstante in h (letzte angenommene Anpassung, davor tau_default)",
