@@ -25,6 +25,7 @@ export const dialogStyles = css`
   header .sub input.id:focus { border-color: var(--yaac-accent); background: var(--yaac-surface-2); color: var(--yaac-text); }
   header .sub input.id.bad { border-color: var(--yaac-error); }
   .body { min-height: 0; padding: 14px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  .ro { display: contents; }
   .desc { margin: 0; color: var(--yaac-muted); font-size: 13px; line-height: 1.45; }
   .desc.clamp { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
   h3 { margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
@@ -168,7 +169,7 @@ export const dialogStyles = css`
     .card, :host .card { width: 100%; max-width: none; height: calc(100% - var(--yaac-kb, 0px)); max-height: none;
       border-radius: 0; transform: none !important; box-shadow: none; }
     header { cursor: default; padding: 12px 16px 10px; }
-    .body { padding: 12px 16px; }
+    .body { padding: 12px 16px; flex: 1 1 auto; } /* the footer stays at the bottom edge, also with the short help view */
     .row { grid-template-columns: 1fr; gap: 4px; }
     .row > label { padding-top: 0; }
     /* the sheet reaches under the system navigation bar: keep the buttons above it (like the sheet tabs),

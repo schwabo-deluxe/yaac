@@ -60,6 +60,8 @@ export interface ToolState {
   wires?: number;
   /** BLINDS blocks in the plan (the menu offers the blinds demo when there are some). */
   blinds?: number;
+  /** The edit lock is on (touch devices / small layouts): entries that change the plan are disabled. */
+  locked?: boolean;
   /** English text of the theme button. */
   theme: string;
   /** The shown sheet can be renamed / deleted (set in edit mode only; the menu offers both then). */
@@ -99,6 +101,7 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
   /** Disabled entry with the reason shown on tap. */
   const w = (item: ToolMenuItem, why: string, reasonWhen = !!item.disabled): ToolMenuItem => (reasonWhen ? { ...item, why } : item);
   const offline = (item: ToolMenuItem) => w(item, !s.editor ? WHY_NO_PLAN : WHY_ONLINE);
+  const lock = (item: ToolMenuItem) => (s.locked && !s.online && !item.disabled ? { ...item, disabled: true, why: WHY_LOCKED } : item);
   const whyUndo = s.online && !s.movable ? WHY_ONLINE : "Nothing to undo";
   const whyRedo = s.online && !s.movable ? WHY_ONLINE : "Nothing to redo";
   return [
@@ -106,38 +109,41 @@ export function toolbarMenu(s: ToolState): (ToolMenuItem | null)[] {
     offline({ action: "duplicate", label: "Duplicate", disabled: noEdit || s.typeEdit }),
     w({ action: "export", label: "Export as JSON", disabled: !s.editor || s.typeEdit }, WHY_NO_PLAN),
     w({ action: "import", label: "Import JSON", disabled: s.online }, WHY_ONLINE),
-    offline({ action: "settings", label: s.typeEdit ? "Block type settings" : "Plan settings", disabled: noEdit }),
+    lock(offline({ action: "settings", label: s.typeEdit ? "Block type settings" : "Plan settings", disabled: noEdit })),
     w({ action: "versions", label: "Versions", disabled: !s.saved || s.typeEdit }, "Save the plan first"),
-    offline({ action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true }),
+    null,
     null,
     ...modeMenu(s).map((i) => w(i, WHY_NO_PLAN)),
     { action: "debug", label: "Debug", title: DEBUG_TITLE },
     ...(s.sheet
       ? [
-          { action: "renameSheet" as const, label: "Rename sheet…", disabled: !s.sheet.rename },
-          w({ action: "deleteSheet" as const, label: "Delete sheet…", disabled: !s.sheet.remove, danger: true }, "Only an empty sheet can be deleted"),
+          lock({ action: "renameSheet" as const, label: "Rename sheet…", disabled: !s.sheet.rename }),
+          lock(w({ action: "deleteSheet" as const, label: "Delete sheet…", disabled: !s.sheet.remove, danger: true }, "Only an empty sheet can be deleted")),
           null,
         ]
       : []),
-    w({ action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo }, whyUndo),
-    w({ action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo }, whyRedo),
+    lock(w({ action: "undo", label: "Undo", disabled: (s.online && !s.movable) || !s.canUndo }, whyUndo)),
+    lock(w({ action: "redo", label: "Redo", disabled: (s.online && !s.movable) || !s.canRedo }, whyRedo)),
     w({ action: "properties", label: "Properties…", disabled: s.online || !s.single }, s.online ? WHY_ONLINE : "Select exactly one block first"),
-    offline({ action: "arrange", label: "Arrange", disabled: noEdit }),
-    offline({ action: "untangle", label: "Untangle inputs", disabled: noEdit }),
+    lock(offline({ action: "arrange", label: "Arrange", disabled: noEdit })),
+    lock(offline({ action: "untangle", label: "Untangle inputs", disabled: noEdit })),
     ...(s.blinds ? [w({ action: "blindsDemo" as const, label: "Blinds demo…", disabled: !s.editor || s.typeEdit }, WHY_NO_PLAN)] : []),
     w({ action: "snippet", label: "Save selection as snippet", disabled: s.online || !s.selection }, s.online ? WHY_ONLINE : WHY_SELECT),
-    w({ action: "deleteSelection", label: "Delete selection", disabled: s.online || !(s.selection + (s.wires ?? 0)), danger: true }, s.online ? WHY_ONLINE : "Select a block or wire first"),
+    lock(w({ action: "deleteSelection", label: "Delete selection", disabled: s.online || !(s.selection + (s.wires ?? 0)), danger: true }, s.online ? WHY_ONLINE : "Select a block or wire first")),
     null,
     { action: "theme", label: s.theme },
+    null,
+    offline({ action: "delete", label: s.typeEdit ? "Delete block type" : "Delete plan", disabled: noEdit, danger: true }),
   ];
 }
 
 export const WHY_ONLINE = "Not in online mode: switch to Edit first";
 export const WHY_NO_PLAN = "Open a plan first";
 export const WHY_SELECT = "Select a block first";
+export const WHY_LOCKED = "Plan is locked: tap the lock to edit";
 
 /** Reasons shown for disabled entries (for the translation test). */
-export const TOOL_MENU_REASONS = [WHY_ONLINE, WHY_NO_PLAN, WHY_SELECT, "Save the plan first", "Nothing to undo", "Nothing to redo", "Select exactly one block first", "Select a block or wire first"];
+export const TOOL_MENU_REASONS = [WHY_ONLINE, WHY_LOCKED, WHY_NO_PLAN, WHY_SELECT, "Save the plan first", "Nothing to undo", "Nothing to redo", "Select exactly one block first", "Select a block or wire first"];
 
 /** Every label of the overflow menu (for the translation test). */
 export const TOOL_MENU_LABELS = [

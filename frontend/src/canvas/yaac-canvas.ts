@@ -15,7 +15,8 @@ import type { Editor } from "../model/editor";
 import { blockSize, FRAME, glyphCenter, GRID, inputsOf, ports, roundedPath, wirePoints } from "../model/geometry";
 import { WireGeo } from "../model/wire-geo";
 import { GLYPH_H, GLYPH_W } from "../model/glyphs";
-import { quickMatches } from "../model/quick-add";
+import { quickAddSpot, quickMatches } from "../model/quick-add";
+import { blockLiveInfo, type BlockLiveInfo } from "../model/block-live";
 import { WheelRouter } from "../model/wheel";
 import { blindWhys, BLINDS, whyLine } from "../model/blinds";
 import { formatFull, isClipped } from "../model/valueview";
@@ -27,7 +28,7 @@ import { badge, isInstance } from "../model/block-types";
 import { entryOf } from "../model/code-block";
 import { isSimInput } from "../model/sim";
 import { fitMinScale } from "../model/mobile";
-import { canvasMenu, DoubleTap, LONG_PRESS_MS, moved, SNAP_MOUSE_PX, SNAP_TOUCH_PX, TouchTracker, type CanvasAction, type CanvasMenuItem, type Pt } from "../model/touch";
+import { canvasMenu, DoubleTap, LONG_PRESS_MS, moved, nearestPin, PIN_CORE_PX, PIN_HIT_BLOCK_PX, PIN_HIT_PX, SNAP_MOUSE_PX, SNAP_TOUCH_PX, TouchTracker, type CanvasAction, type CanvasMenuItem, type Pin, type Pt } from "../model/touch";
 import { portType } from "../model/wiring";
 
 /** Taps this soon after the next-block search opened are ignored. */
@@ -42,6 +43,8 @@ interface Press {
   path: EventTarget[];
   moved: boolean;
   timer: number;
+  /** Touch press near (not on) a port or constant chip: the gesture runs as the plain one (pan, block drag); a tap without moving goes to ``target`` instead. */
+  soft?: { target: Target; event: PointerEvent };
 }
 
 const coarse = () => !!window.matchMedia?.("(pointer: coarse)").matches;
@@ -104,7 +107,7 @@ export class YaacCanvas extends LitElement {
   /** Long-press menu (touch has no right click and no keyboard). */
   @state() private menu: { x: number; y: number; target: Target; items: CanvasMenuItem[]; ready: number } | null = null;
   /** Tooltip shown on a tap (touch has no hover). */
-  @state() private tip: { x: number; y: number; text: string; actions?: { label: string; run: () => void }[] } | null = null;
+  @state() private tip: { x: number; y: number; text: string; block?: string; actions?: { label: string; run: () => void }[] } | null = null;
   private tipTimer = 0;
   /** "Select area" from the menu: the next one-finger drag on the canvas draws a marquee instead of panning. */
   @state() private marqueeNext = false;
@@ -370,6 +373,13 @@ export class YaacCanvas extends LitElement {
       font: 12.5px/1.4 var(--yaac-font, system-ui, sans-serif); color: var(--yaac-text); background: var(--yaac-surface);
       box-shadow: 0 8px 24px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); pointer-events: none; }
     .tip.acts { pointer-events: auto; }
+    .tip-live { white-space: normal; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--yaac-border); }
+    .tip-live h4 { margin: 4px 0 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--yaac-muted); }
+    .tip-live .kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; font-variant-numeric: tabular-nums; }
+    .tip-live .kv span:nth-child(odd) { color: var(--yaac-muted); overflow: hidden; text-overflow: ellipsis; }
+    .tip-live .kv span:nth-child(even) { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+    .tip-live .why { margin-top: 6px; font-weight: 600; overflow-wrap: anywhere; }
+    .tip-live .why.err { color: var(--yaac-error); }
     .tip-acts { display: flex; gap: 8px; margin-top: 8px; }
     .tip-acts button { all: unset; box-sizing: border-box; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600;
       background: var(--yaac-accent); color: #fff; }
@@ -487,6 +497,8 @@ export class YaacCanvas extends LitElement {
     const touch = e.pointerType === "touch";
     this.menu = null;
     this.tip = null;
+    // a touch pointerdown is default-prevented (no focus change, no blur): a tap outside closes the next-block search itself
+    if (this.editor.quickAdd) this.editor.closeQuickAdd();
     if (touch) {
       e.preventDefault();
       if (this.touch.down(e.pointerId, this.local(e))) {
@@ -510,6 +522,15 @@ export class YaacCanvas extends LitElement {
     this.pointerId = e.pointerId;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     let target = this.targetOf(e);
+    let soft: Target | null = null;
+    if (touch && e.button === 0 && !this.readonly && !this.locked) {
+      const r = this.refineTouch(e, target);
+      if (r.soft) {
+        soft = r.pin;
+        // aimed only near a pin: the press pans (or moves the block) until it turns out to be a tap
+        if (target.kind === "port" || target.kind === "const") target = { kind: "canvas" };
+      } else target = r.pin ?? target;
+    }
     if (e.button === 0 && target.kind === "block" && e.composedPath().some((el) => el instanceof SVGGElement && !!el.dataset.central)) {
       // the central symbol of a linked block: jump to the central block
       this.pointerId = null;
@@ -519,9 +540,49 @@ export class YaacCanvas extends LitElement {
     this.editor.tapWiring = touch;
     this.editor.snapPx = touch ? SNAP_TOUCH_PX : SNAP_MOUSE_PX;
     const at = this.local(e);
-    this.startPress(e, target, at, touch);
+    this.startPress(e, soft ?? target, at, touch);
+    if (soft && this.press) this.press.soft = { target: soft, event: e };
+    this.beginPress(e, target, touch, at, !!soft);
+  };
+
+  /**
+   * Touch: the port or constant chip nearest to the finger within 18 px (36 px across) wins over what lies directly
+   * under it. A press right on the pin (``soft`` false) starts the pin gesture; one only near it is ``soft``: it
+   * pans or drags as before, and only a tap without moving goes to the pin, so panning never starts a wire.
+   */
+  private refineTouch(e: PointerEvent, direct: Target): { pin: Target | null; soft: boolean } {
+    const kind = direct.kind;
+    if (kind !== "canvas" && kind !== "block" && kind !== "wire" && kind !== "port" && kind !== "const") return { pin: null, soft: false };
+    const p = this.local(e);
+    const r = this.getBoundingClientRect();
+    const pins: (Pin & { target: Target })[] = [];
+    const add = (el: Element, target: Target, rect: boolean) => {
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 && b.height === 0) return;
+      pins.push(rect ? { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height, target } : { x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height / 2, w: 0, h: 0, target });
+    };
+    for (const hit of Array.from(this.renderRoot.querySelectorAll<SVGElement>("g.port > circle.hit"))) {
+      const g = hit.parentElement as unknown as SVGGElement;
+      const owner = g.closest<SVGGElement>("g[data-id]");
+      if (!owner?.dataset.id || !g.dataset.port) continue;
+      add(hit, { kind: "port", id: owner.dataset.id, port: g.dataset.port, dir: g.dataset.dir === "out" ? "out" : "in" }, false);
+    }
+    for (const rect of Array.from(this.renderRoot.querySelectorAll<SVGElement>("g.const > rect"))) {
+      const g = rect.parentElement as unknown as SVGGElement;
+      const owner = g.closest<SVGGElement>("g[data-id]");
+      if (!owner?.dataset.id || !g.dataset.const) continue;
+      add(rect, { kind: "const", id: owner.dataset.id, port: g.dataset.const }, true);
+    }
+    const near = nearestPin(p, pins, kind === "block" || kind === "wire" ? PIN_HIT_BLOCK_PX : PIN_HIT_PX);
+    if (!near) return { pin: null, soft: false };
+    const onPin = (kind === "port" || kind === "const") && near.dist <= PIN_CORE_PX;
+    return { pin: near.pin.target, soft: !onPin };
+  }
+
+  private beginPress(e: PointerEvent, target: Target, touch: boolean, at: Pt, quiet = false): void {
+    if (!this.editor) return;
     // double tap on the empty canvas zooms in (touch has no wheel)
-    if (touch && target.kind === "canvas" && !this.marqueeNext && this.dblTap.hit("canvas", at, performance.now())) {
+    if (touch && !quiet && target.kind === "canvas" && !this.marqueeNext && this.dblTap.hit("canvas", at, performance.now())) {
       this.pointerId = null;
       this.endPress();
       this.editor.zoomBy(2, at);
@@ -644,7 +705,7 @@ export class YaacCanvas extends LitElement {
     if (target.kind === "canvas") this.marqueeNext = false;
     this.classList.toggle("panning", pan);
     this.editor.pointerDown(target, this.local(e), { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pan });
-  };
+  }
 
   private onPointerMove = (e: PointerEvent) => {
     const p = this.local(e);
@@ -694,6 +755,14 @@ export class YaacCanvas extends LitElement {
     }
     if (this.menu && this.menu.ready === Infinity) this.menu.ready = performance.now() + 350;
     if (e.pointerId !== this.pointerId) return;
+    const soft = this.press?.soft;
+    if (soft && this.press && !this.press.moved && e.type === "pointerup") {
+      // a tap near a port or constant chip: it goes to the pin (the pan or block gesture it started as is dropped)
+      this.press.soft = undefined;
+      this.editor?.cancelGesture();
+      this.classList.remove("panning");
+      this.beginPress(soft.event, soft.target, true, this.local(soft.event), true);
+    }
     this.pointerId = null;
     const pr = this.press;
     this.endPress();
@@ -797,8 +866,13 @@ export class YaacCanvas extends LitElement {
       if (data) ed.paste(data);
     } else if (a === "delete") {
       own();
+      const [blocks, wires] = [ed.selection.size, ed.wireSelection.size];
       ed.deleteSelection();
-    } else if (a === "deleteWire" && tg.kind === "wire") ed.deleteWire(tg.key);
+      this.deletedToast(blocks, wires);
+    } else if (a === "deleteWire" && tg.kind === "wire") {
+      ed.deleteWire(tg.key);
+      this.deletedToast(0, 1);
+    }
     else if (a === "toJump" && tg.kind === "wire") ed.wireToJump(tg.key);
     else if (a === "toWire" && tg.kind === "block") {
       const err = ed.jumpToWire(tg.id);
@@ -846,25 +920,34 @@ export class YaacCanvas extends LitElement {
     }
     if (!text) return;
     const actions: { label: string; run: () => void }[] = [];
+    // run view: what the block gets and gives right now, and why (a block in the editor has no values)
+    const info = this.live && tg.kind === "block" && this.editor ? blockLiveInfo(this.editor.model, tg.id, this.live) ?? undefined : undefined;
     // touch has no double-click: the tooltip carries the buttons (edit a block, delete a wire)
-    if (tg.kind === "block" && !this.sim && !this.readonly) actions.push({ label: t("Edit"), run: () => this.requestEdit(tg.id) });
+    if (tg.kind === "block" && !this.sim && !this.readonly) actions.push({ label: this.locked && !this.live ? t("Details") : t("Edit"), run: () => this.requestEdit(tg.id) });
+    if (info && tg.kind === "block" && !this.sim && !this.readonly) {
+      const id = tg.id;
+      actions.push({ label: t("Debug"), run: () => this.dispatchEvent(new CustomEvent("yaac-debug-block", { detail: { id }, bubbles: true, composed: true })) });
+    }
     if (tg.kind === "wire" && editable && this.editor && !this.selectionBar) {
       const key = tg.key;
-      actions.push({ label: t("Delete wire"), run: () => this.editor?.deleteWire(key) });
+      actions.push({ label: t("Delete wire"), run: () => (this.editor?.deleteWire(key), this.deletedToast(0, 1)) });
     }
     const x = Math.max(8, Math.min(pr.start.x - 40, this.clientWidth - Math.min(320, this.clientWidth - 24) - 12));
     // below the finger, past the block that was tapped (it stays visible)
-    const y = pr.start.y > this.clientHeight / 2 ? Math.max(8, pr.start.y - (actions.length ? 150 : 90)) : pr.start.y + (tg.kind === "block" ? 56 : 24);
-    this.tip = { x, y, text, actions: actions.length ? actions : undefined };
+    const rows = info ? info.inputs.length + info.outputs.length : 0;
+    const est = (actions.length ? 150 : 90) + (info ? 30 + rows * 18 + (info.why ? 40 : 0) : 0);
+    const y = pr.start.y > this.clientHeight / 2 ? Math.max(8, pr.start.y - est) : pr.start.y + (tg.kind === "block" ? 56 : 24);
+    this.tip = { x, y, text, block: info && tg.kind === "block" ? tg.id : undefined, actions: actions.length ? actions : undefined };
     // keep the card inside the view: measure it once it is rendered
     void this.updateComplete.then(() => {
       const el = this.renderRoot.querySelector<HTMLElement>(".tip");
       if (!el || !this.tip) return;
       const over = el.offsetLeft + el.offsetWidth - (this.clientWidth - 8);
-      if (over > 0 && this.tip) this.tip = { ...this.tip, x: Math.max(8, this.tip.x - over) };
+      const below = el.offsetTop + el.offsetHeight - (this.clientHeight - 8);
+      if (this.tip && (over > 0 || below > 0)) this.tip = { ...this.tip, x: over > 0 ? Math.max(8, this.tip.x - over) : this.tip.x, y: below > 0 ? Math.max(8, this.tip.y - below) : this.tip.y };
     });
     clearTimeout(this.tipTimer);
-    this.tipTimer = window.setTimeout(() => (this.tip = null), actions.length ? 7000 : 4000);
+    this.tipTimer = window.setTimeout(() => (this.tip = null), info ? 15000 : actions.length ? 7000 : 4000);
   }
 
   /** Insert a block in the middle of the view (library tap on a touch device). */
@@ -893,6 +976,11 @@ export class YaacCanvas extends LitElement {
   };
 
   private onDrop = (e: DragEvent) => {
+    if (this.locked && !this.live) {
+      e.preventDefault();
+      this.dispatchEvent(new CustomEvent("yaac-locked-edit", { bubbles: true, composed: true }));
+      return;
+    }
     const snip = e.dataTransfer?.getData(SNIPPET_MIME);
     if (snip && this.editor && !this.live) {
       e.preventDefault();
@@ -923,6 +1011,15 @@ export class YaacCanvas extends LitElement {
     if (this.live && this.movable && this.onlineKey(e, mod, k)) return;
     if (this.live && e.key !== " " && k !== "f" && e.key !== "Escape") return;
     if (this.live && e.key === "Escape") this.forceEdit = null;
+    // locked: no key changes the plan (select, copy, fit and Enter -> read-only dialog still work)
+    if (this.locked && !this.live && !this.readonly) {
+      const change = e.key === "Delete" || e.key === "Backspace" || e.key.startsWith("Arrow") || (mod ? "zyxv".includes(k) && k.length === 1 : (k === "a" || k === "u") || (e.key === "Enter" && e.shiftKey));
+      if (change) {
+        e.preventDefault();
+        this.dispatchEvent(new CustomEvent("yaac-locked-edit", { bubbles: true, composed: true }));
+        return;
+      }
+    }
     if (e.key === " ") {
       this.spaceDown = true;
       this.classList.add("space");
@@ -1189,7 +1286,8 @@ export class YaacCanvas extends LitElement {
       this.qaAt = performance.now();
       this.qaText = "";
       this.qaIndex = 0;
-      void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>(".quick-add input")?.focus());
+      // offered after adding on a phone: no keyboard popping up over the new block (a tap into the field starts the search)
+      if (!(q.auto && this.phoneSized())) void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>(".quick-add input")?.focus());
     }
     const list = quickMatches([...ed.model.catalog.values()], type, this.qaText);
     const sel = Math.min(this.qaIndex, list.length - 1);
@@ -1207,9 +1305,26 @@ export class YaacCanvas extends LitElement {
     const s = ed.viewport.toScreen(p);
     // keep the popup (240 px wide, up to ~260 px high) inside the canvas
     const width = Math.min(window.matchMedia?.("(pointer: coarse)").matches ? 280 : 240, this.clientWidth - 8);
-    const left = Math.max(4, Math.min(s.x + 12, this.clientWidth - width - 4));
-    const top = Math.max(4, Math.min(s.y + 10, this.clientHeight - 270));
-    return html`<div class="quick-add" style="left:${left}px;top:${top}px;width:${width}px" @pointerdown=${(e: Event) => e.stopPropagation()}>
+    let left = Math.max(4, Math.min(s.x + 12, this.clientWidth - width - 4));
+    let top = Math.max(4, Math.min(s.y + 10, this.clientHeight - 270));
+    let maxH = 0;
+    if (this.phoneSized()) {
+      // a phone: beside the new block, never over it; where that is impossible the automatic offer stays closed
+      const bs = blockSize(entry, b.params);
+      const o = ed.viewport.toScreen({ x: b.x, y: b.y });
+      const k = ed.viewport.scale;
+      const h = Math.min(44 + Math.max(1, list.length) * 38 + 12, this.clientHeight - 8);
+      const spot = quickAddSpot({ x: o.x, y: o.y, w: bs.w * k, h: bs.h * k }, { w: this.clientWidth, h: this.clientHeight }, { w: width, h, minH: Math.min(h, 44 + 3 * 38 + 12) }, 8, 56);
+      if (spot) {
+        left = spot.left;
+        top = spot.top;
+        maxH = spot.h;
+      } else if (q.auto) {
+        void this.updateComplete.then(() => ed.closeQuickAdd());
+        return "";
+      }
+    }
+    return html`<div class="quick-add" style="left:${left}px;top:${top}px;width:${width}px${maxH ? `;max-height:${maxH}px;overflow:auto` : ""}" @pointerdown=${(e: Event) => e.stopPropagation()}>
       <div class="qa-head"><input autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other"
         placeholder=${t("Next block…")} .value=${this.qaText}
         @input=${(e: Event) => {
@@ -1234,6 +1349,28 @@ export class YaacCanvas extends LitElement {
             ? t("No block matches “{text}” here", { text: this.qaText.trim() })
             : t("No block fits this output")}</div>`}
     </div>`;
+  }
+
+  /** Run view card of a block: values as they are now (re-rendered with every live message). */
+  private renderLiveInfo(block?: string) {
+    const i: BlockLiveInfo | null = block && this.live && this.editor ? blockLiveInfo(this.editor.model, block, this.live) : null;
+    if (!i) return nothing;
+    const rows = (list: BlockLiveInfo["inputs"]) => html`<div class="kv">${list.map((r) => html`<span title=${r.port}>${r.label}</span><span>${r.text}</span>`)}</div>`;
+    return html`<div class="tip-live">
+      ${i.inputs.length ? html`<h4>${t("Inputs")}</h4>${rows(i.inputs)}` : nothing}
+      ${i.outputs.length ? html`<h4>${t("Outputs")}</h4>${rows(i.outputs)}` : nothing}
+      ${i.why ? html`<div class="why ${i.error ? "err" : ""}"><span>${t("Reason")}: </span>${i.why}</div>` : nothing}
+    </div>`;
+  }
+
+  /** Touch: tell the panel what was deleted (it shows the Undo toast). */
+  private deletedToast(blocks: number, wires: number): void {
+    if (coarse() && (blocks || wires)) this.dispatchEvent(new CustomEvent("yaac-deleted", { detail: { blocks, wires }, bubbles: true, composed: true }));
+  }
+
+  /** A phone (narrow canvas or touch screen): popups keep clear of the block they belong to. */
+  private phoneSized(): boolean {
+    return coarse() || this.clientWidth <= 600;
   }
 
   /** Open the full-value viewer of a DATA/TEXT port; ``edit`` = multi-line force editor (needs the force popup). */
@@ -1624,7 +1761,7 @@ ${t("Click: select · drag: branch · Alt+drag: move junction")}</title>
       ${this.live ? this.renderViewer() : ""}
       ${this.renderMenu()}
       ${this.tip
-        ? html`<div class="tip ${this.tip.actions ? "acts" : ""}" style="left:${this.tip.x}px;top:${this.tip.y}px" @pointerdown=${(e: Event) => e.stopPropagation()}>${this.tip.text}${this.tip.actions
+        ? html`<div class="tip ${this.tip.actions ? "acts" : ""}" style="left:${this.tip.x}px;top:${this.tip.y}px" @pointerdown=${(e: Event) => e.stopPropagation()}>${this.renderLiveInfo(this.tip.block)}${this.tip.text}${this.tip.actions
             ? html`<div class="tip-acts">${this.tip.actions.map((a) => html`<button @click=${() => {
                 this.tip = null;
                 a.run();

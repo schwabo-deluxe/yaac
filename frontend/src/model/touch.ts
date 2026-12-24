@@ -16,6 +16,38 @@ export const DOUBLE_TAP_PX = 30;
 export const SNAP_TOUCH_PX = 26;
 export const SNAP_MOUSE_PX = 14;
 
+/** Smallest hit area of a port or constant chip on a touch screen: 36 px across (radius in screen px). */
+export const PIN_HIT_PX = 18;
+/** A press on a block body picks a port only this close (the body itself must stay easy to hit). */
+export const PIN_HIT_BLOCK_PX = 11;
+/** A press within this distance of a port dot counts as aimed at it (farther out is the "soft" fringe: a drag there pans). */
+export const PIN_CORE_PX = 14;
+
+/** A port dot or constant chip on screen: a point (``w`` = ``h`` = 0) or a rectangle. */
+export interface Pin {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Distance from ``p`` to the pin (0 inside a chip). */
+export function pinDistance(p: Pt, pin: Pin): number {
+  const dx = Math.max(pin.x - p.x, 0, p.x - (pin.x + pin.w));
+  const dy = Math.max(pin.y - p.y, 0, p.y - (pin.y + pin.h));
+  return Math.hypot(dx, dy);
+}
+
+/** The pin nearest to ``p`` within ``radius`` (screen px), or null: the nearest wins when several lie close together. */
+export function nearestPin<T extends Pin>(p: Pt, pins: readonly T[], radius = PIN_HIT_PX): { pin: T; dist: number } | null {
+  let best: { pin: T; dist: number } | null = null;
+  for (const pin of pins) {
+    const dist = pinDistance(p, pin);
+    if (dist <= radius && (!best || dist < best.dist)) best = { pin, dist };
+  }
+  return best;
+}
+
 export function moved(a: Pt, b: Pt, slop = TAP_SLOP): boolean {
   return Math.hypot(b.x - a.x, b.y - a.y) > slop;
 }

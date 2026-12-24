@@ -170,7 +170,7 @@ export class Editor {
   /** Last rejected connection reason, shown by the panel. */
   hint = "";
   /** Output clicked without dragging: the canvas shows the quick-add search there. */
-  quickAdd: { id: string; port: string } | null = null;
+  quickAdd: { id: string; port: string; /** offered after adding a block (not asked for by a tap on the port) */ auto?: boolean } | null = null;
   /**
    * Wiring by taps (touch): the port tapped first. A tap on a port of the other direction connects
    * the two, a second tap on the same output opens the quick-add search, a tap elsewhere cancels.
@@ -1414,7 +1414,7 @@ export class Editor {
 
   /** Open the quick-add search at the first output of a block (Shift+Enter). */
   openQuickAdd(id: string): void {
-    this.offerNext(id);
+    this.offerNext(id, false);
     this.emit();
   }
 
@@ -1482,10 +1482,10 @@ export class Editor {
   }
 
   /** After inserting a block: the quick-add search at its first output (none for blocks without outputs). */
-  private offerNext(id: string): void {
+  private offerNext(id: string, auto = true): void {
     const b = this.model.block(id);
     const out = b && Object.keys(entryOf(this.model.catalog, b)?.outputs ?? {})[0];
-    this.quickAdd = out ? { id, port: out } : null;
+    this.quickAdd = out ? { id, port: out, auto } : null;
   }
 
   deleteSelection(): void {

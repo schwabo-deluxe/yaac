@@ -3,6 +3,7 @@
 import { defineOnce } from "../define";
 import { serverText, t } from "../i18n";
 import { html, nothing } from "lit";
+import { typeName } from "../model/type-label";
 import { property, state } from "lit/decorators.js";
 import { attributeNames, entityRole, forecastWarning, type HassStates } from "../model/entities";
 import { parseDuration } from "../model/duration";
@@ -178,6 +179,8 @@ export class YaacBlockDialog extends YaacDialogBase {
   @property({ attribute: false }) scenePreview?: (plan: string, block: string, level: PreviewLevel | null) => Promise<void>;
   @property({ attribute: false }) regGet?: (entity: string) => Promise<unknown>;
   @property({ type: Boolean }) liveMode = false;
+  /** The plan is locked: values are shown but nothing can be changed; "Unlock" asks the panel to lift the lock. */
+  @property({ type: Boolean }) readOnly = false;
   @property({ type: Boolean }) openScenes = false;
   @state() private sceneWin = false;
   /** BLINDS editor: why Apply is blocked (an own-settings JSON that does not parse). */
@@ -429,6 +432,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private apply(confirmed = false): void {
+    if (this.readOnly) return;
     if (this.entry.type === "DATE_PLAN" && this.renderRoot.querySelector<YaacDatePlanEditor>("yaac-date-plan-editor")?.flush() === false) return;
     const res = this.parsed();
     if (res.some(({ r }) => !r.ok) || this.idProblem() || this.codeProblems()) return;
@@ -474,7 +478,7 @@ export class YaacBlockDialog extends YaacDialogBase {
   }
 
   private renderId() {
-    if (!this.idError) return html`${this.block.id}`;
+    if (!this.idError || this.readOnly) return html`${this.block.id}`;
     const err = this.idProblem();
     return html`<input type="text" class="id ${err ? "bad" : ""}" .value=${this.blockId} size=${Math.max(4, this.blockId.length)}
       spellcheck="false" title=${err ?? t("Block id (click to rename)")} aria-label=${t("Block id (click to rename)")}
@@ -659,7 +663,7 @@ export class YaacBlockDialog extends YaacDialogBase {
               ? html`${field(port, "name", t("Name (empty = plan, block, output)"))}
                   ${type === "BOOL" ? nothing : field(port, "unit", t("Unit, e.g. °C"))}
                   <div class="help">${type === "BOOL" ? "binary_sensor" : "sensor"}, ${t("entity ID follows the name")}</div>`
-              : html`<div class="help">${type}</div>`}
+              : html`<div class="help" title=${type}>${typeName(type)}</div>`}
           </div>
         </div>`;
       })}`;
@@ -1188,6 +1192,8 @@ export class YaacBlockDialog extends YaacDialogBase {
             aria-pressed=${this.help ? "true" : "false"} @click=${() => (this.help = !this.help)}>${hasDoc(e.type) ? "ⓘ" : "?"}</button>
           ${this.ghostButton()}</header>
         ${this.help ? this.renderHelp() : html`<div class="body">
+          ${this.readOnly ? html`<p class="warn ro-note" role="status">${t("The plan is locked: values are shown, nothing can be changed.")}</p>` : nothing}
+          <div class="ro" ?inert=${this.readOnly}>
           ${e.desc
             ? (e.type === FACADE || e.type === CFG) && !this.descOpen
               ? html`<p class="desc clamp" title=${t("Show the whole description")} @click=${() => (this.descOpen = true)}>${e.desc}</p>`
@@ -1220,8 +1226,14 @@ export class YaacBlockDialog extends YaacDialogBase {
           <textarea rows=${e.type === "NOTE" ? 6 : 2}
             placeholder=${e.type === "NOTE" ? t("Text of the note") : e.type === "FRAME" ? t("e.g. Outdoor temperature") : t("Shown below the block")} .value=${this.comment}
             @input=${(ev: Event) => (this.comment = (ev.target as HTMLTextAreaElement).value)}></textarea>
+          </div>
         </div>`}
-        <footer>
+        ${this.readOnly
+          ? html`<footer>
+              <button type="button" @click=${() => this.close()}>${t("Close")}</button>
+              <button type="button" class="primary" @click=${() => this.dispatchEvent(new CustomEvent("unlock"))}>${t("Unlock")}</button>
+            </footer>`
+          : html`<footer>
           <span style="margin-right:auto;display:flex;gap:6px" data-tick=${this.tick}>
             <button type="button" title=${t("Undo (Ctrl+Z)")} aria-label=${t("Undo (Ctrl+Z)")} ?disabled=${!canUndo(this.tracker.history)} @click=${() => this.doHistory("undo")}>↶</button>
             <button type="button" title=${t("Redo (Ctrl+Y)")} aria-label=${t("Redo (Ctrl+Y)")} ?disabled=${!canRedo(this.tracker.history)} @click=${() => this.doHistory("redo")}>↷</button>
@@ -1235,7 +1247,7 @@ export class YaacBlockDialog extends YaacDialogBase {
           <button @click=${() => this.close()}>${t("Cancel")}</button>
           ${e.type === BLINDS && this.blindsReason ? html`<span class="why" role="alert">${this.blindsReason}</span>` : nothing}
           <button class="primary" ?disabled=${invalid} title=${this.blindsReason} @click=${() => this.apply()}>${t("Apply")}</button>
-        </footer>
+        </footer>`}
         ${this.confirmLimits ? this.renderLimitConfirm() : nothing}
       </div>
       ${this.sceneWin ? this.renderSceneWindow() : nothing}`;
@@ -1258,7 +1270,7 @@ export class YaacBlockDialog extends YaacDialogBase {
     if (!p) return html`<div class="bh-txt ${side}"></div>`;
     const live = side === "in" ? this.liveInputs[p.name] : undefined;
     return html`<div class="bh-txt ${side}">
-      <div class="bh-name"><span class="bh-dir">${side === "in" ? t("Input") : t("Output")}</span><b>${p.label}</b> <span class="bh-type t-${p.type} ${p.bundle ? "bundle" : ""}">${p.bundle ? t("DATA bundle") : p.type}</span>
+      <div class="bh-name"><span class="bh-dir">${side === "in" ? t("Input") : t("Output")}</span><b>${p.label}</b> <span class="bh-type t-${p.type} ${p.bundle ? "bundle" : ""}" title=${p.type}>${typeName(p.type, p.bundle)}</span>
         ${p.wired ? html`<span class="bh-val">${t("wired")}${typeof live === "number" ? ` · ${formatValue(live)}` : ""}</span>`
           : side === "in" ? html`<span class="bh-val ${p.changed ? "set" : ""}">= ${p.value || "—"}</span>` : nothing}</div>
       ${p.desc ? html`<div class="help">${p.desc}</div>` : nothing}</div>`;

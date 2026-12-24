@@ -60,7 +60,7 @@ describe("quick add", () => {
     expect(b.x % RASTER).toBe(0);
     expect(b.x).toBeGreaterThan(out(ed, "a").x + 40);
     expect(ed.selection.list()).toEqual([id]);
-    expect(ed.quickAdd).toEqual({ id, port: "Q" }); // the search moves on to the new block
+    expect(ed.quickAdd).toEqual({ id, port: "Q", auto: true }); // the search moves on to the new block
     ed.undo();
     expect(ed.model.block(id)).toBeUndefined();
     expect(ed.model.plan.wires).toEqual([]);
@@ -78,7 +78,7 @@ describe("quick add", () => {
   it("a block dropped from the library offers the search at its first output, not without outputs", () => {
     const ed = new Editor(plan(), cat);
     const id = ed.addBlock("GT", { x: 400, y: 400 });
-    expect(ed.quickAdd).toEqual({ id, port: "OUT" });
+    expect(ed.quickAdd).toEqual({ id, port: "OUT", auto: true });
     ed.closeQuickAdd();
     ed.addBlock("OUT_BOOL", { x: 400, y: 600 });
     expect(ed.quickAdd).toBeNull();
@@ -87,6 +87,6 @@ describe("quick add", () => {
   it("Shift+Enter opens the search at the first output of the selected block", () => {
     const ed = new Editor(plan(), cat);
     ed.openQuickAdd("busy");
-    expect(ed.quickAdd).toEqual({ id: "busy", port: "OUT" });
+    expect(ed.quickAdd).toEqual({ id: "busy", port: "OUT", auto: false });
   });
 });

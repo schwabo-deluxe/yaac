@@ -265,7 +265,9 @@ export class History {
   constructor(
     readonly model: PlanModel,
     readonly limit = 200,
-  ) {}
+  ) {
+    this.savedHash = planHash(model.plan);
+  }
 
   /** Keep the undo steps in ``store`` and restore the ones that lead to the current plan. */
   persist(store: UndoStore): void {
@@ -294,6 +296,7 @@ export class History {
     this.done.push(cmd);
     if (this.done.length > this.limit) this.done.shift();
     this.undone = [];
+    this.stamp++;
     this.flush();
     this.model.changed();
   }
@@ -303,6 +306,7 @@ export class History {
     if (!cmd) return false;
     cmd.undo(this.model);
     this.undone.push(cmd);
+    this.stamp++;
     this.flush();
     this.model.changed();
     return true;
@@ -313,6 +317,7 @@ export class History {
     if (!cmd) return false;
     cmd.do(this.model);
     this.done.push(cmd);
+    this.stamp++;
     this.flush();
     this.model.changed();
     return true;
@@ -349,16 +354,33 @@ export class History {
     return this.undone.at(-1) instanceof MoveBlocks;
   }
 
-  /** True when there are changes since the last ``markSaved``. */
+  /**
+   * True when there are changes since the last ``markSaved``. Changes that cancel out (add + delete, a value
+   * set back) leave the plan as saved: when the undo position differs, the content is compared (hash, cached
+   * per step).
+   */
   get dirty(): boolean {
-    return this.done.at(-1) !== this.savedAt;
+    if (this.done.at(-1) === this.savedAt) return false;
+    if (this.savedHash === undefined) return true;
+    if (this.hashAt !== this.stamp) {
+      this.hashAt = this.stamp;
+      this.hashDirty = planHash(this.model.plan) !== this.savedHash;
+    }
+    return this.hashDirty;
   }
 
   private savedAt: Command | undefined;
+  private savedHash: string | undefined;
+  /** Counts every step done, undone or redone (cache key of ``dirty``). */
+  private stamp = 0;
+  private hashAt = -1;
+  private hashDirty = false;
 
   markSaved(): void {
     this.savedAt = this.done.at(-1);
     this.savedRev = this.model.plan.rev;
+    this.savedHash = planHash(this.model.plan);
+    this.hashAt = -1;
     this.flush();
   }
 }

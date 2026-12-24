@@ -62,7 +62,9 @@ import { deleteConfirm, restoreConfirm, sheetLabel, lockLabel, ledLegend, type C
 import { changeSentence, planChanges, unknownTime, type DeletedPlan, type PlanChanges, type Revision } from "./model/history";
 import type { CodePolicyInfo } from "./api/api";
 import { version } from "../../custom_components/yaac/manifest.json";
-import { selectionBarActions, SELECTION_BAR_LABELS, type SelectionAction } from "./model/selection-bar";
+import { deletedText, selectionBarActions, SELECTION_BAR_LABELS, type SelectionAction } from "./model/selection-bar";
+import { planMark } from "./model/plan-mark";
+import type { YaacDebugView } from "./widgets/yaac-debug-view";
 import { defaultLocked, keyboardInset, modeMenu, onlineClick, onlineMovable, panelLayout, toolbarMenu, type PanelLayout, type ToolAction, type ToolState } from "./model/mobile";
 import { LONG_PRESS_MS, moved } from "./model/touch";
 import { adoptWebhookIds } from "./model/webhook";
@@ -448,6 +450,9 @@ export class YaacPanel extends LitElement {
       .nav .led.error { background: var(--yaac-error); }
       .nav .led.fallback { background: var(--yaac-warn); }
       .nav .led.type { border-radius: 2px; background: #5c6bc0; }
+      .nav .pmark { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 1px 5px; border-radius: 9px; font-size: 11px; font-weight: 650; flex-shrink: 0; }
+      .nav .pmark.warn { color: var(--yaac-warn); background: color-mix(in srgb, var(--yaac-warn) 16%, transparent); }
+      .nav .pmark.error { color: var(--yaac-error); background: color-mix(in srgb, var(--yaac-error) 16%, transparent); }
       .nav { display: flex; flex-direction: column; }
       .nav .navtree { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; scrollbar-width: thin; }
       .navsearch { position: relative; flex-shrink: 0; margin: 0 2px 6px; color: var(--yaac-muted); }
@@ -468,7 +473,9 @@ export class YaacPanel extends LitElement {
         background: var(--yaac-surface-2); color: var(--yaac-text); font: inherit; text-transform: none; letter-spacing: 0; outline: none; }
       .ctxback { position: fixed; inset: 0; z-index: 40; }
       .ctxmenu { position: fixed; z-index: 41; min-width: 190px; padding: 4px; border-radius: 10px; background: var(--yaac-surface);
-        box-shadow: 0 12px 32px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); display: flex; flex-direction: column; font-size: 13px; }
+        box-shadow: 0 12px 32px var(--yaac-shadow), 0 0 0 1px var(--yaac-border); display: flex; flex-direction: column; font-size: 13px;
+        box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(4px + var(--yaac-sab, 0px)); }
+      .ctxmenu > * { flex: none; }
       .ctxmenu button { all: unset; box-sizing: border-box; padding: 7px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
       .ctxmenu button:hover:not([disabled]):not(.dis), .ctxmenu button:focus-visible { background: var(--yaac-surface-hover); }
       .ctxmenu button[disabled], .ctxmenu button.dis { opacity: 0.4; cursor: default; }
@@ -674,6 +681,7 @@ export class YaacPanel extends LitElement {
     const ed = this.editor;
     if (!ed) return;
     const online = !!this.live || !!this.backtest || !!this.revView;
+    if (this.guardLock()) return;
     if (!online) void (redo ? ed.redo() : ed.undo());
     else if (this.movable) void (redo ? ed.redoMove() : ed.undoMove());
   }
@@ -698,11 +706,47 @@ export class YaacPanel extends LitElement {
 
   private lockedToastAt = 0;
 
-  /** An edit was tried on the locked plan: say so, with a button that unlocks (not more often than every 4 s). */
-  private lockedEdit(): void {
-    if (!this.lockable || !this.locked || Date.now() - this.lockedToastAt < 4000) return;
+  /** An edit was tried on the locked plan: say so, with a button that unlocks (not more often than every 4 s; ``force`` = a button press, always). */
+  private lockedEdit(force = false): void {
+    if (!this.lockable || !this.locked || (!force && Date.now() - this.lockedToastAt < 4000)) return;
     this.lockedToastAt = Date.now();
     this.notify(t("Locked – tap the lock to edit"), "ok", { label: t("Unlock"), run: () => this.toggleLock() });
+  }
+
+  /** The plan is locked (edit mode of a touch device or small layout): nothing may change it, whatever the route. */
+  private get planLocked(): boolean {
+    return this.lockable && this.locked && !this.live && !this.backtest && !this.revView;
+  }
+
+  /** True (with the unlock toast) when the plan is locked: callers of an editing action stop then. */
+  private guardLock(): boolean {
+    if (!this.planLocked) return false;
+    this.lockedEdit(true);
+    return true;
+  }
+
+  /** Delete the selection with an Undo toast (touch has no Ctrl+Z at hand). */
+  private deleteSelected(): void {
+    const ed = this.editor;
+    if (!ed || this.guardLock()) return;
+    const [blocks, wires] = [ed.selection.size, ed.wireSelection.size];
+    if (!blocks && !wires) return;
+    ed.deleteSelection();
+    this.notifyDeleted(blocks, wires);
+  }
+
+  private notifyDeleted(blocks: number, wires: number): void {
+    const ed = this.editor;
+    if (!ed) return;
+    this.notify(deletedText(blocks, wires), "ok", { label: t("Undo"), run: () => void ed.undo() });
+  }
+
+  /** Run view: open the Debug tab on a block of the open plan. */
+  private openDebugFor(block: string): void {
+    const ed = this.editor;
+    if (!ed) return;
+    this.setView("debug");
+    void this.updateComplete.then(() => this.renderRoot.querySelector<YaacDebugView>("yaac-debug-view")?.setSubject({ kind: "block", plan: ed.model.plan.id, block }));
   }
 
   private toggleLock(): void {
@@ -737,6 +781,7 @@ export class YaacPanel extends LitElement {
       selection: ed?.selection.size ?? 0,
       wires: ed?.wireSelection.size ?? 0,
       blinds: ed ? blindsBlocks(ed.model.plan).length : 0,
+      locked: this.planLocked,
       theme: MODE_TEXT[this.themeMode],
       sheet: this.shownSheetOps(),
       backtest: !!this.backtest,
@@ -777,8 +822,10 @@ export class YaacPanel extends LitElement {
     else if (a === "export") this.exportCurrent();
     else if (a === "import") this.importFile();
     else if (a === "delete") void (this.typeEdit ? this.deleteType(this.typeEdit.id) : this.deleteCurrent());
-    else if (a === "settings") this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" };
-    else if (a === "versions") this.dialog = { kind: "history" };
+    else if (a === "settings") {
+      if (!this.guardLock()) this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" };
+    } else if (a === "versions") this.dialog = { kind: "history" };
+    else if ((a === "renameSheet" || a === "deleteSheet") && this.guardLock()) return;
     else if (a === "renameSheet" && ed) void this.renameSheet(ed, ed.sheet);
     else if (a === "deleteSheet" && ed) {
       const err = ed.removeSheet(ed.sheet);
@@ -791,7 +838,7 @@ export class YaacPanel extends LitElement {
     else if (a === "arrange") this.arrange();
     else if (a === "untangle") this.untangle();
     else if (a === "snippet") void this.saveSnippet();
-    else if (a === "deleteSelection") ed?.deleteSelection();
+    else if (a === "deleteSelection") this.deleteSelected();
     else if (a === "theme") this.toggleTheme();
     else if (a === "debug") this.setView(this.view === "debug" ? "plans" : "debug");
     else if (a === "simulation") void this.goSim();
@@ -1023,7 +1070,7 @@ export class YaacPanel extends LitElement {
   private insertSnippet(id: string): void {
     const ed = this.editor;
     const snip = this.snippets.find((s) => s.id === id);
-    if (!ed || !snip || this.live) return;
+    if (!ed || !snip || this.live || this.guardLock()) return;
     const r = this.renderRoot.querySelector("yaac-canvas")?.getBoundingClientRect();
     const ids = ed.insertSnippet(snip, r ? { x: r.width / 3, y: r.height / 3 } : undefined);
     this.snippetInserted(snip.name, ids);
@@ -2292,7 +2339,7 @@ export class YaacPanel extends LitElement {
         if (v !== undefined) liveInputs[port] = v;
       }
     }
-    return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .calendarApi=${this.api} .planLoad=${(id: string) => this.api!.getPlan(id)} .scenePreview=${this.api ? (plan: string, block: string, level: PreviewLevel | null) => this.api!.lampPreview(plan, block, level) : undefined} .regGet=${this.hass ? (entity: string) => this.hass!.callWS({ type: "config/entity_registry/get", entity_id: entity }) : undefined} ?liveMode=${!!this.live} ?openScenes=${!!d.scenes}
+    return html`<yaac-block-dialog .block=${b} .planId=${ed.model.plan.id} .centralLoad=${(d: string, p: string, k: string) => this.api!.centralCandidates(d, p, k)} .calendarApi=${this.api} .planLoad=${(id: string) => this.api!.getPlan(id)} .scenePreview=${this.api ? (plan: string, block: string, level: PreviewLevel | null) => this.api!.lampPreview(plan, block, level) : undefined} .regGet=${this.hass ? (entity: string) => this.hass!.callWS({ type: "config/entity_registry/get", entity_id: entity }) : undefined} ?liveMode=${!!this.live} ?readOnly=${this.planLocked} @unlock=${() => this.toggleLock()} ?openScenes=${!!d.scenes}
       .sceneClearLearned=${this.live ? (sc?: number, lp?: string) => this.api!.sceneClearLearned(ed.model.plan.id, b.id, sc, lp) : undefined} .quickTitles=${houseModeTitles(ed.model.plan)} .refNames=${entry.category === "jump" ? jumpNames(ed.model.plan) : refNames(ed.refs)} .entry=${entry} .wired=${wired} .states=${this.hass?.states ?? {}} .baseUrl=${this.hass?.hassUrl?.("") ?? ""} .liveInputs=${liveInputs} .liveOutputs=${liveOutputs} .site=${siteOf(this.hass)} .cfgSchema=${blockCfgSchema(entry, ed.model.catalog)}
       .codePolicy=${this.codePolicy} .codeCheck=${(params: Record<string, Value>) => this.api!.codeCheck(params)}
       .idError=${this.live ? undefined : (id: string) => blockIdError(ed.model, b.id, id)}
@@ -2319,6 +2366,14 @@ export class YaacPanel extends LitElement {
         if (changed && b.type === "DATE_PLAN") this.notify(t("Calendar changed. The plan still has to be saved."));
         if (changed && this.live) void this.tuneBlock(b.id);
       }}></yaac-block-dialog>`;
+  }
+
+  /** Marker at a plan of the list: error or warnings (status the server already reports). */
+  private renderPlanMark(p: PlanSummary) {
+    const m = planMark(p);
+    if (!m) return "";
+    const title = m.kind === "error" ? statusTitle(p) || t("Error") : [statusTitle(p), m.count === 1 ? t("1 warning") : m.count ? t("{n} warnings", { n: m.count }) : ""].filter(Boolean).join("\n");
+    return html`<span class="pmark ${m.kind}" title=${title} role="img" aria-label=${title}>${icon("warning", 12)}${m.count > 1 ? m.count : ""}</span>`;
   }
 
   /** Left navigator: Gruppe > Plan > Blätter. */
@@ -2394,7 +2449,7 @@ export class YaacPanel extends LitElement {
                 @click=${() => !on && !editing && this.open(p.id)}
                 @dblclick=${() => (this.renaming = { kind: "plan", key: p.id })}
                 @contextmenu=${(e: MouseEvent) => this.openNavMenu(e, planTarget(p))}>
-                <span class="led ${p.status}"></span>${editing ? this.renameInput(name, (v) => this.renamePlan(p.id, v)) : name}</div>
+                <span class="led ${p.status}"></span>${editing ? this.renameInput(name, (v) => this.renamePlan(p.id, v)) : name}${this.renderPlanMark(p)}</div>
               ${sheets.length > 1 || on || only
                 ? sheets.map(
                     (s) => html`<div class="sheet ${on && ed!.sheet === s.id ? "on" : ""} ${sheetOn(s) ? "" : "off"}"
@@ -2533,7 +2588,7 @@ export class YaacPanel extends LitElement {
         this.fitSoon();
       } else if (action === "rename") this.renameSheet(ed, id);
       else if (action === "sheet-off" || action === "sheet-on") await this.setSheetOn(id, action === "sheet-on");
-      else if (action === "delete") {
+      else if (action === "delete" && !this.guardLock()) {
         const err = ed.removeSheet(id);
         if (err) this.notify(err, "error");
       }
@@ -2908,6 +2963,7 @@ export class YaacPanel extends LitElement {
             : ""}</div>`;
       })}
       ${!editable ? "" : html`<button title=${t("Add sheet")} @click=${() => {
+        if (this.guardLock()) return;
         ed.addSheet();
         this.requestUpdate();
       }}>+</button>`}
@@ -2923,6 +2979,7 @@ export class YaacPanel extends LitElement {
     return html`<select class=${cls} title=${t("Move selection to another sheet")} @change=${async (e: Event) => {
       const to = (e.target as HTMLSelectElement).value;
       (e.target as HTMLSelectElement).value = "";
+      if (this.guardLock()) return;
       const n = to ? ed.crossingCount(to) : 0;
       // wires that would connect sheets: offer jump marks (same behaviour as the wires)
       if (n && !(await this.confirmBox({ title: t("{n} wire(s) would connect sheets. Replace them with jump marks?", { n }), body: "", ok: t("Replace") }))) return;
@@ -2965,7 +3022,7 @@ export class YaacPanel extends LitElement {
       else if (a === "duplicate") {
         const data = ed.copySelection();
         if (data) ed.paste(data);
-      } else ed.deleteSelection();
+      } else this.deleteSelected();
       this.requestUpdate();
     };
     return html`<div class="selbar" role="toolbar" aria-label=${t("Selection")}>
@@ -3010,7 +3067,7 @@ export class YaacPanel extends LitElement {
    */
   private async setSheetOn(id: string, on: boolean): Promise<void> {
     const ed = this.editor;
-    if (!ed || this.typeEdit || this.revView) return;
+    if (!ed || this.typeEdit || this.revView || this.guardLock()) return;
     if (this.sim || this.backtest || this.starting)
       return this.notify(t("Not during a simulation or backtest: stop it first"), "error");
     if (!this.live) {
@@ -3048,6 +3105,7 @@ export class YaacPanel extends LitElement {
   }
 
   private async renameSheet(ed: Editor, id: string): Promise<void> {
+    if (this.guardLock()) return;
     const cur = ed.sheets.find((s) => s.id === id);
     const name = await this.promptBox({ title: t("Rename sheet"), body: t("Sheet name"), ok: t("Rename") }, cur ? sheetLabel(cur.name) : "");
     if (name !== null && name !== (cur ? sheetLabel(cur.name) : "")) ed.renameSheet(id, name);
@@ -3055,6 +3113,7 @@ export class YaacPanel extends LitElement {
   }
 
   private arrange(): void {
+    if (this.guardLock()) return;
     const r = this.editor?.arrange();
     if (!r) return this.notify(t("Nothing to arrange"), "error");
     const swapped = r.swapped ? ` · ${t("inputs swapped on {n} blocks", { n: r.swapped })}` : "";
@@ -3064,6 +3123,7 @@ export class YaacPanel extends LitElement {
 
   /** Swap the wires on interchangeable inputs (+ × & ≥1 …) so that they do not cross; nothing moves. */
   private untangle(): void {
+    if (this.guardLock()) return;
     const n = this.editor?.untangle();
     if (n === undefined) return;
     if (!n) return this.notify(t("No crossing wires on interchangeable inputs"));
@@ -3072,6 +3132,7 @@ export class YaacPanel extends LitElement {
 
   private sheetOp(e: Event, fn: () => unknown): void {
     e.stopPropagation();
+    if (this.guardLock()) return;
     fn();
     this.requestUpdate();
   }
@@ -3193,7 +3254,7 @@ export class YaacPanel extends LitElement {
           <button title=${this.typeEdit ? t("Delete block type") : t("Delete plan")} ?disabled=${!ed || online}
             @click=${() => (this.typeEdit ? this.deleteType(this.typeEdit.id) : this.deleteCurrent())}>${icon("trash")}</button>
           <button title=${this.typeEdit ? t("Block type settings") : t("Plan settings")} ?disabled=${!ed || online}
-            @click=${() => (this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" })}>${icon("gear")}</button>
+            @click=${() => !this.guardLock() && (this.dialog = this.typeEdit ? { kind: "typeSettings", id: this.typeEdit.id } : { kind: "plan" })}>${icon("gear")}</button>
           <button title=${t("Versions")} ?disabled=${!summary || !!this.typeEdit} @click=${() => (this.dialog = { kind: "history" })}>${icon("history")}</button>
         </div>
         <div class="group">
@@ -3211,7 +3272,7 @@ export class YaacPanel extends LitElement {
             ? html`<button title=${t("Blinds demo: a simulated day of the blind automation")} ?disabled=${online}
                 @click=${() => this.openBlindsDemo(null)}>${icon("sun")}<span class="label">${t("Blinds demo")}</span></button>`
             : ""}
-          <button title=${t("Delete selection (Del)")} ?disabled=${online || !ed?.selection.size} @click=${() => ed?.deleteSelection()}>
+          <button title=${t("Delete selection (Del)")} ?disabled=${online || !ed?.selection.size} @click=${() => this.deleteSelected()}>
             ${icon("trash")}
           </button>
         </div>`}
@@ -3275,6 +3336,7 @@ export class YaacPanel extends LitElement {
         ${drawers && !online
           ? html`<button class="libtoggle ${this.libDrawer ? "on" : ""}" title=${t("Add block")} aria-label=${t("Add block")} @click=${() => {
               this.navDrawer = false;
+              if (!this.libDrawer && this.guardLock()) return;
               this.libDrawer = !this.libDrawer;
             }}>${icon("blocks", 20)}</button>`
           : ""}
@@ -3297,6 +3359,8 @@ export class YaacPanel extends LitElement {
         @yaac-tune=${(e: CustomEvent<{ id: string }>) => this.tuneBlock(e.detail.id)}
         @yaac-hand=${(e: CustomEvent<{ id: string; port: string; change: HandChange }>) =>
           this.setHand(e.detail.id, e.detail.port, e.detail.change)} @yaac-edit-block=${(e: CustomEvent<{ id: string }>) => this.editBlock(e.detail.id)}
+        @yaac-debug-block=${(e: CustomEvent<{ id: string }>) => this.openDebugFor(e.detail.id)}
+        @yaac-deleted=${(e: CustomEvent<{ blocks: number; wires: number }>) => this.notifyDeleted(e.detail.blocks, e.detail.wires)}
         @keydown=${(e: KeyboardEvent) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !this.revView) {
           e.preventDefault();
@@ -3312,6 +3376,7 @@ export class YaacPanel extends LitElement {
         ${online || (drawers && !this.libDrawer) ? "" : html`<yaac-library class=${drawers ? "drawer" : ""} .drawer=${drawers} .catalog=${this.catalog} .snippets=${this.snippets}
           @yaac-drawer-close=${() => (this.libDrawer = false)}
           @yaac-block-insert=${(e: CustomEvent<{ type: string }>) => {
+            if (this.guardLock()) return;
             this.libDrawer = false;
             this.swallowClick(); // the tap that follows must not land on the next-block search that opens
             this.canvas?.insertAtCenter(e.detail.type);
