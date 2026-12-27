@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-27
+
 ### Changed
 - Scene editor on phones: the lane name (e.g. "Colour") is no longer covered by the checkbox of a locked lane; the reason has its own line.
 - Phones, no content jumps (re-test fixes): the Debug header scrolls with the page (sticky, no fold on scroll direction), the status reason is an overlay, and the adapter and ports blocks never get shorter while a block is shown, so a tap, tooltip or cursor never moves content; the scene point sheet keeps its room after closing and taps on a lane are ignored while it closes; number fields in the scene editor apply valid values while typing (one undo step per field edit); the undo toast sits under the title bar with a button that fits its text; Unlock and the block picker "?" are 36 px; the next-block popup keeps clear of the new block's frame; unknown block settings are marked as such; the Hand pause tooltip joins stretches split by a restart or a hole under 2 minutes and says "interrupted briefly" only when a real off value lay between.

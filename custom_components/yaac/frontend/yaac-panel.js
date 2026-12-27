@@ -11193,8 +11193,11 @@ gh.styles = zt`
       .tlrow.ruler { top: -10px; }
     }
     .tl.narrow .tlrow { flex-direction: column; }
-    .tl.narrow .lh { width: auto; border-right: 0; border-bottom: 1px solid var(--yaac-border); flex-wrap: nowrap; }
+    .tl.narrow .lh { width: auto; border-right: 0; border-bottom: 1px solid var(--yaac-border); flex-wrap: wrap; }
     .tl.narrow .lh .val { flex: 0 1 auto; }
+    /* the name never shrinks under the checkbox; the reason of a locked lane gets its own line */
+    .tl.narrow .lh .lname { flex: 1 0 auto; }
+    .tl.narrow .lh .val.why { flex: 1 1 100%; }
     @media (max-width: 480px) {
       header .undo .lbl { display: none; }
       header .undo { width: 40px; padding: 0; }
@@ -20392,7 +20395,7 @@ function pm(s) {
 function EO() {
   return l("Green dot: plan is running · grey dot: plan is off");
 }
-const OO = "0.28.0";
+const OO = "0.29.0";
 function AO(s, t) {
   return s && t ? l("Selection deleted") : t ? t === 1 ? l("Wire deleted") : l("{n} wires deleted", { n: t }) : s === 1 ? l("Block deleted") : l("{n} blocks deleted", { n: s });
 }
