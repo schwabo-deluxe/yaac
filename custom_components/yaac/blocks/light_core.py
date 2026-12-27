@@ -225,7 +225,7 @@ def clean_state(st: Any) -> dict[str, Any] | None:
         out["bri"] = 0.0
         return out
     ct, hs, rgb = num(st.get("ct")), st.get("hs"), st.get("rgb")
-    if valid_ct(ct):
+    if ct is not None and valid_ct(ct):
         out["ct"] = int(ct)
     elif _pair(hs, 2):
         out["hs"] = [float(hs[0]), float(hs[1])]

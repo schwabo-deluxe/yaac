@@ -15,8 +15,21 @@ from custom_components.yaac.blocks.dist_mode import DistMode
 from custom_components.yaac.blocks.names import leaf_misc
 from tests.engine.helpers import FakeClock
 
-TYPES = ("THERMAL_ID", "PID", "ASK", "FORECAST", "SUN", "CALENDAR", "DATE_PLAN", "DIST_MODE", "TOF", "HYST")
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "debug_leaves.json").read_text(encoding="utf-8"))
+TYPES = (
+    "THERMAL_ID",
+    "PID",
+    "ASK",
+    "FORECAST",
+    "SUN",
+    "CALENDAR",
+    "DATE_PLAN",
+    "DIST_MODE",
+    "TOF",
+    "HYST",
+)
+FIXTURE = json.loads(
+    (Path(__file__).parent / "fixtures" / "debug_leaves.json").read_text(encoding="utf-8")
+)
 
 
 @pytest.mark.parametrize("typ", TYPES)
@@ -50,7 +63,12 @@ def test_values_cover_the_text_ports_with_both_languages() -> None:
     assert ln.value_labels("CALENDAR", "STATUS", None, "en")["idle"] == "No event"
     assert ln.value_labels("THERMAL_ID", "STATUS", "state", "de")["heat"] == "Heizstufe"
     # free text (WHY, TITLE, MODE of DIST_MODE) is never mapped
-    for typ, port in (("CALENDAR", "WHY"), ("CALENDAR", "TITLE"), ("DIST_MODE", "MODE"), ("DIST_MODE", "WHY")):
+    for typ, port in (
+        ("CALENDAR", "WHY"),
+        ("CALENDAR", "TITLE"),
+        ("DIST_MODE", "MODE"),
+        ("DIST_MODE", "WHY"),
+    ):
         assert ln.value_labels(typ, port, None, "de") is None
 
 

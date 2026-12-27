@@ -434,7 +434,9 @@ async def test_reprovision_keeps_start_settings(hass: HomeAssistant, serve: Serv
     await _setup(hass)
     dev = FakeShelly(switches=1)
     addr = await serve(dev)
-    await _call(hass, "shelly_provision", {"role": "Solo", "host": addr, "start_pct": 3, "start_on_s": 420})
+    await _call(
+        hass, "shelly_provision", {"role": "Solo", "host": addr, "start_pct": 3, "start_on_s": 420}
+    )
     cfg = fbh.parse_cfg(dev.script()["code"])  # type: ignore[index]
     assert cfg["start_pct"] == 3 and cfg["start_on_s"] == 420
     await _call(hass, "shelly_provision", {"role": "Solo"})

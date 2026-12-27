@@ -430,7 +430,7 @@ def _gram(
                 if fast:
                     xf = ag * xf + (1.0 - ag) * gain[k] / 1000.0  # type: ignore[operator]
                     dd *= a
-                    z = (xs, xh, x0, xg, xf - dd, y)
+                    z: tuple[float, ...] = (xs, xh, x0, xg, xf - dd, y)
                 else:
                     z = (xs, xh, x0, xg, y)
             else:
@@ -966,10 +966,10 @@ def validate(
     }
     for h in hs:
         k = f"{h:g}"
-        e = err[h]
-        out[f"n_{k}"] = len(e)
-        out[f"rmse_{k}"] = rmse(e)
-        out[f"bias_{k}"] = sum(e) / len(e) if e else None
+        eh = err[h]
+        out[f"n_{k}"] = len(eh)
+        out[f"rmse_{k}"] = rmse(eh)
+        out[f"bias_{k}"] = sum(eh) / len(eh) if eh else None
         out[f"persistence_{k}"] = rmse(per[h])
         if data.gain is not None:
             out[f"rmse_known_{k}"] = rmse(known[h])
@@ -1217,7 +1217,9 @@ class StepFit:
     rise_k: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        r = lambda v: None if v is None else round(v, 3)  # noqa: E731
+        def r(v: float | None) -> float | None:
+            return None if v is None else round(v, 3)
+
         return {
             "tau_floor_h": self.tau_floor_h,
             "tau_h": self.tau_h,
@@ -1307,8 +1309,8 @@ def fit_step(
         # profile of the SSE over tau at the floor lag found: bounded inside the grid = identifiable
         prof = []
         for t in taus:
-            g, _rows = _gram(data, wins, t, joint.tau_floor)
-            prof.append((t, _solve_gains(g, fixed).sse))
+            gm, _rows = _gram(data, wins, t, joint.tau_floor)
+            prof.append((t, _solve_gains(gm, fixed).sse))
         lim = joint.gains.sse * (1 + 16 / max(joint.rows, 1)) + 1e-9
         inside = [t for t, sse in prof if sse <= lim]
         lo, hi = min(inside, default=0.0), max(inside, default=0.0)
@@ -1322,8 +1324,8 @@ def fit_step(
     # SSE profile over the floor lag at the tau used (same interval rule as for tau)
     prof = []
     for f in STEP_PROFILE:
-        g, _rows = _gram(data, wins, best.tau, f)
-        prof.append((f, _solve_gains(g, fixed).sse))
+        gm, _rows = _gram(data, wins, best.tau, f)
+        prof.append((f, _solve_gains(gm, fixed).sse))
     lim = best.gains.sse * (1 + 16 / rows) + 1e-9
     sf.lo, sf.hi = _profile_interval(prof, best.tau_floor, best.gains.sse, lim)
     edge = max(lagged) * 0.9999 if lagged else 0.0
@@ -1331,7 +1333,12 @@ def fit_step(
         sf.reason = "rise_small"
     elif best.tau_floor >= edge or best.tau_floor <= min(lagged, default=0.0) * 1.0001:
         sf.reason = "edge"
-    elif sf.lo is None or sf.lo <= STEP_PROFILE[0] * 1.0001 or sf.hi >= STEP_PROFILE[-1] * 0.9999:
+    elif (
+        sf.lo is None
+        or sf.hi is None
+        or sf.lo <= STEP_PROFILE[0] * 1.0001
+        or sf.hi >= STEP_PROFILE[-1] * 0.9999
+    ):
         sf.reason = "unbounded"
     elif sf.hi / sf.lo > STEP_MAX_RATIO:
         sf.reason = "wide"

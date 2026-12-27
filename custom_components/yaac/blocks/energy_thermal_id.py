@@ -700,6 +700,7 @@ class ThermalId(Block):
                 # and the first value at any time
                 self._note_block(block)
             if crossed and block is None:
+                assert t_room is not None  # _start_block: None means t_room is present
                 self.step_mode = mode = "heat"
                 self.step_t0, self.step_T0, self.step_peak = now, t_room, t_room
                 self.step_plan = self._planned_h()

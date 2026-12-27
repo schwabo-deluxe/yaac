@@ -17,9 +17,25 @@ from custom_components.yaac.blocks.leaf_names import (
 )
 
 TYPES = ("BLINDS", "FACADE", "SHADE_LEARN", "CENTRAL_SHADE", "COVER_STATE")
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "debug_leaves.json").read_text(encoding="utf-8"))
+FIXTURE = json.loads(
+    (Path(__file__).parent / "fixtures" / "debug_leaves.json").read_text(encoding="utf-8")
+)
 #: leaves that carry a cover name suffix (``pos_links``): named by their base
-COVER_BASES = ("pos", "tilt", "lit", "why", "move", "shade", "privacy", "privacy_hand", "cinema", "wind", "hand", "tilted", "ask_auto")
+COVER_BASES = (
+    "pos",
+    "tilt",
+    "lit",
+    "why",
+    "move",
+    "shade",
+    "privacy",
+    "privacy_hand",
+    "cinema",
+    "wind",
+    "hand",
+    "tilted",
+    "ask_auto",
+)
 SIDE = re.compile(r"_(links|rechts)$")
 
 
@@ -56,9 +72,31 @@ def test_all_names_are_bilingual_and_plain() -> None:
 
 def test_every_block_status_key_has_a_name() -> None:
     for key in (
-        "pos", "tilt", "lit", "why", "move", "shade", "privacy", "privacy_hand", "cinema", "wind", "hand", "tilted",
-        "ask_auto", "frost", "rain", "ice", "down", "open", "dark", "now", "profile", "profile_name",
-        "profile_manual", "profile_end", "central",
+        "pos",
+        "tilt",
+        "lit",
+        "why",
+        "move",
+        "shade",
+        "privacy",
+        "privacy_hand",
+        "cinema",
+        "wind",
+        "hand",
+        "tilted",
+        "ask_auto",
+        "frost",
+        "rain",
+        "ice",
+        "down",
+        "open",
+        "dark",
+        "now",
+        "profile",
+        "profile_name",
+        "profile_manual",
+        "profile_end",
+        "central",
     ):
         assert leaf_name("BLINDS", "status", key, "de"), key
 
@@ -99,7 +137,16 @@ def test_layer_values() -> None:
     assert de and de["lit"] == "Sonne auf der Scheibe" and de["hand"] == "Handpause"
     en = value_labels("BLINDS", "rechts.layer", None, "en")
     assert en and en["auto"] == "Automatic"
-    assert set(de) == {"hand", "protect", "privacy_hand", "privacy", "cinema", "shade", "lit", "auto"}
+    assert set(de) == {
+        "hand",
+        "protect",
+        "privacy_hand",
+        "privacy",
+        "cinema",
+        "shade",
+        "lit",
+        "auto",
+    }
 
 
 def test_values_both_languages_and_no_free_text() -> None:

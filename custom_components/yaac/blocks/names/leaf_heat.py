@@ -141,7 +141,7 @@ PORTS: dict[str, dict[str, str]] = {
     "CENTRAL_HEAT": {"SP_MIN": "°C", "SP_MAX": "°C"},
 }
 
-VALUES: dict[str, dict[str, dict[str, dict[str, tuple[str, str]]]]] = {}
+VALUES: dict[str, dict[str, dict[str, tuple[str, str]]]] = {}
 VALUES["SETPOINT_MODE"] = {
     "OS": _OS,
     "STATUS.os": _OS,

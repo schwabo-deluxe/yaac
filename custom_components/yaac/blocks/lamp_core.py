@@ -1102,7 +1102,7 @@ class LampLogic:
         priority) is active and takes the lamp."""
         rw = self.rebase_wait
         held = self.claims.get(rw[0]) if rw is not None else None
-        if win is None or held is None or win.key == rw[0]:
+        if win is None or held is None or rw is None or win.key == rw[0]:
             return False
         return win.override or win.prio > held.prio
 

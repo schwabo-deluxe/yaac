@@ -143,7 +143,7 @@ def _parse_one(item: Any) -> tuple[Event | None, list[str]]:
             problems.append("until must be a real date as YYYY-MM-DD")
         elif day is not None and until < day:
             problems.append("until is before the date")
-    if problems or day is None:
+    if problems or day is None or not isinstance(title, str):
         return None, problems
     return Event(
         title.strip(),
